@@ -1,0 +1,75 @@
+---
+version: alpha
+name: Audcore Control Surface
+description: Native audcore mixer with an internal scenario button grid.
+colors:
+  primary: "#38b9ec"
+  background: "#191919"
+  surface: "#222222"
+  raised: "#2c2c2c"
+  border: "#3d3d3d"
+  text: "#e0e5e8"
+  muted: "#93999e"
+  warning: "#f3ad50"
+  danger: "#ef8585"
+typography:
+  sans:
+    fontFamily: "Segoe UI, Microsoft YaHei, sans-serif"
+  mono:
+    fontFamily: "Consolas, monospace"
+rounded:
+  DEFAULT: "4px"
+  sm: "2px"
+spacing:
+  control: "6px"
+  panel: "10px"
+components:
+  button: {radius: "4px"}
+  channel: {width: "110px"}
+  editor: {width: "360px"}
+---
+
+# Audcore Control Surface Design System
+
+## Overview
+
+The approved [design](docs/superpowers/specs/2026-11-14-audcore-control-surface-design.md) and its native screenshot are the authority. This is a frequently used Windows audio tool. The signature is audcore's narrow colored channel strip and circular mute control alongside user-defined scenario keys. Preserve this familiar product language. No marketing treatments or decorative headings.
+
+The user communicates in English; editor controls use English. Native labels and names come from audcore's active locale, including Chinese. No market is inferred from those labels. Windows Segoe UI and Microsoft YaHei render mixed-script controls; Consolas/tabular figures support numeric readouts.
+
+Canonical runtime tokens live in `control-surface/style.css :root`; this file mirrors their accepted values (ownership model B). Component styles reference those variables. Track colors come only from host `displayColor`. No generated theme or external font dependency.
+
+## Colors
+
+Use background for the canvas, surface for strips and panel, raised for FX and keys, border for structure. Text is primary; muted is secondary. Primary denotes active scenario state and focus. Warning and danger carry written status/error context. A single dark skin follows its manifest. Forced colors use system rendering.
+
+## Typography
+
+Controls 13px/1.4; mixer labels 15px; gain 23px tabular numbers. Button text wraps and stays readable; title attributes expose clipped mixer labels. No display typeface: the native reference determines type.
+
+## Layout
+
+One internal client area with a 38px compact toolbar. Mixer owns horizontal overflow; FX and sends own their bounded vertical scroll regions. Channel strips are 110px wide. Scenario grid occupies a resizable right dock, internal floating rectangle, or full client area below the toolbar. Saved desired dimensions survive viewport clamping. Button cells default to 88px high, 6px gutters, user spans. At low heights hide icons first, then scroll only overflowing button text. Editor is a non-modal internal pane, so mixer/native controls remain available during recording. Native selects are accepted for option pickers.
+
+## Elevation & Depth
+
+Flat mixer surfaces with thin dividers. Floating panel and editor use a quiet border and shadow to distinguish overlap. No blur, gradients, or ornamental cards.
+
+## Shapes
+
+Controls use the default 4px radius; FX/send rows and strip footers are square. Mute circles retain native geometry. Focus uses an explicit primary outline.
+
+## Components
+
+Canonical controls/fields/icons live in `ui/dom.mjs`; native select popups retain platform keyboard and popup behavior. `ui/shell.mjs` owns one persistent status region and reversible surface-edit undo. Permanent Import/Export remain visible in all modes. Invalid imports leave the surface intact; recovery errors retain Export. Normal keys queue every press, toggles expose `aria-pressed`; execution errors distinguish accepted prefix and unknown outcomes.
+
+The button editor is explicitly non-modal, labeled, Escape-closeable, and restores focus; it never traps focus while recording. All input fields have labels. Drag sizing has numeric and keyboard alternatives. Native menus use measured anchors and current identity. UI icons are local stroked SVG controls; user icons are inert embedded PNGs. Button text is always a fallback for hidden icons.
+
+Avoid animations during live audio operation. Respect reduced motion. Use no explanatory banners, mode captions, per-key type labels, or mismatch counters. Empty grid has an add action; errors retain written corrective context. Unverified primary/input replay remains unavailable, documented in the editor capability note.
+
+## Do's and Don'ts
+
+- Do preserve native mixer proportions and track colors.
+- Do show operational state without adding instructional clutter.
+- Don't reintroduce the link control or mock number-input faders.
+- Don't infer host identity from names or list positions.

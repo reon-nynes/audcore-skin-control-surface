@@ -46,6 +46,21 @@ export function createHostAdapter(bridge) {
     capabilities:{primary:false,input:false,methods:Object.fromEntries(Object.entries(bridge).filter(([,v])=>v&&typeof v==='object').map(([k,v])=>[k,Object.keys(v)]))},
     subscribeMeters:f=>bridge.meters?.subscribe(f)||(()=>{}),
     subscribeNotifications:f=>bridge.notifications?.subscribe(f)||(()=>{}),
+    beginEdit:()=>bridge.history.beginEdit(),endEdit:()=>bridge.history.endEdit(),
+    openEffectEditor({channel,instance}){
+      const c=this.currentState().channels.get(channel),e=c?.effects.find(e=>e.instance===instance);
+      if(!c||!e)throw Error('Effect is missing');return bridge.effect.openEditor(c.identity.id,e.identity.instance,e.identity);
+    },
+    openMenu(kind,{target,anchor}){
+      const state=this.currentState();if(!state.ready)throw Error('Waiting for audcore state');
+      const c=state.channels.get(typeof target==='string'?target:target?.channel||target?.id);
+      const rect={x:anchor.x,y:anchor.y,width:anchor.width,height:anchor.height};
+      if(['System','Transport','AddChannel','ChannelList'].includes(kind))return bridge.menu[`open${kind}`](rect);
+      if(!c)throw Error('Channel is missing');
+      if(kind==='Effect'){const e=c.effects.find(e=>e.instance===target.instance);if(!e)throw Error('Effect is missing');return bridge.menu.openEffect(c.identity.id,e.identity.instance,rect,e.identity);}
+      if(kind==='Send'||kind==='SendPrimary'){const s=c.sends.find(s=>s.discriminator===target.send);if(!s)throw Error('Send is missing');return bridge.menu[`open${kind}`](c.identity.id,s.index,rect,s.identity);}
+      return bridge.menu[`open${kind}`](c.identity.id,rect,c.identity);
+    },
     async execute(op,target) {
       const {channel,effect,send}=target;
       const c=channel?.identity;

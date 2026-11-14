@@ -1,0 +1,24 @@
+.mixer{display:flex;min-width:0;min-height:0;height:100%;overflow-x:auto;overflow-y:hidden;background:var(--background)}
+.channel-strip{--track-color:var(--accent);flex:0 0 110px;display:flex;flex-direction:column;min-height:0;border-right:2px solid var(--background);background:var(--surface);position:relative}
+.channel-strip.align-right{margin-left:0}.channel-strip.align-right:not(.align-right + .align-right){margin-left:auto}
+.channel-input{height:34px;min-height:34px;border:0;border-bottom:1px solid var(--background);border-radius:0;background:var(--background);color:var(--muted);font-size:14px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;text-align:center;padding:0 6px}
+.fx-list{flex:1 1 auto;min-height:32px;overflow:auto;display:flex;flex-direction:column;align-items:stretch;padding-top:2px}
+.fx-list select{min-height:28px;width:100%;font-size:12px;padding:2px}
+.effect-row{height:30px;min-height:30px;display:flex;align-items:center;gap:4px;background:var(--raised);margin-bottom:2px;padding:0 3px}
+.effect-dot{width:12px;height:12px;min-width:12px;background:var(--track-color);border:0;border-radius:50%;padding:0}.effect-dot.bypassed{background:var(--muted)}
+.effect-name{flex:1;min-width:0;text-align:left;white-space:nowrap;overflow:hidden;text-overflow:ellipsis;background:none;border:0;padding:2px 0;font-size:15px;border-radius:0}
+.fx-empty{height:32px;min-height:32px}.effect-row.missing{font-size:11px;color:var(--warning);overflow:hidden}
+.send-list{max-height:23%;flex:0 1 auto;min-height:0;overflow:auto;padding:0 5px}
+.send-row{display:block;width:100%;padding:2px 0;background:var(--raised);border:0;border-radius:0;color:var(--muted);text-align:left;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;min-height:24px;font-size:14px}.send-row.inactive{opacity:.55}
+.channel-lower{height:258px;min-height:190px;flex:0 1 258px;position:relative;background:var(--surface)}
+.gain-value{position:absolute;right:10px;top:7px;font-size:23px;font-variant-numeric:tabular-nums;line-height:28px}.gain-unit{position:absolute;right:11px;top:35px;color:var(--muted);font-size:12px}
+.channel-fader{position:absolute;left:0;top:14px;bottom:14px;width:26px;height:calc(100% - 28px);writing-mode:vertical-lr;direction:rtl;appearance:none;background:transparent;z-index:1;padding:0;cursor:ns-resize;border:0;touch-action:none}
+.channel-fader::-webkit-slider-runnable-track{width:12px;background:var(--meter);border-radius:5px;height:100%}.channel-fader::-webkit-slider-thumb{appearance:none;width:22px;height:33px;border-radius:7px;background:var(--fader);border:1px solid var(--text);box-shadow:inset 0 -12px color-mix(in srgb,var(--track-color) 22%,transparent);margin-left:-5px}
+.channel-fader::-moz-range-track{width:12px;background:var(--meter)}.channel-fader::-moz-range-thumb{width:22px;height:33px;border-radius:7px;background:var(--fader)}
+.fader-marks{position:absolute;left:33px;top:49px;bottom:10px;display:flex;flex-direction:column;justify-content:space-between;font-size:10px;color:var(--muted);opacity:.75;pointer-events:none}
+.meter-rail{position:absolute;left:9px;top:14px;bottom:14px;width:12px;background:var(--meter);border-radius:5px;overflow:hidden}.meter-fill{position:absolute;bottom:0;left:0;right:0;height:0;background:var(--track-color)}
+.channel-tools{position:absolute;right:8px;top:67px;bottom:6px;display:flex;flex-direction:column;align-items:center;justify-content:space-between;gap:4px}.channel-tools .icon-button{color:var(--muted);height:32px;width:38px}.channel-tools .icon-button svg{width:28px;height:28px}
+.record-button{font-size:17px;color:var(--muted);font-stretch:condensed;background:none;border:0;padding:2px}.record-button.active{color:var(--danger)}
+.mute-button{color:var(--track-color);border:0;background:none;width:48px;height:48px;padding:0}.mute-button svg{width:46px;height:46px;stroke-width:2.6}.mute-button.muted{color:var(--muted)}
+.channel-footer{height:34px;min-height:34px;border:0;border-bottom:5px solid var(--track-color);padding:0 4px;background:var(--surface);font-size:15px;text-align:center;overflow:hidden;text-overflow:ellipsis;white-space:nowrap;border-radius:0}
+@media(max-height:380px){.channel-lower{min-height:140px;height:158px}.channel-tools{top:47px}.channel-tools .icon-button{height:24px}.channel-tools .icon-button svg{height:22px}.mute-button,.mute-button svg{width:35px;height:35px}.channel-input{height:26px;min-height:26px}.channel-footer{height:28px;min-height:28px}}
