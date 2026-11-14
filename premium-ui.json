@@ -1,0 +1,14 @@
+{
+  "profile": "product-admin",
+  "sourceRoots": ["control-surface"],
+  "locale": "en",
+  "canonicalMap": "DESIGN.md",
+  "requiredCapabilities": ["Select/Listbox", "Form", "Scrollbar", "Toast"],
+  "ownership": { "Select/Listbox": "native" },
+  "requiredCommands": ["unit"],
+  "commands": { "unit": "node --test" },
+  "evidence": {
+    "failurePaths": "tests/project-storage.test.mjs",
+    "crudFullFlow": "tests/editor-model.test.mjs"
+  }
+}

@@ -1,0 +1,121 @@
+{
+  "tracks": 9,
+  "initial_status": "",
+  "exported_buttons": [
+    {
+      "text": "Singing",
+      "on": [
+        {
+          "id": "f89ee72e-3919-4d88-93bc-93031e6be304",
+          "kind": "channel.gain",
+          "channel": "a536e8e5-2a13-54c5-87e9-ac3c70501974",
+          "value": -3,
+          "origin": "explicit"
+        }
+      ],
+      "off": [
+        {
+          "id": "9cdda4a8-34a4-4541-9c8e-96a87c4bd02a",
+          "kind": "channel.gain",
+          "channel": "a536e8e5-2a13-54c5-87e9-ac3c70501974",
+          "value": -12,
+          "origin": "generated"
+        }
+      ]
+    },
+    {
+      "text": "Talk",
+      "on": [
+        {
+          "id": "65eadc6c-f989-4cf5-8393-4e3f5acff3b7",
+          "kind": "channel.gain",
+          "channel": "a536e8e5-2a13-54c5-87e9-ac3c70501974",
+          "value": -3,
+          "origin": "explicit"
+        }
+      ],
+      "off": [
+        {
+          "id": "9d957235-3833-445a-b4fa-f0fcd4a3be57",
+          "kind": "channel.gain",
+          "channel": "a536e8e5-2a13-54c5-87e9-ac3c70501974",
+          "value": -12,
+          "origin": "generated"
+        }
+      ]
+    },
+    {
+      "text": "Mute microphone",
+      "on": [
+        {
+          "id": "6803f9f5-5209-46cc-9439-733ec6c27be7",
+          "kind": "channel.gain",
+          "channel": "a536e8e5-2a13-54c5-87e9-ac3c70501974",
+          "value": -3,
+          "origin": "explicit"
+        }
+      ],
+      "off": [
+        {
+          "id": "36cbc617-6cfa-4c8b-9d62-39eb0f4b4549",
+          "kind": "channel.gain",
+          "channel": "a536e8e5-2a13-54c5-87e9-ac3c70501974",
+          "value": -12,
+          "origin": "generated"
+        }
+      ]
+    },
+    {
+      "text": "Restore mix",
+      "on": null,
+      "off": null
+    },
+    {
+      "text": "音乐与人声\n场景切换",
+      "on": [
+        {
+          "id": "bddbd41a-d146-4ce1-b263-a55f32853567",
+          "kind": "channel.gain",
+          "channel": "a536e8e5-2a13-54c5-87e9-ac3c70501974",
+          "value": -3,
+          "origin": "explicit"
+        }
+      ],
+      "off": [
+        {
+          "id": "e2a57b8f-58bb-43a2-959b-ab7298210200",
+          "kind": "channel.gain",
+          "channel": "a536e8e5-2a13-54c5-87e9-ac3c70501974",
+          "value": -12,
+          "origin": "generated"
+        }
+      ]
+    },
+    {
+      "text": "A longer scenario label that wraps",
+      "on": [
+        {
+          "id": "96e927eb-f9e5-4894-8859-a3fedae5f8a1",
+          "kind": "channel.gain",
+          "channel": "a536e8e5-2a13-54c5-87e9-ac3c70501974",
+          "value": -3,
+          "origin": "explicit"
+        }
+      ],
+      "off": [
+        {
+          "id": "0a21d354-87bb-4049-b1df-c43af8def659",
+          "kind": "channel.gain",
+          "channel": "a536e8e5-2a13-54c5-87e9-ac3c70501974",
+          "value": -12,
+          "origin": "generated"
+        }
+      ]
+    }
+  ],
+  "import_audio_calls": 0,
+  "import_icons": 6,
+  "recovered_icons": 6,
+  "status": "",
+  "page_errors": []
+}

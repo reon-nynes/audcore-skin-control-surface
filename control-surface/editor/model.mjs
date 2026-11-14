@@ -1,0 +1,174 @@
+import {
+  authorOperation,
+  editOperation,
+  removeOperation,
+} from "../operations/pairing.mjs";
+import { readOperationValue } from "../operations/catalog.mjs";
+import { createButton } from "../project/model.mjs";
+export function initializeToggle(button, state) {
+  const matches = (list) =>
+    list.length > 0 &&
+    list.every((op) => {
+      try {
+        return Object.is(readOperationValue(op, state), op.value);
+      } catch {
+        return false;
+      }
+    });
+  return {
+    ...button,
+    state: matches(button.on) ? true : matches(button.off) ? false : false,
+  };
+}
+export function createEditorModel({
+  getProject,
+  editProject,
+  store,
+  recorder,
+  onChange = () => {},
+  onRecordingChange = () => {},
+}) {
+  let buttonId,
+    list = "actions";
+  const current = () => getProject().buttons.find((b) => b.id === buttonId);
+  const stop = () => {
+    recorder.stop("editor");
+    onRecordingChange(false);
+  };
+  const apply = (change) => {
+    editProject(change);
+    onChange();
+  };
+  return {
+    getState: () => ({
+      buttonId,
+      list,
+      button: current(),
+      recording: recorder.isRecording(),
+    }),
+    open(id) {
+      stop();
+      buttonId = id;
+      list = current()?.type === "toggle" ? "on" : "actions";
+      onChange();
+    },
+    selectList(next) {
+      if (!current() || !Array.isArray(current()[next]))
+        throw Error("Invalid action list");
+      stop();
+      list = next;
+      onChange();
+    },
+    close() {
+      stop();
+      buttonId = undefined;
+      onChange();
+    },
+    setField(field, value) {
+      if (
+        ![
+          "text",
+          "icon",
+          "display",
+          "columnSpan",
+          "rowSpan",
+          "type",
+          "autoGenerateOpposite",
+        ].includes(field)
+      )
+        throw Error("Invalid button field");
+      if (Object.is(current()?.[field], value)) return;
+      if (field === "type") {
+        stop();
+        apply((p) => ({
+          ...p,
+          buttons: p.buttons.map((b) => {
+            if (b.id !== buttonId || b.type === value) return b;
+            const fresh = {
+              ...createButton(value),
+              id: b.id,
+              text: b.text,
+              icon: b.icon,
+              display: b.display,
+              columnSpan: b.columnSpan,
+              rowSpan: b.rowSpan,
+            };
+            if (value === "normal") fresh.actions = b[list] || [];
+            else fresh.on = b.actions || [];
+            return fresh;
+          }),
+        }));
+        list = value === "toggle" ? "on" : "actions";
+        onChange();
+        return;
+      }
+      apply((p) => ({
+        ...p,
+        buttons: p.buttons.map((b) =>
+          b.id === buttonId ? { ...b, [field]: value } : b,
+        ),
+      }));
+    },
+    addOperation(operation) {
+      const b = current();
+      if (!b) throw Error("Button is missing");
+      const op = { ...operation, id: operation.id || crypto.randomUUID() };
+      const before = readOperationValue(op, store.getState());
+      const empty = b.type === "toggle" && !b.on.length && !b.off.length;
+      apply((p) => {
+        const next = authorOperation(p, {
+          buttonId,
+          list,
+          operation: op,
+          before,
+          source: "manual",
+        });
+        if (empty)
+          next.buttons = next.buttons.map((b) =>
+            b.id === buttonId ? initializeToggle(b, store.getState()) : b,
+          );
+        return next;
+      });
+    },
+    editOperation(id, value) {
+      apply((p) =>
+        editOperation(p, { buttonId, list, operationId: id, value }),
+      );
+    },
+    removeOperation(id) {
+      apply((p) => removeOperation(p, { buttonId, list, operationId: id }));
+    },
+    moveOperation(id, offset) {
+      apply((p) => ({
+        ...p,
+        buttons: p.buttons.map((b) => {
+          if (b.id !== buttonId) return b;
+          const ops = [...b[list]],
+            from = ops.findIndex((op) => op.id === id),
+            to = from + offset;
+          if (from < 0 || to < 0 || to >= ops.length) return b;
+          [ops[from], ops[to]] = [ops[to], ops[from]];
+          return { ...b, [list]: ops };
+        }),
+      }));
+    },
+    setRecording(enabled) {
+      if (enabled) {
+        recorder.start({ buttonId, list });
+        onRecordingChange(true);
+      } else stop();
+      onChange();
+    },
+    setIcon({ id, asset }, targetButtonId = buttonId) {
+      if (!getProject().buttons.some((b) => b.id === targetButtonId))
+        throw Error("Button was removed before the icon finished loading");
+      apply((p) => ({
+        ...p,
+        assets: { ...p.assets, [id]: asset },
+        buttons: p.buttons.map((b) =>
+          b.id === targetButtonId ? { ...b, icon: id } : b,
+        ),
+      }));
+    },
+  };
+}

@@ -1,9 +1,16 @@
 # 声核皮肤 Agent 资料包
 
 按路线读取：
+
 - `网页皮肤开发.md`：WebView2 清单、状态订阅、JavaScript 接口、菜单、外观和启动交接。
 - `原生皮肤开发.md`：可信进程内 C ABI、生命周期、坐标与状态事件。
 - `原生接口.md` 和 `audcore_skin.h`：原生接口声明。
 - `minimal-web/`：网页皮肤最简示例，不是完整调音台。
 
 将 minimal-web 目录内的文件压缩为 ZIP，重命名为 `.skin.audcore`，用声核打开并在设置中应用。生产皮肤必须处理快照与增量、身份校验、错误和订阅清理；样例仅显示事件类型。接口在开发中，以实际宿主版本为准。
+
+## Control surface implementation
+
+`control-surface/` now contains the separate `.audctl` control-surface skin. Run `node --test` for focused tests, `node tools/serve-preview.mjs` for the explicitly simulated browser preview, and `./tools/package-skin.ps1 -SourceDirectory "$PWD/control-surface" -Destination "$PWD/artifacts/control-surface.skin.audcore"` to package it. No production dependencies or build step are required.
+
+See [verification and remaining live-host work](docs/verification/control-surface.md) before relying on live meters, primary parameter recording, or input replay. The approved design and implementation plan are under `docs/superpowers/`.

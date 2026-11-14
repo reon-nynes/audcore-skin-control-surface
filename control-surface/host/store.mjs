@@ -1,23 +1,78 @@
 export function createHostStore(adapter) {
-  let state={ready:false,revision:0,epoch:0,channels:new Map(),playing:false,display:{},raw:null};
-  let started,stopHost,stopped=false,resyncing=false;
-  const listeners=new Set();
-  function publish(next,reason,error){const before=state;state=next;for(const listener of listeners)listener({before,after:state,reason,error});}
-  function suspend(error){if(resyncing)return;resyncing=true;publish({...state,ready:false},'gap',error);try{Promise.resolve(adapter.resync()).catch(e=>publish({...state,ready:false},'gap',e));}catch(e){publish({...state,ready:false},'gap',e);}}
-  function receive(event){
-    if(stopped||!event||event.revision<=state.revision)return;
-    if(event.type!=='snapshot'&&(!state.ready||event.revision!==state.revision+1)){suspend(Error('Host state is being resynchronized'));return;}
-    try{
-      const raw=adapter.readEvent(event,state.raw);
-      const snapshot=event.type==='snapshot';
-      const next=adapter.normalize(raw,event.revision,state.epoch+(snapshot?1:0));
-      resyncing=false;publish(next,snapshot?'snapshot':'change');
-    }catch(error){suspend(error);}
+  let state = {
+    ready: false,
+    revision: 0,
+    epoch: 0,
+    channels: new Map(),
+    playing: false,
+    display: {},
+    raw: null,
+  };
+  let started,
+    stopHost,
+    stopped = false,
+    resyncing = false;
+  const listeners = new Set();
+  function publish(next, reason, error) {
+    const before = state;
+    state = next;
+    for (const listener of listeners)
+      listener({ before, after: state, reason, error });
+  }
+  function suspend(error) {
+    if (resyncing) return;
+    resyncing = true;
+    publish({ ...state, ready: false }, "gap", error);
+    try {
+      Promise.resolve(adapter.resync()).catch((e) =>
+        publish({ ...state, ready: false }, "gap", e),
+      );
+    } catch (e) {
+      publish({ ...state, ready: false }, "gap", e);
+    }
+  }
+  function receive(event) {
+    if (stopped || !event || event.revision <= state.revision) return;
+    if (
+      event.type !== "snapshot" &&
+      (!state.ready || event.revision !== state.revision + 1)
+    ) {
+      suspend(Error("Host state is being resynchronized"));
+      return;
+    }
+    try {
+      const raw = adapter.readEvent(event, state.raw);
+      const snapshot = event.type === "snapshot";
+      const next = adapter.normalize(
+        raw,
+        event.revision,
+        state.epoch + (snapshot ? 1 : 0),
+      );
+      resyncing = false;
+      publish(next, snapshot ? "snapshot" : "change");
+    } catch (error) {
+      suspend(error);
+    }
   }
   return {
-    start(){return started??=Promise.resolve(adapter.subscribe(receive)).then(stop=>{if(stopped)stop();else stopHost=stop;});},
-    getState:()=>state,
-    subscribe(listener){listeners.add(listener);return()=>listeners.delete(listener);},
-    stop(){if(stopped)return;stopped=true;stopHost?.();listeners.clear();},
+    start() {
+      return (started ??= Promise.resolve(adapter.subscribe(receive)).then(
+        (stop) => {
+          if (stopped) stop();
+          else stopHost = stop;
+        },
+      ));
+    },
+    getState: () => state,
+    subscribe(listener) {
+      listeners.add(listener);
+      return () => listeners.delete(listener);
+    },
+    stop() {
+      if (stopped) return;
+      stopped = true;
+      stopHost?.();
+      listeners.clear();
+    },
   };
 }

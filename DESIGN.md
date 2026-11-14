@@ -24,9 +24,9 @@ spacing:
   control: "6px"
   panel: "10px"
 components:
-  button: {radius: "4px"}
-  channel: {width: "110px"}
-  editor: {width: "360px"}
+  button: { rounded: "4px" }
+  channel: { width: "110px" }
+  editor: { width: "360px" }
 ---
 
 # Audcore Control Surface Design System
@@ -62,6 +62,13 @@ Controls use the default 4px radius; FX/send rows and strip footers are square. 
 ## Components
 
 Canonical controls/fields/icons live in `ui/dom.mjs`; native select popups retain platform keyboard and popup behavior. `ui/shell.mjs` owns one persistent status region and reversible surface-edit undo. Permanent Import/Export remain visible in all modes. Invalid imports leave the surface intact; recovery errors retain Export. Normal keys queue every press, toggles expose `aria-pressed`; execution errors distinguish accepted prefix and unknown outcomes.
+
+| Capability     | Canonical owner                        | Source of truth         | Allowed variants                          | Verification                                  |
+| -------------- | -------------------------------------- | ----------------------- | ----------------------------------------- | --------------------------------------------- |
+| Select/Listbox | Native select via ui/dom.mjs           | This contract           | native                                    | browser popup, option selection, keyboard     |
+| Form           | editor/model.mjs and project/codec.mjs | Approved design         | labeled controls with inline validation   | editor-model and project tests, browser edits |
+| Scrollbar      | style.css                              | Runtime CSS tokens      | bounded panel, FX, send, editor scrollers | browser computed styles and narrow viewport   |
+| Toast          | main.mjs showError / #status           | Approved error behavior | persistent dismissible status             | invalid import and recovery tests             |
 
 The button editor is explicitly non-modal, labeled, Escape-closeable, and restores focus; it never traps focus while recording. All input fields have labels. Drag sizing has numeric and keyboard alternatives. Native menus use measured anchors and current identity. UI icons are local stroked SVG controls; user icons are inert embedded PNGs. Button text is always a fallback for hidden icons.
 

@@ -1,76 +1,243 @@
 /** Decode only message shapes captured from the supplied host. Raw identities never enter .audctl. */
 export function readEvent(event, previous) {
-  if(!Number.isSafeInteger(event?.revision)) throw Error('Invalid host revision');
-  if(event.type==='snapshot') {
-    if(!Array.isArray(event.state?.channels))throw Error('Invalid host snapshot');
+  if (!Number.isSafeInteger(event?.revision))
+    throw Error("Invalid host revision");
+  if (event.type === "snapshot") {
+    if (!Array.isArray(event.state?.channels))
+      throw Error("Invalid host snapshot");
     return structuredClone(event.state);
   }
-  const raw=structuredClone(previous);
-  if(event.type==='change' && typeof event.key==='string' && !['__proto__','prototype','constructor'].includes(event.key))raw[event.key]=structuredClone(event.value);
-  else if(event.type==='patch' && event.changes && !Array.isArray(event.changes)) {
-    for(const [key,value] of Object.entries(event.changes)){if(['__proto__','constructor','prototype'].includes(key))throw Error('Invalid patch');raw[key]=structuredClone(value);}
-  } else if(event.type==='channel' || event.type==='channel_batch') {
-    const changes=event.type==='channel'?[event]:event.changes?.flatMap(c=>Object.entries(c.fields||{}).map(([field,value])=>({id:c.id,field,value})));
-    if(!Array.isArray(changes))throw Error('Unsupported channel batch');
-    for(const change of changes) {
-      const channel=raw.channels.find(c=>c.id===change.id);
-      if(!channel || !['muted','gainDb','name','phase','fxBypass','solo','solo_safe','recording','recording_stopping','hidden','align_right','inputs','sends','channel_mode'].includes(change.field))throw Error('Unsupported channel change');
-      channel[change.field]=structuredClone(change.value);
-      if(change.graphField)channel[change.graphField]=structuredClone(change.value);
+  const raw = structuredClone(previous);
+  if (
+    event.type === "change" &&
+    typeof event.key === "string" &&
+    !["__proto__", "prototype", "constructor"].includes(event.key)
+  )
+    raw[event.key] = structuredClone(event.value);
+  else if (
+    event.type === "patch" &&
+    event.changes &&
+    !Array.isArray(event.changes)
+  ) {
+    for (const [key, value] of Object.entries(event.changes)) {
+      if (["__proto__", "constructor", "prototype"].includes(key))
+        throw Error("Invalid patch");
+      raw[key] = structuredClone(value);
+    }
+  } else if (event.type === "channel" || event.type === "channel_batch") {
+    const changes =
+      event.type === "channel"
+        ? [event]
+        : event.changes?.flatMap((c) =>
+            Object.entries(c.fields || {}).map(([field, value]) => ({
+              id: c.id,
+              field,
+              value,
+            })),
+          );
+    if (!Array.isArray(changes)) throw Error("Unsupported channel batch");
+    for (const change of changes) {
+      const channel = raw.channels.find((c) => c.id === change.id);
+      if (
+        !channel ||
+        ![
+          "muted",
+          "gainDb",
+          "name",
+          "phase",
+          "fxBypass",
+          "solo",
+          "solo_safe",
+          "recording",
+          "recording_stopping",
+          "hidden",
+          "align_right",
+          "inputs",
+          "sends",
+          "channel_mode",
+        ].includes(change.field)
+      )
+        throw Error("Unsupported channel change");
+      channel[change.field] = structuredClone(change.value);
+      if (change.graphField)
+        channel[change.graphField] = structuredClone(change.value);
     }
   } else throw Error(`Unverified host event: ${event.type}`);
-  if(!Array.isArray(raw.channels))throw Error('Invalid channel list');
+  if (!Array.isArray(raw.channels)) throw Error("Invalid channel list");
   return raw;
 }
 
 /** @typedef {{revision:number,epoch:number,ready:boolean,playing:boolean,channels:Map,display:object,raw:object}} HostState */
 export function normalizeState(raw, revision, epoch) {
-  const channels=new Map();
-  for(const c of raw.channels) {
-    if(typeof c.chain_uuid!=='string'||channels.has(c.chain_uuid))throw Error('Ambiguous channel identity');
-    const id=c.chain_uuid;
-    channels.set(id,{
-      id,name:raw.channelLabels?.[c.id] || c.name || c.purpose || `Channel ${c.id}`,hidden:!!c.hidden,displayColor:c.displayColor||'#8b949c',icon:c.icon||'',
-      input:c.inputs, inputLabel:raw.inputLabels?.[c.id]||'',muted:!!c.muted,solo:!!c.solo,soloSafe:!!c.solo_safe,gainDb:c.gainDb??c.gain_db??0,recording:!!c.recording,phase:c.phase??0,fxBypass:!!c.fxBypass,alignRight:!!c.align_right,identity:c,
-      effects:c.rack.map(e=>({instance:e.effect_uuid,name:raw.effectLabels?.[e.instance]||e.alias||e.name,bypass:!!e.bypass,wet:e.wet??1,primaries:[],identity:{channel:c,...e}})),
-      sends:c.sends.map((s,index)=>({targetChannelId:raw.channels.find(t=>s.dest.kind==='chain'&&t.id===s.dest.id)?.chain_uuid??`${s.dest.kind}:${s.dest.instance??s.dest.pair??''}`,discriminator:s.id,index,levelDb:s.level_db,enabled:s.enabled,tap:s.tap,identity:s})),
+  const channels = new Map();
+  for (const c of raw.channels) {
+    if (typeof c.chain_uuid !== "string" || channels.has(c.chain_uuid))
+      throw Error("Ambiguous channel identity");
+    const id = c.chain_uuid;
+    channels.set(id, {
+      id,
+      name:
+        raw.channelLabels?.[c.id] || c.name || c.purpose || `Channel ${c.id}`,
+      hidden: !!c.hidden,
+      displayColor: c.displayColor || "#8b949c",
+      icon: c.icon || "",
+      input: c.inputs,
+      inputLabel: raw.inputLabels?.[c.id] || "",
+      muted: !!c.muted,
+      solo: !!c.solo,
+      soloSafe: !!c.solo_safe,
+      gainDb: c.gainDb ?? c.gain_db ?? 0,
+      recording: !!c.recording,
+      phase: c.phase ?? 0,
+      fxBypass: !!c.fxBypass,
+      alignRight: !!c.align_right,
+      identity: c,
+      effects: c.rack.map((e) => ({
+        instance: e.effect_uuid,
+        name: raw.effectLabels?.[e.instance] || e.alias || e.name,
+        bypass: !!e.bypass,
+        wet: e.wet ?? 1,
+        primaries: [],
+        identity: { channel: c, ...e },
+      })),
+      sends: c.sends.map((s, index) => ({
+        targetChannelId:
+          raw.channels.find(
+            (t) => s.dest.kind === "chain" && t.id === s.dest.id,
+          )?.chain_uuid ??
+          `${s.dest.kind}:${s.dest.instance ?? s.dest.pair ?? ""}`,
+        discriminator: s.id,
+        index,
+        levelDb: s.level_db,
+        enabled: s.enabled,
+        tap: s.tap,
+        identity: s,
+      })),
     });
   }
-  return {revision,epoch,ready:true,playing:!!raw.transport?.playing,channels,display:raw.display||{},raw};
+  return {
+    revision,
+    epoch,
+    ready: true,
+    playing: !!raw.transport?.playing,
+    channels,
+    display: raw.display || {},
+    raw,
+  };
 }
 
 export function createHostAdapter(bridge) {
   return {
-    subscribe:f=>bridge.state.subscribe(f), resync:()=>bridge.state.resync(), readEvent,
-    normalize:normalizeState, window:bridge.window||{},bridge,
-    capabilities:{primary:false,input:false,methods:Object.fromEntries(Object.entries(bridge).filter(([,v])=>v&&typeof v==='object').map(([k,v])=>[k,Object.keys(v)]))},
-    subscribeMeters:f=>bridge.meters?.subscribe(f)||(()=>{}),
-    subscribeNotifications:f=>bridge.notifications?.subscribe(f)||(()=>{}),
-    beginEdit:()=>bridge.history.beginEdit(),endEdit:()=>bridge.history.endEdit(),
-    openEffectEditor({channel,instance}){
-      const c=this.currentState().channels.get(channel),e=c?.effects.find(e=>e.instance===instance);
-      if(!c||!e)throw Error('Effect is missing');return bridge.effect.openEditor(c.identity.id,e.identity.instance,e.identity);
+    subscribe: (f) => bridge.state.subscribe(f),
+    resync: () => bridge.state.resync(),
+    readEvent,
+    normalize: normalizeState,
+    window: bridge.window || {},
+    bridge,
+    capabilities: {
+      primary: false,
+      input: false,
+      methods: Object.fromEntries(
+        Object.entries(bridge)
+          .filter(([, v]) => v && typeof v === "object")
+          .map(([k, v]) => [k, Object.keys(v)]),
+      ),
     },
-    openMenu(kind,{target,anchor}){
-      const state=this.currentState();if(!state.ready)throw Error('Waiting for audcore state');
-      const c=state.channels.get(typeof target==='string'?target:target?.channel||target?.id);
-      const rect={x:anchor.x,y:anchor.y,width:anchor.width,height:anchor.height};
-      if(['System','Transport','AddChannel','ChannelList'].includes(kind))return bridge.menu[`open${kind}`](rect);
-      if(!c)throw Error('Channel is missing');
-      if(kind==='Effect'){const e=c.effects.find(e=>e.instance===target.instance);if(!e)throw Error('Effect is missing');return bridge.menu.openEffect(c.identity.id,e.identity.instance,rect,e.identity);}
-      if(kind==='Send'||kind==='SendPrimary'){const s=c.sends.find(s=>s.discriminator===target.send);if(!s)throw Error('Send is missing');return bridge.menu[`open${kind}`](c.identity.id,s.index,rect,s.identity);}
-      return bridge.menu[`open${kind}`](c.identity.id,rect,c.identity);
+    subscribeMeters: (f) => bridge.meters?.subscribe(f) || (() => {}),
+    subscribeNotifications: (f) =>
+      bridge.notifications?.subscribe(f) || (() => {}),
+    beginEdit: () => bridge.history.beginEdit(),
+    endEdit: () => bridge.history.endEdit(),
+    openEffectEditor({ channel, instance }) {
+      if (!this.currentState().ready) throw Error("Waiting for audcore state");
+      const c = this.currentState().channels.get(channel),
+        e = c?.effects.find((e) => e.instance === instance);
+      if (!c || !e) throw Error("Effect is missing");
+      return bridge.effect.openEditor(
+        c.identity.id,
+        e.identity.instance,
+        e.identity,
+      );
     },
-    async execute(op,target) {
-      const {channel,effect,send}=target;
-      const c=channel?.identity;
-      if(op.kind==='transport.playing')return bridge.transport.setPlaying(op.value);
-      const channelMethods={ 'channel.mute':'setMute','channel.solo':'setSolo','channel.soloSafe':'setSoloSafe','channel.gain':'setGain','channel.recording':'setRecording','channel.phase':'setPhase','channel.fxBypass':'setFxBypass','channel.name':'setName' };
-      if(channelMethods[op.kind])return bridge.channel[channelMethods[op.kind]](c.id,op.value,c);
-      const sendMethods={'send.level':'setSendLevel','send.enabled':'setSendEnabled','send.tap':'setSendTap'};
-      if(sendMethods[op.kind])return bridge.channel[sendMethods[op.kind]](c.id,send.index,op.value,send.identity);
-      const effectMethods={'effect.bypass':'setBypass','effect.wet':'setWet'};
-      if(effectMethods[op.kind])return bridge.effect[effectMethods[op.kind]](c.id,effect.identity.instance,op.value,effect.identity);
+    openMenu(kind, { target, anchor }) {
+      const state = this.currentState();
+      if (!state.ready) throw Error("Waiting for audcore state");
+      const c = state.channels.get(
+        typeof target === "string" ? target : target?.channel || target?.id,
+      );
+      const rect = {
+        x: anchor.x,
+        y: anchor.y,
+        width: anchor.width,
+        height: anchor.height,
+      };
+      if (["System", "Transport", "AddChannel", "ChannelList"].includes(kind))
+        return bridge.menu[`open${kind}`](rect);
+      if (!c) throw Error("Channel is missing");
+      if (kind === "Effect") {
+        const e = c.effects.find((e) => e.instance === target.instance);
+        if (!e) throw Error("Effect is missing");
+        return bridge.menu.openEffect(
+          c.identity.id,
+          e.identity.instance,
+          rect,
+          e.identity,
+        );
+      }
+      if (kind === "Send" || kind === "SendPrimary") {
+        const s = c.sends.find((s) => s.discriminator === target.send);
+        if (!s) throw Error("Send is missing");
+        return bridge.menu[`open${kind}`](
+          c.identity.id,
+          s.index,
+          rect,
+          s.identity,
+        );
+      }
+      return bridge.menu[`open${kind}`](c.identity.id, rect, c.identity);
+    },
+    async execute(op, target) {
+      if (this.currentState && !this.currentState().ready)
+        throw Error("Waiting for audcore state");
+      const { channel, effect, send } = target;
+      const c = channel?.identity;
+      if (op.kind === "transport.playing")
+        return bridge.transport.setPlaying(op.value);
+      const channelMethods = {
+        "channel.mute": "setMute",
+        "channel.solo": "setSolo",
+        "channel.soloSafe": "setSoloSafe",
+        "channel.gain": "setGain",
+        "channel.recording": "setRecording",
+        "channel.phase": "setPhase",
+        "channel.fxBypass": "setFxBypass",
+        "channel.name": "setName",
+      };
+      if (channelMethods[op.kind])
+        return bridge.channel[channelMethods[op.kind]](c.id, op.value, c);
+      const sendMethods = {
+        "send.level": "setSendLevel",
+        "send.enabled": "setSendEnabled",
+        "send.tap": "setSendTap",
+      };
+      if (sendMethods[op.kind])
+        return bridge.channel[sendMethods[op.kind]](
+          c.id,
+          send.index,
+          op.value,
+          send.identity,
+        );
+      const effectMethods = {
+        "effect.bypass": "setBypass",
+        "effect.wet": "setWet",
+      };
+      if (effectMethods[op.kind])
+        return bridge.effect[effectMethods[op.kind]](
+          c.id,
+          effect.identity.instance,
+          op.value,
+          effect.identity,
+        );
       throw Error(`Operation unavailable: ${op.kind}`);
     },
   };

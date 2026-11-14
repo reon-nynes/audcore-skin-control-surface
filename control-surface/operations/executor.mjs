@@ -1,29 +1,101 @@
-import {resolveOperation} from './catalog.mjs';
-export function createExecutor({adapter,store,getProject,commitProject,onError=()=>{}}){
-  let tail=Promise.resolve(),generation=0,cancelReason='Canceled',disposed=false;
-  const cancel=reason=>{generation++;cancelReason=reason||'Canceled';};
-  const unsubscribe=store.subscribe(({before,after})=>{if(!after.ready||before.epoch!==after.epoch)cancel('Audcore project or state changed');});
+import { resolveOperation } from "./catalog.mjs";
+export function createExecutor({
+  adapter,
+  store,
+  getProject,
+  commitProject,
+  onError = () => {},
+}) {
+  let tail = Promise.resolve(),
+    generation = 0,
+    cancelReason = "Canceled",
+    disposed = false;
+  const cancel = (reason) => {
+    generation++;
+    cancelReason = reason || "Canceled";
+  };
+  const unsubscribe = store.subscribe(({ before, after }) => {
+    if (!after.ready || before.epoch !== after.epoch)
+      cancel("Audcore project or state changed");
+  });
   return {
-    press(buttonId){
-      const project=getProject(),button=structuredClone(project.buttons.find(b=>b.id===buttonId));
-      const projectId=project.id,epoch=store.getState().epoch,ticket=generation;
-      const check=()=>{if(disposed||ticket!==generation||getProject().id!==projectId||store.getState().epoch!==epoch||!store.getState().ready)throw Error(cancelReason);};
-      const run=async()=>{
-        let applied=0,total=0,unknown=0;
-        try{
-          check();if(!button)throw Error('Button is missing');
-          const current=getProject().buttons.find(b=>b.id===buttonId);if(!current)throw Error('Button is missing');
-          const nextState=!current.state;
-          const ops=button.type==='toggle'?(nextState?button.on:button.off):button.actions;total=ops.length;
-          for(const op of ops)resolveOperation(op,store.getState());
-          for(const op of ops){check();const target=resolveOperation(op,store.getState());unknown=1;await adapter.execute(op,target);unknown=0;applied++;}
-          check();
-          if(button.type==='toggle')commitProject({...getProject(),buttons:getProject().buttons.map(b=>b.id===buttonId?{...b,state:nextState}:b)});
-          return {applied,total};
-        }catch(cause){const error=new Error(`${cause.message} (${applied}/${total} accepted${unknown?', last command outcome unknown':''})`,{cause});Object.assign(error,{applied,total,unknown,skipped:Math.max(0,total-applied-unknown)});onError(error);throw error;}
+    press(buttonId) {
+      const project = getProject(),
+        button = structuredClone(
+          project.buttons.find((b) => b.id === buttonId),
+        );
+      const projectId = project.id,
+        epoch = store.getState().epoch,
+        ticket = generation;
+      const check = () => {
+        if (
+          disposed ||
+          ticket !== generation ||
+          getProject().id !== projectId ||
+          store.getState().epoch !== epoch ||
+          !store.getState().ready
+        )
+          throw Error(cancelReason);
       };
-      const result=tail.catch(()=>{}).then(run);tail=result;return result;
-    },cancel,
-    dispose(){disposed=true;cancel('Surface closed');unsubscribe();},
+      const run = async () => {
+        let applied = 0,
+          total = 0,
+          unknown = 0;
+        try {
+          check();
+          if (!button) throw Error("Button is missing");
+          const current = getProject().buttons.find((b) => b.id === buttonId);
+          if (!current) throw Error("Button is missing");
+          const nextState = !current.state;
+          const ops =
+            button.type === "toggle"
+              ? nextState
+                ? button.on
+                : button.off
+              : button.actions;
+          total = ops.length;
+          for (const op of ops) resolveOperation(op, store.getState());
+          for (const op of ops) {
+            check();
+            const target = resolveOperation(op, store.getState());
+            unknown = 1;
+            await adapter.execute(op, target);
+            unknown = 0;
+            applied++;
+          }
+          check();
+          if (button.type === "toggle")
+            commitProject({
+              ...getProject(),
+              buttons: getProject().buttons.map((b) =>
+                b.id === buttonId ? { ...b, state: nextState } : b,
+              ),
+            });
+          return { applied, total };
+        } catch (cause) {
+          const error = new Error(
+            `${cause.message} (${applied}/${total} accepted${unknown ? ", last command outcome unknown" : ""})`,
+            { cause },
+          );
+          Object.assign(error, {
+            applied,
+            total,
+            unknown,
+            skipped: Math.max(0, total - applied - unknown),
+          });
+          onError(error);
+          throw error;
+        }
+      };
+      const result = tail.catch(() => {}).then(run);
+      tail = result;
+      return result;
+    },
+    cancel,
+    dispose() {
+      disposed = true;
+      cancel("Surface closed");
+      unsubscribe();
+    },
   };
 }

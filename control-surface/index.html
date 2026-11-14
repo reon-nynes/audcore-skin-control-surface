@@ -1,5 +1,36 @@
 <!doctype html>
-<html lang="zh-CN">
-<head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>最简示例</title><link rel="stylesheet" href="style.css"></head>
-<body><main><h1>声核皮肤示例</h1><p id="status">等待宿主状态</p><button id="settings" type="button">设置</button></main><script type="module" src="main.mjs"></script></body>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width,initial-scale=1" />
+    <title>Audcore Control Surface</title>
+    <link rel="icon" href="data:," />
+    <link rel="stylesheet" href="style.css" />
+    <link rel="stylesheet" href="mixer/style.css" />
+    <link rel="stylesheet" href="panel/style.css" />
+    <link rel="stylesheet" href="editor/style.css" />
+  </head>
+  <body>
+    <main id="app">
+      <nav id="toolbar" class="toolbar" aria-label="Surface controls"></nav>
+      <div id="workspace" class="workspace">
+        <div id="mixer" class="mixer" aria-label="Mixer"></div>
+        <section id="panel" aria-label="Scenario buttons"></section>
+        <aside
+          id="editor"
+          class="button-editor"
+          aria-label="Button editor"
+          hidden
+        ></aside>
+      </div>
+      <div
+        id="status"
+        class="status"
+        role="status"
+        aria-live="polite"
+        hidden
+      ></div>
+    </main>
+    <script type="module" src="main.mjs"></script>
+  </body>
 </html>
