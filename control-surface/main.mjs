@@ -23,12 +23,15 @@ import { mountShell } from "./ui/shell.mjs";
 import { createFileActions } from "./ui/files.mjs";
 import { el, iconButton } from "./ui/dom.mjs";
 import { setLanguage, getLanguage, t } from "./ui/i18n.mjs";
+import { uiScale } from "./ui/scale.mjs";
 
 const host = window.audcore,
   status = document.querySelector("#status"),
   workspace = document.querySelector("#workspace");
 let closeSurface = () => {},
   lastError;
+const blockContextMenu = (e) => e.preventDefault();
+document.addEventListener("contextmenu", blockContextMenu);
 function showError(error) {
   lastError = error;
   const text = Number.isInteger(error?.applied)
@@ -87,10 +90,7 @@ if (!host) {
     const scale = store.getState().raw?.appearance?.scale;
     document
       .querySelector("#app")
-      .style.setProperty(
-        "--ui-scale",
-        String(Number.isFinite(scale) ? Math.max(0.75, Math.min(2, scale)) : 1),
-      );
+      .style.setProperty("--ui-scale", String(uiScale(scale)));
     for (const view of views) view.render();
     workspace.classList.toggle("waiting", !store.getState().ready);
   };
@@ -149,6 +149,7 @@ if (!host) {
     recovery?.flush().catch(() => {});
     stopStarted?.();
     store.stop();
+    document.removeEventListener("contextmenu", blockContextMenu);
   };
   window.addEventListener("pagehide", closeSurface, { once: true });
   try {
@@ -244,6 +245,7 @@ if (!host) {
           adapter,
           onError: showError,
           isEditing: () => editing && !recorder.isRecording(),
+          getGeneration: () => surfaceGeneration,
         });
         views.push(mixer);
         views.push(

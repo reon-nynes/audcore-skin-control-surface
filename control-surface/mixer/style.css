@@ -312,3 +312,237 @@
     min-height: 28px;
   }
 }
+/* Native mixer fidelity: stable strip geometry and a shared routing split. */
+.mixer {
+  user-select: none;
+  -webkit-user-select: none;
+  touch-action: pan-x;
+  column-gap: 2px;
+}
+.channel-strip {
+  width: 110px;
+  min-width: 110px;
+  max-width: 110px;
+  border-right: 0;
+}
+.channel-strip.muted {
+  filter: brightness(0.58);
+}
+.channel-routing {
+  flex: 1 1 auto;
+  min-height: 64px;
+  display: grid;
+  grid-template-rows: minmax(0, var(--fx-split, 72%)) 5px minmax(0, 1fr);
+  overflow: hidden;
+}
+.channel-routing .fx-list {
+  display: block;
+  flex: none;
+  min-height: 0;
+  padding: 0;
+}
+.channel-routing .send-list {
+  display: flex;
+  flex-direction: column;
+  max-height: none;
+  min-height: 0;
+  padding: 0 5px;
+  overflow: auto;
+}
+.routing-divider {
+  background: var(--background);
+  cursor: ns-resize;
+  touch-action: none;
+  position: relative;
+  z-index: 2;
+}
+.routing-divider:hover,
+.routing-divider:focus-visible {
+  background: var(--border);
+}
+.effect-name,
+.send-name,
+.channel-footer {
+  cursor: grab;
+  touch-action: none;
+}
+.effect-row.offline {
+  background: color-mix(in srgb, var(--danger) 19%, var(--raised));
+  color: var(--danger);
+}
+.effect-row.offline .effect-dot {
+  background: transparent;
+  opacity: 1;
+  color: var(--danger);
+  border: 1px solid var(--danger);
+  display: grid;
+  place-content: center;
+}
+.effect-stop {
+  font-size: 8px;
+  line-height: 10px;
+}
+.add-effect,
+.add-send {
+  width: 100%;
+  height: 24px;
+  min-height: 24px;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: none;
+  color: var(--muted);
+  display: grid;
+  place-content: center;
+}
+.add-effect svg,
+.add-send svg {
+  width: 20px;
+  height: 20px;
+}
+.send-empty {
+  height: 24px;
+  min-height: 24px;
+}
+.send-list .add-send {
+  flex: none;
+  margin-top: auto;
+}
+.send-row {
+  position: relative;
+  display: grid;
+  grid-template-columns: 12px minmax(0, 1fr);
+  align-items: center;
+  gap: 3px;
+  flex: none;
+  height: 24px;
+  padding: 0 3px;
+}
+.send-row.inactive {
+  opacity: 1;
+  color: var(--muted);
+}
+.send-row .send-enable {
+  width: 12px;
+  height: 12px;
+  min-width: 12px;
+  min-height: 12px;
+}
+.send-name {
+  text-align: left;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  padding: 0;
+  border: 0;
+  background: none;
+  min-width: 0;
+  min-height: 24px;
+  font-size: 14px;
+}
+.send-level {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 50%;
+  height: 24px;
+  min-height: 24px;
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  padding: 0 2px;
+  border: 0;
+  border-radius: 0;
+  opacity: 0;
+  background: var(--raised);
+  cursor: ew-resize;
+  touch-action: none;
+  white-space: nowrap;
+}
+.send-row:hover .send-name,
+.send-row:focus-within .send-name {
+  width: calc(50% - 12px);
+}
+.send-row:hover .send-level,
+.send-row:focus-within .send-level,
+.send-level.dragging {
+  opacity: 1;
+}
+.meter-rms {
+  position: absolute;
+  inset: 0 2px;
+}
+.meter-rms-fill {
+  position: absolute;
+  bottom: 0;
+  left: 0;
+  right: 0;
+  height: 0;
+  background: var(--track-color);
+  opacity: 0.75;
+}
+.meter-fill {
+  height: 2px;
+  background: var(--text);
+  z-index: 1;
+}
+.drop-target {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+}
+.mixer-drag-ghost {
+  position: fixed;
+  z-index: 1000;
+  pointer-events: none;
+  background: var(--raised);
+  color: var(--text);
+  border: 1px solid var(--accent);
+  padding: 4px;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+  opacity: 0.9;
+  font:
+    13px "Segoe UI",
+    sans-serif;
+}
+.send-row.missing {
+  color: var(--warning);
+  font-size: 11px;
+}
+.mixer.compact-height {
+  overflow-y: auto;
+  align-items: flex-start;
+}
+.mixer.compact-height .channel-strip {
+  height: 260px;
+  min-height: 260px;
+}
+@media (max-height: 380px) {
+  .channel-tools {
+    gap: 0;
+    bottom: 4px;
+  }
+  .channel-tools .icon-button {
+    width: 28px;
+    height: 20px;
+    min-height: 20px;
+    padding: 0;
+  }
+  .channel-tools .icon-button svg {
+    width: 20px;
+    height: 20px;
+  }
+  .record-button {
+    font-size: 12px;
+    min-height: 16px;
+    height: 16px;
+    padding: 0;
+  }
+  .mute-button,
+  .mute-button svg {
+    width: 28px;
+    height: 28px;
+    min-height: 28px;
+  }
+}

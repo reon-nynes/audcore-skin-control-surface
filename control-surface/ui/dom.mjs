@@ -26,6 +26,7 @@ export function el(tag, attributes = {}, children = []) {
   return node;
 }
 const paths = {
+  link: "M10 14 14 10M8 16l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M16 8l1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0",
   settings:
     "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1z",
   keyboard:

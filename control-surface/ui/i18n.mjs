@@ -1,5 +1,20 @@
 // Host language owns interface copy. User names, button text and assets stay verbatim.
 const messages = {
+  "Missing send": ["发送缺失", "センドが見つかりません"],
+  "Add effect": ["添加效果器", "エフェクトを追加"],
+  "Add send": ["添加发送", "センドを追加"],
+  "{name} link": ["{name} 链接", "{name} リンク"],
+  "{name} enabled": ["启用 {name}", "{name} を有効化"],
+  "{name} send level (dB)": [
+    "{name} 发送电平 (dB)",
+    "{name} センドレベル (dB)",
+  ],
+  "{name} RMS level (dBFS)": [
+    "{name} RMS 电平 (dBFS)",
+    "{name} RMS レベル (dBFS)",
+  ],
+  "FX and sends divider": ["效果器与发送分隔条", "エフェクトとセンドの境界"],
+
   "Channel is missing": ["通道缺失", "チャンネルが見つかりません"],
   "Button is missing": ["按钮缺失", "ボタンが見つかりません"],
   "Effect is missing or ambiguous": [

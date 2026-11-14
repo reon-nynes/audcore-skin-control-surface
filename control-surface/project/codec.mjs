@@ -83,6 +83,18 @@ export function validateProject(p) {
           .length, "Invalid FX slots or visibility");
   const panel = p.panel,
     f = panel?.floating;
+  for (const c of Object.values(p.channels)) {
+    if (c.sendSlots !== undefined)
+      require(Array.isArray(c.sendSlots) &&
+        c.sendSlots.length <= 128 &&
+        c.sendSlots.every((v) => v === null || key(v)) &&
+        new Set(c.sendSlots.filter((v) => v !== null)).size ===
+          c.sendSlots.filter((v) => v !== null)
+            .length, "Invalid send display slots");
+  }
+  if (p.mixer !== undefined)
+    require(p.mixer &&
+      number(p.mixer.fxRatio, 0.1, 0.9), "Invalid mixer divider");
   require(panel &&
     ["docked", "floating", "fullscreen"].includes(panel.mode) &&
     integer(panel.columns, 1, 32) &&

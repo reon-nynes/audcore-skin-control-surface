@@ -14,6 +14,7 @@ with sync_playwright() as p:
         page.get_by_role('button',name='Add button',exact=True).click()
         page.get_by_label('Button display',exact=True).select_option('icon')
         page.get_by_role('button',name='Done',exact=True).click()
+        page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
         if args.case in ['scale','all']:
             width=page.locator('.channel-strip').first.evaluate('e=>e.getBoundingClientRect().width')
             page.evaluate('audcore.appearance.setScale(2)')
@@ -34,12 +35,13 @@ with sync_playwright() as p:
             assert page.locator('.key-icon').count()==0
             print('PASS: icon-only without an icon displays its configured text')
         if args.case in ['drag','all']:
+            page.set_viewport_size({'width':960,'height':240})
             page.locator('.surface-key').first.click()
             page.get_by_label('Button text',exact=True).fill('A long scenario label ' * 100)
             page.get_by_role('button',name='Done',exact=True).click()
             page.get_by_role('button',name='Fill window',exact=True).click()
             page.locator('#panel.fullscreen').wait_for(state='visible')
-            page.wait_for_function('document.querySelector(".panel-body").scrollHeight>document.querySelector(".panel-body").clientHeight')
+            page.wait_for_function('document.querySelector(".panel-body").scrollHeight>document.querySelector(".panel-body").clientHeight',timeout=2000)
             before=page.evaluate('previewHost.calls.filter(c=>c.method==="window.startDrag").length')
             page.locator('.panel-body').evaluate('''e=>{const r=e.getBoundingClientRect();e.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true,button:0,clientX:r.right-1,clientY:r.top+20}));}''')
             assert page.evaluate('previewHost.calls.filter(c=>c.method==="window.startDrag").length')==before, 'Scrollbar must not drag the host'
@@ -47,14 +49,14 @@ with sync_playwright() as p:
             assert page.evaluate('previewHost.calls.filter(c=>c.method==="window.startDrag").length')==before+1, 'Empty fullscreen background must drag the host'
             print('PASS: fullscreen drag excludes scrollbar gutters and controls')
         if args.case in ['overflow','all']:
-            page.set_viewport_size({'width':220,'height':240})
+            page.set_viewport_size({'width':160,'height':240})
             page.locator('#toolbar').hover()
             page.mouse.wheel(500,0)
             page.wait_for_function('document.querySelector("#toolbar").scrollLeft>0',timeout=1500)
             with page.expect_download(timeout=3000):
                 page.get_by_role('button',name='Export',exact=True).click()
             page.get_by_role('button',name='Float panel',exact=True).click()
-            page.set_viewport_size({'width':90,'height':240})
+            page.set_viewport_size({'width':60,'height':240})
             page.locator('.panel-header').hover()
             page.mouse.wheel(500,0)
             page.wait_for_function('document.querySelector(".panel-header").scrollLeft>0',timeout=1500)

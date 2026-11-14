@@ -3,7 +3,8 @@ export async function bootPreview() {
   const snapshot = await (await fetch("/fixtures/resync.json")).json();
   let raw = structuredClone(snapshot.state),
     revision = snapshot.revision,
-    listener;
+    listener,
+    meterListener;
   const calls = [],
     notifications = new Set();
   const emit = (type, payload) =>
@@ -61,7 +62,14 @@ export async function bootPreview() {
     notifications: {
       subscribe: (f) => (notifications.add(f), () => notifications.delete(f)),
     },
-    meters: { subscribe: () => () => {} },
+    meters: {
+      subscribe: (f) => {
+        meterListener = f;
+        return () => {
+          meterListener = undefined;
+        };
+      },
+    },
     settings: { async open() {} },
     appearance: {
       async setScale(scale) {
@@ -132,6 +140,39 @@ export async function bootPreview() {
       emit("patch", { changes: { channels: structuredClone(raw.channels) } });
     };
   bridge.effect.openEditor = async () => {};
+  bridge.effect.openBrowser = async (id) => {
+    calls.push({ method: "effect.openBrowser", id });
+  };
+  bridge.channel.setOrder = async (ids, expected) => {
+    calls.push({ method: "channel.setOrder", ids, expected });
+    raw.channels = ids.map((id) => channel(id));
+    emit("patch", { changes: { channels: structuredClone(raw.channels) } });
+  };
+  bridge.channel.moveSend = async (id, from, to) => {
+    const c = channel(id);
+    c.sends.splice(to, 0, c.sends.splice(from, 1)[0]);
+    calls.push({ method: "channel.moveSend", id, from, to });
+    emit("patch", { changes: { channels: structuredClone(raw.channels) } });
+  };
+  bridge.effect.move = async (id, instance, index) => {
+    const c = channel(id),
+      from = c.rack.findIndex((e) => e.instance === instance);
+    c.rack.splice(index, 0, c.rack.splice(from, 1)[0]);
+    calls.push({ method: "effect.move", id, instance, index });
+    emit("patch", { changes: { channels: structuredClone(raw.channels) } });
+  };
+  bridge.effect.copyTo = async (id, instance, target, index) => {
+    const e = structuredClone(
+      channel(id).rack.find((e) => e.instance === instance),
+    );
+    e.instance =
+      Math.max(...raw.channels.flatMap((c) => c.rack.map((e) => e.instance))) +
+      1;
+    e.effect_uuid = crypto.randomUUID();
+    channel(target).rack.splice(index, 0, e);
+    calls.push({ method: "effect.copyTo", id, instance, target, index });
+    emit("patch", { changes: { channels: structuredClone(raw.channels) } });
+  };
   for (const kind of [
     "System",
     "Transport",
@@ -145,11 +186,23 @@ export async function bootPreview() {
     "Effect",
     "Send",
     "SendPrimary",
+    "AddSend",
+    "Link",
+    "LinkSettings",
   ])
-    bridge.menu[`open${kind}`] = async () => {};
+    bridge.menu[`open${kind}`] = async (...args) => {
+      calls.push({ method: `menu.open${kind}`, args });
+    };
   window.audcore = bridge;
   window.previewHost = {
     calls,
+    patch(changes) {
+      Object.assign(raw, structuredClone(changes));
+      emit("patch", { changes: structuredClone(changes) });
+    },
+    meters(frame) {
+      meterListener?.(frame);
+    },
     getState: () => structuredClone(raw),
     change(id, field, value) {
       const map = {

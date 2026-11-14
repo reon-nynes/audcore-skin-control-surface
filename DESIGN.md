@@ -33,7 +33,7 @@ components:
 
 ## Overview
 
-The approved [design](docs/superpowers/specs/2026-11-14-audcore-control-surface-design.md) and its native screenshot are the authority. This is a frequently used Windows audio tool. The signature is audcore's narrow colored channel strip and circular mute control alongside user-defined scenario keys. Preserve this familiar product language. No marketing treatments or decorative headings.
+The approved [design](docs/superpowers/specs/2026-11-14-audcore-control-surface-design.md) and its native screenshot are the authority. This is a frequently used Windows audio tool. The signature is audcore's equal-width narrow colored channel strips and circular mute control alongside user-defined scenario keys. Preserve this familiar product language. No marketing treatments or decorative headings.
 
 Interface copy follows audcore's global language (Chinese, English or Japanese), including live changes. User-authored button text and names remain verbatim. Native labels and names come from audcore's active locale. No market is inferred from those labels. Windows Segoe UI and Microsoft YaHei render mixed-script controls; Consolas/tabular figures support numeric readouts.
 
@@ -49,7 +49,7 @@ Controls 13px/1.4; mixer labels 15px; gain 23px tabular numbers. Button text wra
 
 ## Layout
 
-One internal client area with a 38px compact toolbar. Mixer owns horizontal overflow; FX and sends own their bounded vertical scroll regions. Channel strips are 110px wide. Scenario grid occupies a resizable right dock, internal floating rectangle, or full client area below the toolbar. Saved desired dimensions survive viewport clamping. Audcore appearance scale applies to the internal #app stage independently of DPI; pointer deltas are converted back to local CSS coordinates. Global scale/language are not saved in .audctl. Button cells default to 88px high, 6px gutters, user spans. At low heights hide icons first, then scroll only overflowing button text. Editor is a non-modal internal pane, so mixer/native controls remain available during recording. Native selects are accepted for option pickers.
+One internal client area with a 38px compact toolbar. The calibrated stage scale is 0.75 × audcore scale, so 100% matches the former 75% density. Mixer owns horizontal overflow; FX and sends own their bounded vertical scroll regions. Every channel strip has a fixed 110px logical width (82.5 CSS px at calibrated 100%). Muted strips are darkened; offline FX use a red tint and stop mark. A shared draggable divider separates FX and sends. Send levels appear in the right half on hover/focus/drag, with enable dots matching FX bypass dots. RMS fill and peak markers share the rail. Scenario grid occupies a resizable right dock, internal floating rectangle, or full client area below the toolbar. Saved desired dimensions survive viewport clamping. Audcore appearance scale applies to the internal #app stage independently of DPI; pointer deltas are converted back to local CSS coordinates. Global scale/language are not saved in .audctl. Button cells default to 88px high, 6px gutters, user spans. At low heights hide icons first, then scroll only overflowing button text. Editor is a non-modal internal pane, so mixer/native controls remain available during recording. Native selects are accepted for option pickers.
 
 ## Elevation & Depth
 
@@ -70,7 +70,7 @@ Canonical controls/fields/icons live in `ui/dom.mjs`; native select popups retai
 | Scrollbar      | style.css                              | Runtime CSS tokens      | bounded panel, FX, send, editor scrollers | browser computed styles and narrow viewport   |
 | Toast          | main.mjs showError / #status           | Approved error behavior | persistent dismissible status             | invalid import and recovery tests             |
 
-The button editor is explicitly non-modal, labeled, Escape-closeable, and restores focus; it never traps focus while recording. All input fields have labels. Drag sizing has numeric and keyboard alternatives. Native menus use measured anchors and current identity. UI icons are local stroked SVG controls; user icons are inert embedded PNGs. Button text is always a fallback for hidden icons.
+The button editor is explicitly non-modal, labeled, Escape-closeable, and restores focus; it never traps focus while recording. All input fields have labels. Drag sizing has numeric and keyboard alternatives. Native menus use measured anchors and current identity. Channel/gap context clicks route to native channel/add-channel menus; Chromium context menus are suppressed. Pointer drags on FX names and send names move display slots; crossing a neighbor reorders the native list. Cross-track FX drag copies the instance. Track footers reorder tracks, preserving hidden identities. These direct mixer structural operations are excluded from scenario bundles. UI icons are local stroked SVG controls; user icons are inert embedded PNGs. Button text is always a fallback for hidden icons.
 
 Avoid animations during live audio operation. Respect reduced motion. Use no explanatory banners, mode captions, per-key type labels, or mismatch counters. Empty grid has an add action; errors retain written corrective context. Exposed primary parameters are replayable by effect UUID and parameter ID. Hardware input/output routing and opaque plugin controls without durable metadata remain native-only, documented in the editor capability note.
 
@@ -78,5 +78,5 @@ Avoid animations during live audio operation. Respect reduced motion. Use no exp
 
 - Do preserve native mixer proportions and track colors.
 - Do show operational state without adding instructional clutter.
-- Don't reintroduce the link control or mock number-input faders.
+- Restore the native link control and use actual faders.
 - Don't infer host identity from names or list positions.

@@ -62,6 +62,23 @@ export function readEvent(event, previous) {
       if (change.graphField)
         channel[change.graphField] = structuredClone(change.value);
     }
+  } else if (event.type === "order") {
+    const ids = event.ids;
+    if (
+      !Array.isArray(ids) ||
+      ids.length !== raw.channels.length ||
+      new Set(ids).size !== ids.length ||
+      ids.some((id) => !raw.channels.some((c) => c.id === id))
+    )
+      throw Error("Invalid channel order");
+    raw.channels = ids.map((id) => raw.channels.find((c) => c.id === id));
+    if (
+      raw.graph?.chains &&
+      ids.every((id) => raw.graph.chains.some((c) => c.id === id))
+    )
+      raw.graph.chains = ids.map((id) =>
+        raw.graph.chains.find((c) => c.id === id),
+      );
   } else if (
     event.type === "primary" &&
     Number.isSafeInteger(event.instance) &&
@@ -140,6 +157,7 @@ export function normalizeState(raw, revision, epoch) {
         instance: e.effect_uuid,
         name: raw.effectLabels?.[e.instance] || e.alias || e.name,
         bypass: !!e.bypass,
+        offline: !!e.offline,
         wet: e.wet ?? 1,
         primaries:
           raw.primary?.[e.instance] &&
@@ -220,6 +238,125 @@ export function createHostAdapter(bridge) {
       bridge.notifications?.subscribe(f) || (() => {}),
     beginEdit: () => bridge.history.beginEdit(),
     endEdit: () => bridge.history.endEdit(),
+    channelTarget(id) {
+      const state = this.currentState();
+      if (!state.ready) throw Error("Waiting for audcore state");
+      const c = state.channels.get(id);
+      if (!c) throw Error("Channel is missing");
+      return c;
+    },
+    setSendValue({ channel, send, destination, routeContext }, field, value) {
+      const c = this.channelTarget(channel),
+        s = c.sends.find((s) => s.discriminator === send);
+      if (
+        !s ||
+        (destination !== undefined && s.targetChannelId !== destination)
+      )
+        throw Error("Send is missing or its route changed");
+      if (
+        routeContext !== undefined &&
+        routeContext !==
+          JSON.stringify([
+            this.currentState().raw?.graph?.backend,
+            this.currentState().raw?.graph?.output_device,
+            this.currentState().raw?.outputLabels,
+          ])
+      )
+        throw Error("Send is missing or its route changed");
+      if (field !== "level" && field !== "enabled")
+        throw Error("Invalid send control");
+      if (
+        field === "level" &&
+        (!Number.isFinite(value) || value < -120 || value > 12)
+      )
+        throw Error("Invalid send level");
+      if (field === "enabled" && typeof value !== "boolean")
+        throw Error("Invalid send state");
+      return bridge.channel[
+        field === "level" ? "setSendLevel" : "setSendEnabled"
+      ](c.identity.id, s.index, value, s.identity);
+    },
+    reorderTracks(ids) {
+      const state = this.currentState();
+      if (!state.ready) throw Error("Waiting for audcore state");
+      const channels = [...state.channels.values()];
+      if (
+        ids.length !== channels.length ||
+        new Set(ids).size !== ids.length ||
+        ids.some((id) => !state.channels.has(id))
+      )
+        throw Error("Track order changed");
+      return bridge.channel.setOrder(
+        ids.map((id) => state.channels.get(id).identity.id),
+        channels.map((c) => [
+          c.identity.id,
+          { chain_uuid: c.id, source_uuid: c.identity.source_uuid },
+          c.hidden,
+          c.alignRight,
+        ]),
+      );
+    },
+    moveEffect({ channel, instance }, index) {
+      const c = this.channelTarget(channel),
+        e = c.effects.find((e) => e.instance === instance);
+      if (
+        !e ||
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index >= c.effects.length
+      )
+        throw Error("Effect is missing");
+      return bridge.effect.move(
+        c.identity.id,
+        e.identity.instance,
+        index,
+        e.identity,
+        c.effects[index]?.identity,
+      );
+    },
+    copyEffect({ channel, instance }, target, index) {
+      const c = this.channelTarget(channel),
+        e = c.effects.find((e) => e.instance === instance),
+        dest = this.channelTarget(target);
+      if (
+        !e ||
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index > dest.effects.length
+      )
+        throw Error("Effect is missing");
+      return bridge.effect.copyTo(
+        c.identity.id,
+        e.identity.instance,
+        dest.identity.id,
+        index,
+        e.identity,
+        dest.identity,
+        dest.identity.rack,
+      );
+    },
+    moveSend({ channel, send }, index) {
+      const c = this.channelTarget(channel),
+        s = c.sends.find((s) => s.discriminator === send);
+      if (
+        !s ||
+        !Number.isInteger(index) ||
+        index < 0 ||
+        index >= c.sends.length
+      )
+        throw Error("Send is missing");
+      return bridge.channel.moveSend(
+        c.identity.id,
+        s.index,
+        index,
+        c.identity.sends,
+        c.identity,
+      );
+    },
+    addEffect(channel) {
+      const c = this.channelTarget(channel);
+      return bridge.effect.openBrowser(c.identity.id, c.identity);
+    },
     openEffectEditor({ channel, instance }) {
       if (!this.currentState().ready) throw Error("Waiting for audcore state");
       const c = this.currentState().channels.get(channel),
