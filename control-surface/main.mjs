@@ -9,6 +9,7 @@ import {
 import {
   createRecoveryStore,
   createBrowserDatabase,
+  createRecoveryGate,
 } from "./project/storage.mjs";
 import { createExecutor } from "./operations/executor.mjs";
 import { createRecorder } from "./operations/recorder.mjs";
@@ -21,21 +22,32 @@ import { mountEditor } from "./editor/view.mjs";
 import { mountShell } from "./ui/shell.mjs";
 import { createFileActions } from "./ui/files.mjs";
 import { el, iconButton } from "./ui/dom.mjs";
+import { setLanguage, getLanguage, t } from "./ui/i18n.mjs";
 
 const host = window.audcore,
   status = document.querySelector("#status"),
   workspace = document.querySelector("#workspace");
-let closeSurface = () => {};
+let closeSurface = () => {},
+  lastError;
 function showError(error) {
+  lastError = error;
+  const text = Number.isInteger(error?.applied)
+    ? t("{detail} ({applied}/{total} accepted{unknown})", {
+        detail: t(error.cause?.message || error.message),
+        applied: error.applied,
+        total: error.total,
+        unknown: error.unknown ? t(", last command outcome unknown") : "",
+      })
+    : t(error?.message || String(error));
   status.hidden = false;
   status.replaceChildren(
-    el("span", { text: error?.message || String(error) }),
+    el("span", { text }),
     iconButton("close", "Dismiss message", () => (status.hidden = true)),
   );
   status.dataset.tone = "error";
 }
 if (!host) {
-  showError("Open this skin in audcore.");
+  showError(t("Open this skin in audcore."));
 } else {
   const adapter = createHostAdapter(host),
     store = createHostStore(adapter);
@@ -57,6 +69,28 @@ if (!host) {
   const getProject = () => project;
   const render = () => {
     if (closed) return;
+    const previousLanguage = getLanguage();
+    setLanguage(
+      store.getState().raw?.i18n?.language || host.i18n?.getLanguage(),
+    );
+    document.documentElement.lang = getLanguage();
+    if (previousLanguage !== getLanguage() && !status.hidden && lastError)
+      showError(lastError);
+    document.title = t("Audcore Control Surface");
+    for (const [id, label] of [
+      ["toolbar", "Surface controls"],
+      ["mixer", "Mixer"],
+      ["panel", "Scenario buttons"],
+      ["editor", "Button editor"],
+    ])
+      document.getElementById(id).setAttribute("aria-label", t(label));
+    const scale = store.getState().raw?.appearance?.scale;
+    document
+      .querySelector("#app")
+      .style.setProperty(
+        "--ui-scale",
+        String(Number.isFinite(scale) ? Math.max(0.75, Math.min(2, scale)) : 1),
+      );
     for (const view of views) view.render();
     workspace.classList.toggle("waiting", !store.getState().ready);
   };
@@ -68,15 +102,15 @@ if (!host) {
   const persist = () => {
     if (!recovery) return;
     try {
-      recovery
-        .save(project, sourceName)
-        .catch((e) =>
-          showError(
-            Error(
-              `Recovery could not save: ${e.message}. Export your surface.`,
-            ),
+      recovery.save(project, sourceName).catch((e) =>
+        showError(
+          Error(
+            t("Recovery could not save: {detail}. Export your surface.", {
+              detail: e.message,
+            }),
           ),
-        );
+        ),
+      );
     } catch (e) {
       showError(e);
     }
@@ -122,11 +156,16 @@ if (!host) {
       adapter,
       store,
       renderFirstFrame: async () => {
+        setLanguage(
+          store.getState().raw?.i18n?.language || host.i18n?.getLanguage(),
+        );
         try {
-          recovery = createRecoveryStore({
-            metadataStorage: localStorage,
-            projectDatabase: createBrowserDatabase(indexedDB),
-          });
+          recovery = createRecoveryGate(
+            createRecoveryStore({
+              metadataStorage: localStorage,
+              projectDatabase: createBrowserDatabase(indexedDB),
+            }),
+          );
           const saved = await recovery.loadActive();
           if (saved) {
             project = saved.project;
@@ -135,7 +174,9 @@ if (!host) {
         } catch (e) {
           showError(
             Error(
-              `Recovery unavailable: ${e.message}. Import your .audctl file.`,
+              t("Recovery unavailable: {detail}. Import your .audctl file.", {
+                detail: e.message,
+              }),
             ),
           );
         }
@@ -176,13 +217,18 @@ if (!host) {
           },
         });
         const replaceProject = (next, name) => {
+          const replacement = updateProject(
+            reconcileMixer(next, store.getState()),
+            (p) => p,
+          );
           surfaceGeneration++;
           editorModel.close();
           editing = false;
           executor.cancel("Surface replaced");
           history.push(structuredClone(project));
           sourceName = name || "";
-          commitProject(reconcileMixer(next, store.getState()));
+          recovery?.allowReplacement();
+          commitProject(replacement);
         };
         const files = createFileActions({ getProject, replaceProject });
         const onAddButton = () => {

@@ -26,6 +26,13 @@ export async function bootPreview() {
       return Promise.resolve();
     };
   const bridge = {
+    i18n: {
+      getLanguage: () => raw.i18n?.language || "en",
+      async setLanguage(language) {
+        raw.i18n = { language, messages: {} };
+        emit("change", { key: "i18n", value: structuredClone(raw.i18n) });
+      },
+    },
     state: {
       async subscribe(f) {
         if (listener) throw Error("Only one state subscription");
@@ -56,6 +63,15 @@ export async function bootPreview() {
     },
     meters: { subscribe: () => () => {} },
     settings: { async open() {} },
+    appearance: {
+      async setScale(scale) {
+        raw.appearance = { ...raw.appearance, scale };
+        emit("change", {
+          key: "appearance",
+          value: structuredClone(raw.appearance),
+        });
+      },
+    },
     window: {
       requiresStartup: () => false,
       async startDrag() {

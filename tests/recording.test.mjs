@@ -97,3 +97,25 @@ test("observable input changes are reported instead of silently ignored", () => 
   assert.equal(s.project().buttons[0].on.length, 0);
   assert.ok(s.warnings.length);
 });
+test("native-only output send changes are reported and excluded from macros", () => {
+  const s = setup();
+  s.change(
+    (c) =>
+      (c.sends = [
+        {
+          targetChannelId: "output:0",
+          discriminator: "out",
+          index: 0,
+          levelDb: 0,
+          enabled: true,
+          tap: 2,
+          replayable: false,
+          identity: { id: "out", dest: { kind: "output", pair: 0 } },
+        },
+      ]),
+  );
+  s.recorder.start({ buttonId: s.b.id, list: "on" });
+  s.change((c) => (c.sends[0].levelDb = -6));
+  assert.equal(s.project().buttons[0].on.length, 0);
+  assert.ok(s.warnings.length);
+});

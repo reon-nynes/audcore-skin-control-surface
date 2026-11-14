@@ -1,0 +1,13 @@
+{
+  "source": "user adjusted native effect editor",
+  "selected_list": "off",
+  "recorded": [
+    {
+      "effect": "静音降噪",
+      "parameter": "0",
+      "on": 0.75,
+      "off": 0.3499999940395355
+    }
+  ],
+  "status": ""
+}

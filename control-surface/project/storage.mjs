@@ -1,5 +1,34 @@
 import { parseProject, serializeProject } from "./codec.mjs";
 const ACTIVE = "audctl.active.v1";
+/** A failed read must never turn the temporary fallback into an automatic overwrite. */
+export function createRecoveryGate(recovery) {
+  let allowed = false;
+  return {
+    ...recovery,
+    async loadActive() {
+      try {
+        const saved = await recovery.loadActive();
+        allowed = true;
+        return saved;
+      } catch (error) {
+        allowed = false;
+        throw error;
+      }
+    },
+    save(project, sourceName) {
+      return allowed
+        ? recovery.save(project, sourceName)
+        : Promise.reject(
+            Error(
+              "Automatic recovery is paused to protect the saved surface. Export this surface, or explicitly choose Import or New surface.",
+            ),
+          );
+    },
+    allowReplacement() {
+      allowed = true;
+    },
+  };
+}
 export function createRecoveryStore({
   metadataStorage,
   projectDatabase,

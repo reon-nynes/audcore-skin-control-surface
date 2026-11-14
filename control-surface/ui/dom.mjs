@@ -1,3 +1,11 @@
+import { t } from "./i18n.mjs";
+export function surfaceScale(element) {
+  return (
+    Number.parseFloat(
+      getComputedStyle(element).getPropertyValue("--ui-scale"),
+    ) || 1
+  );
+}
 export function el(tag, attributes = {}, children = []) {
   const node = document.createElement(tag);
   for (const [key, value] of Object.entries(attributes)) {
@@ -57,6 +65,7 @@ export function icon(name) {
   return svg;
 }
 export function iconButton(name, label, handler, attributes = {}) {
+  label = t(label);
   return el(
     "button",
     {
@@ -72,7 +81,7 @@ export function iconButton(name, label, handler, attributes = {}) {
 }
 export function field(label, node) {
   const wrapper = el("label", { class: "field" }, [
-    el("span", { text: label }),
+    el("span", { text: t(label) }),
     node,
   ]);
   return wrapper;

@@ -35,7 +35,7 @@ components:
 
 The approved [design](docs/superpowers/specs/2026-11-14-audcore-control-surface-design.md) and its native screenshot are the authority. This is a frequently used Windows audio tool. The signature is audcore's narrow colored channel strip and circular mute control alongside user-defined scenario keys. Preserve this familiar product language. No marketing treatments or decorative headings.
 
-The user communicates in English; editor controls use English. Native labels and names come from audcore's active locale, including Chinese. No market is inferred from those labels. Windows Segoe UI and Microsoft YaHei render mixed-script controls; Consolas/tabular figures support numeric readouts.
+Interface copy follows audcore's global language (Chinese, English or Japanese), including live changes. User-authored button text and names remain verbatim. Native labels and names come from audcore's active locale. No market is inferred from those labels. Windows Segoe UI and Microsoft YaHei render mixed-script controls; Consolas/tabular figures support numeric readouts.
 
 Canonical runtime tokens live in `control-surface/style.css :root`; this file mirrors their accepted values (ownership model B). Component styles reference those variables. Track colors come only from host `displayColor`. No generated theme or external font dependency.
 
@@ -49,7 +49,7 @@ Controls 13px/1.4; mixer labels 15px; gain 23px tabular numbers. Button text wra
 
 ## Layout
 
-One internal client area with a 38px compact toolbar. Mixer owns horizontal overflow; FX and sends own their bounded vertical scroll regions. Channel strips are 110px wide. Scenario grid occupies a resizable right dock, internal floating rectangle, or full client area below the toolbar. Saved desired dimensions survive viewport clamping. Button cells default to 88px high, 6px gutters, user spans. At low heights hide icons first, then scroll only overflowing button text. Editor is a non-modal internal pane, so mixer/native controls remain available during recording. Native selects are accepted for option pickers.
+One internal client area with a 38px compact toolbar. Mixer owns horizontal overflow; FX and sends own their bounded vertical scroll regions. Channel strips are 110px wide. Scenario grid occupies a resizable right dock, internal floating rectangle, or full client area below the toolbar. Saved desired dimensions survive viewport clamping. Audcore appearance scale applies to the internal #app stage independently of DPI; pointer deltas are converted back to local CSS coordinates. Global scale/language are not saved in .audctl. Button cells default to 88px high, 6px gutters, user spans. At low heights hide icons first, then scroll only overflowing button text. Editor is a non-modal internal pane, so mixer/native controls remain available during recording. Native selects are accepted for option pickers.
 
 ## Elevation & Depth
 
@@ -72,7 +72,7 @@ Canonical controls/fields/icons live in `ui/dom.mjs`; native select popups retai
 
 The button editor is explicitly non-modal, labeled, Escape-closeable, and restores focus; it never traps focus while recording. All input fields have labels. Drag sizing has numeric and keyboard alternatives. Native menus use measured anchors and current identity. UI icons are local stroked SVG controls; user icons are inert embedded PNGs. Button text is always a fallback for hidden icons.
 
-Avoid animations during live audio operation. Respect reduced motion. Use no explanatory banners, mode captions, per-key type labels, or mismatch counters. Empty grid has an add action; errors retain written corrective context. Unverified primary/input replay remains unavailable, documented in the editor capability note.
+Avoid animations during live audio operation. Respect reduced motion. Use no explanatory banners, mode captions, per-key type labels, or mismatch counters. Empty grid has an add action; errors retain written corrective context. Exposed primary parameters are replayable by effect UUID and parameter ID. Hardware input/output routing and opaque plugin controls without durable metadata remain native-only, documented in the editor capability note.
 
 ## Do's and Don'ts
 

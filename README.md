@@ -13,4 +13,4 @@
 
 `control-surface/` now contains the separate `.audctl` control-surface skin. Run `node --test` for focused tests, `node tools/serve-preview.mjs` for the explicitly simulated browser preview, and `./tools/package-skin.ps1 -SourceDirectory "$PWD/control-surface" -Destination "$PWD/artifacts/control-surface.skin.audcore"` to package it. No production dependencies or build step are required.
 
-See [verification and remaining live-host work](docs/verification/control-surface.md) before relying on live meters, primary parameter recording, or input replay. The approved design and implementation plan are under `docs/superpowers/`.
+See [verification, native evidence and supported host boundaries](docs/verification/control-surface.md). Live meters, exposed primary parameter recording, host scale and Chinese/English/Japanese language changes are verified. Hardware input/output routing remains available through native controls. The approved design and implementation plan are under `docs/superpowers/`.

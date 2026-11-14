@@ -1,4 +1,5 @@
 import { validateOperation } from "../project/codec.mjs";
+import { t } from "../ui/i18n.mjs";
 const definitions = [
   ["transport.playing", "Transport", "boolean", "playing"],
   ["channel.mute", "Mute", "boolean", "muted"],
@@ -71,6 +72,10 @@ export function resolveOperation(op, state) {
       s.targetChannelId === op.sendTarget,
   );
   if (matches.length !== 1) throw Error("Send is missing or its route changed");
+  if (matches[0].replayable === false)
+    throw Error(
+      "Send destination has no stable replay identity; use its native control",
+    );
   return { definition, channel, send: matches[0] };
 }
 export function readOperationValue(op, state) {
@@ -116,7 +121,7 @@ export function enumerateOperations(state, defs = definitions) {
         }
       if (d.scope === "send")
         for (const s of c.sends)
-          if (s.discriminator)
+          if (s.discriminator && s.replayable !== false)
             result.push({
               kind: d.kind,
               channel: c.id,
@@ -156,14 +161,14 @@ export function describeOperation(op, state) {
   const send = c?.sends.find((s) => s.discriminator === op.sendDiscriminator);
   const dest = send && state.channels.get(send.targetChannelId);
   return [
-    c?.name || (op.channel ? "Missing channel" : null),
-    e?.name || (op.instance ? "Missing effect" : null),
+    c?.name || (op.channel ? t("Missing channel") : null),
+    e?.name || (op.instance ? t("Missing effect") : null),
     op.kind === "effect.primary"
       ? e?.primaries.find((p) => p.id === op.parameter)?.name ||
-        `Parameter ${op.parameter}`
+        t("Parameter {id}", { id: op.parameter })
       : null,
     send ? dest?.name || send.targetChannelId : null,
-    d?.label || op.kind,
+    d ? t(d.label) : op.kind,
   ]
     .filter(Boolean)
     .join(" · ");

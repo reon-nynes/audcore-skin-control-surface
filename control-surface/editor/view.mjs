@@ -1,4 +1,5 @@
-import { el, field, iconButton } from "../ui/dom.mjs";
+import { t, getLanguage } from "../ui/i18n.mjs";
+import { el, field, iconButton, surfaceScale } from "../ui/dom.mjs";
 import {
   getOperationDefinitions,
   readOperationValue,
@@ -19,7 +20,8 @@ export function mountEditor(
   let previousFocus,
     opened = false,
     position = { x: null, y: 12 },
-    dragging = false;
+    dragging = false,
+    renderedLanguage;
   const safe = (action) => {
     try {
       const result = action();
@@ -38,13 +40,13 @@ export function mountEditor(
     node.onchange = () => safe(() => change(node.value));
     return node;
   };
-  function valueInput(def, value, change, label = "Value") {
+  function valueInput(def, value, change, label = t("Value")) {
     if (def.type === "boolean")
       return select(
         label,
         [
-          ["true", "On"],
-          ["false", "Off"],
+          ["true", t("On")],
+          ["false", t("Off")],
         ],
         String(value),
         (v) => change(v === "true"),
@@ -80,10 +82,10 @@ export function mountEditor(
         def = defs.find((d) => d.kind === draftKind);
       container.append(
         field(
-          "Operation",
+          t("Operation"),
           select(
-            "Operation",
-            defs.map((d) => [d.kind, d.label]),
+            t("Operation"),
+            defs.map((d) => [d.kind, t(d.label)]),
             draftKind,
             (v) => {
               draftKind = v;
@@ -98,9 +100,9 @@ export function mountEditor(
           channelId = [...state.channels.keys()][0];
         container.append(
           field(
-            "Channel",
+            t("Channel"),
             select(
-              "Channel",
+              t("Channel"),
               [...state.channels.values()].map((c) => [c.id, c.name]),
               channelId,
               (v) => {
@@ -120,9 +122,9 @@ export function mountEditor(
           effectId = c?.effects[0]?.instance;
         container.append(
           field(
-            "Effect",
+            t("Effect"),
             select(
-              "Effect",
+              t("Effect"),
               (c?.effects || []).map((e) => [e.instance, e.name]),
               effectId,
               (v) => {
@@ -139,9 +141,9 @@ export function mountEditor(
           op.parameter = parameters[0]?.id;
           container.append(
             field(
-              "Parameter",
+              t("Parameter"),
               select(
-                "Parameter",
+                t("Parameter"),
                 parameters.map((p) => [p.id, p.name]),
                 op.parameter,
                 (v) => {
@@ -153,17 +155,19 @@ export function mountEditor(
         }
       }
       if (def.scope === "send") {
-        if (!c?.sends.some((s) => s.discriminator === sendId))
-          sendId = c?.sends[0]?.discriminator;
-        const s = c?.sends.find((s) => s.discriminator === sendId);
+        const sends = (c?.sends || []).filter((s) => s.replayable !== false);
+        if (!sends.some((s) => s.discriminator === sendId))
+          sendId = sends[0]?.discriminator;
+        const s = sends.find((s) => s.discriminator === sendId);
         container.append(
           field(
-            "Send",
+            t("Send"),
             select(
-              "Send",
-              (c?.sends || []).map((s) => [
+              t("Send"),
+              sends.map((s) => [
                 s.discriminator,
                 state.channels.get(s.targetChannelId)?.name ||
+                  s.label ||
                   s.targetChannelId,
               ]),
               sendId,
@@ -190,9 +194,9 @@ export function mountEditor(
         (v) => {
           value = v;
         },
-        "New value",
+        t("New value"),
       );
-      container.append(field("Value", input));
+      container.append(field(t("Value"), input));
       let valid = true;
       try {
         resolveOperation({ ...op, value }, state);
@@ -202,7 +206,7 @@ export function mountEditor(
       container.append(
         el("button", {
           class: "add-operation",
-          text: "Add operation",
+          text: t("Add operation"),
           disabled: !valid,
           onClick: () => safe(() => model.addOperation({ ...op, value })),
         }),
@@ -216,12 +220,14 @@ export function mountEditor(
     const active = document.activeElement;
     if (
       button &&
+      renderedLanguage === getLanguage() &&
       root.contains(active) &&
       (active.tagName === "TEXTAREA" ||
         (active.tagName === "INPUT" &&
           ["text", "number"].includes(active.type)))
     )
       return;
+    renderedLanguage = getLanguage();
     root.replaceChildren();
     root.hidden = !button;
     if (!button) {
@@ -235,14 +241,18 @@ export function mountEditor(
       previousFocus = document.activeElement;
       opened = true;
     }
-    const rect = root.parentElement.getBoundingClientRect();
+    const rect = {
+        width: root.parentElement.clientWidth,
+        height: root.parentElement.clientHeight,
+      },
+      scale = surfaceScale(root);
     root.style.left = `${Math.max(0, Math.min(position.x ?? Math.max(8, rect.width - 376), rect.width - Math.min(360, rect.width)))}px`;
     const top = Math.max(0, Math.min(position.y, rect.height - 100));
     root.style.top = `${top}px`;
     root.style.maxHeight = `${Math.max(0, rect.height - top - 4)}px`;
     const header = el("header", { class: "editor-header" }, [
-      el("strong", { text: "Button" }),
-      iconButton("close", "Close button editor", () => model.close()),
+      el("strong", { text: t("Button") }),
+      iconButton("close", t("Close button editor"), () => model.close()),
     ]);
     header.onpointerdown = (e) => {
       if (e.button !== 0 || e.target.closest("button")) return;
@@ -261,12 +271,15 @@ export function mountEditor(
             0,
             Math.min(
               rect.width - root.offsetWidth,
-              start.left + ev.clientX - start.x,
+              start.left + (ev.clientX - start.x) / scale,
             ),
           ),
           y: Math.max(
             0,
-            Math.min(rect.height - 100, start.top + ev.clientY - start.y),
+            Math.min(
+              rect.height - 100,
+              start.top + (ev.clientY - start.y) / scale,
+            ),
           ),
         };
         root.style.left = `${position.x}px`;
@@ -285,33 +298,33 @@ export function mountEditor(
     const text = el("textarea", {
       rows: 2,
       value: button.text,
-      "aria-label": "Button text",
+      "aria-label": t("Button text"),
     });
     text.oninput = () => safe(() => model.setField("text", text.value));
-    content.append(field("Text", text));
+    content.append(field(t("Text"), text));
     const type = select(
-      "Button behavior",
+      t("Button behavior"),
       [
-        ["normal", "Normal"],
-        ["toggle", "Toggle"],
+        ["normal", t("Normal")],
+        ["toggle", t("Toggle")],
       ],
       button.type,
       (v) => model.setField("type", v),
     );
     const display = select(
-      "Button display",
+      t("Button display"),
       [
-        ["text", "Text"],
-        ["icon", "Icon"],
-        ["icon-and-text", "Icon + text"],
+        ["text", t("Text")],
+        ["icon", t("Icon")],
+        ["icon-and-text", t("Icon + text")],
       ],
       button.display,
       (v) => model.setField("display", v),
     );
     content.append(
       el("div", { class: "field-row" }, [
-        field("Behavior", type),
-        field("Display", display),
+        field(t("Behavior"), type),
+        field(t("Display"), display),
       ]),
     );
     const iconFile = el("input", {
@@ -325,7 +338,7 @@ export function mountEditor(
     };
     const iconRow = el("div", { class: "editor-icon-row" }, [
       el("button", {
-        text: button.icon ? "Replace icon" : "Choose icon",
+        text: button.icon ? t("Replace icon") : t("Choose icon"),
         onClick: () => iconFile.click(),
       }),
       iconFile,
@@ -333,7 +346,7 @@ export function mountEditor(
     if (button.icon)
       iconRow.append(
         el("button", {
-          text: "Remove icon",
+          text: t("Remove icon"),
           onClick: () => safe(() => model.setField("icon", null)),
         }),
       );
@@ -348,7 +361,7 @@ export function mountEditor(
             min: 1,
             max: 32,
             value: button[key],
-            "aria-label": index ? "Row span" : "Column span",
+            "aria-label": index ? t("Row span") : t("Column span"),
           });
           input.oninput = () => {
             if (input.value && input.validity.valid)
@@ -356,7 +369,7 @@ export function mountEditor(
           };
           input.onchange = () =>
             safe(() => model.setField(key, Number(input.value)));
-          return field(index ? "Rows" : "Columns", input);
+          return field(index ? t("Rows") : t("Columns"), input);
         }),
       ),
     );
@@ -370,7 +383,7 @@ export function mountEditor(
       content.append(
         el("label", { class: "check-field" }, [
           check,
-          "Auto-pair opposite values",
+          t("Auto-pair opposite values"),
         ]),
       );
       content.append(
@@ -379,7 +392,7 @@ export function mountEditor(
           { class: "list-tabs" },
           ["on", "off"].map((tab) =>
             el("button", {
-              text: tab === "on" ? "On" : "Off",
+              text: tab === "on" ? t("On") : t("Off"),
               "aria-pressed": list === tab,
               class: list === tab ? "selected" : "",
               onClick: () => model.selectList(tab),
@@ -390,7 +403,7 @@ export function mountEditor(
     }
     const record = el("button", {
       class: `record-control${recording ? " recording" : ""}`,
-      text: recording ? "Stop recording" : "Record changes",
+      text: recording ? t("Stop recording") : t("Record changes"),
       "aria-pressed": recording,
       onClick: () => safe(() => model.setRecording(!recording)),
     });
@@ -421,24 +434,24 @@ export function mountEditor(
               def,
               op.value,
               (v) => model.editOperation(op.id, v),
-              "Operation value",
+              t("Operation value"),
             )
           : el("span", { text: String(op.value) }),
       );
       const buttons = el("div", { class: "operation-tools" }, [
         el("button", {
           text: "↑",
-          "aria-label": "Move operation up",
+          "aria-label": t("Move operation up"),
           disabled: index === 0,
           onClick: () => model.moveOperation(op.id, -1),
         }),
         el("button", {
           text: "↓",
-          "aria-label": "Move operation down",
+          "aria-label": t("Move operation down"),
           disabled: index === button[list].length - 1,
           onClick: () => model.moveOperation(op.id, 1),
         }),
-        iconButton("close", "Remove operation", () =>
+        iconButton("close", t("Remove operation"), () =>
           model.removeOperation(op.id),
         ),
       ]);
@@ -450,9 +463,11 @@ export function mountEditor(
     buildPicker(picker);
     content.append(picker);
     const capability = el("details", { class: "capability-note" }, [
-      el("summary", { text: "Host capabilities" }),
+      el("summary", { text: t("Host capabilities") }),
       el("p", {
-        text: "Recording captures exposed absolute values. Opaque plugin controls without replayable metadata and input-device changes are unavailable; channel, effect and send structure is excluded.",
+        text: t(
+          "Recording captures exposed absolute values. Hardware input/output routes remain available through native controls. Opaque plugin controls without replayable metadata and structural edits are excluded.",
+        ),
       }),
     ]);
     content.append(capability);
@@ -462,10 +477,10 @@ export function mountEditor(
       el("footer", { class: "editor-footer" }, [
         el("button", {
           class: "danger-text",
-          text: "Delete button",
+          text: t("Delete button"),
           onClick: () => onDelete(button.id),
         }),
-        el("button", { text: "Done", onClick: () => model.close() }),
+        el("button", { text: t("Done"), onClick: () => model.close() }),
       ]),
     );
   }

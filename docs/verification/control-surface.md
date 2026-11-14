@@ -1,69 +1,59 @@
 # Control surface verification
 
-2026-11-14. Core implementation is usable and packaged. **Live meter animation, primary/plugin parameter capture, and durable input replay are incomplete pending host capability verification.** The isolated audcore session has no audio backend; it exposes empty `primary` and `effectInfo`. No fabricated parameter schema or level signal is used. The user was asked to connect a test audio device; other work continued independently.
+Verified 2026-11-14 against supplied audcore 0.0.3737. Delivery package: **1.3.0**, stable skin ID `control.surface.skin`. The production skin uses dependency-free ES modules and CSS; no companion process or production build is required.
 
-## Implementation
+## Implemented behavior
 
-- Dependency-free ES modules and CSS in `control-surface/`; stable skin ID `control.surface.skin`.
-- Persistent `.audctl` JSON with channel/effect/send UUID references, visibility, empty FX cells, three panel modes, desired geometry, button spans, normal/toggle lists, remembered latches, pair provenance, and embedded normalized PNG icons.
-- One authoritative state subscription with revision-gap suspension and snapshot epoch invalidation. Fresh native identity guards on every command. Single ordered button queue; whole-list preflight; honest accepted-prefix/unknown-outcome errors; no rollback or relative assignments.
-- Global change recorder reads authoritative state diffs. Selected On/Off list is independent of latch. Boolean partners invert the authored boolean; numeric partners preserve the first absolute baseline. Explicit counterparts remain protected.
-- Import/recovery restores only surface state. Metadata goes to localStorage; complete recovery generations go to IndexedDB. Failed writes preserve the previous generation and Export remains available.
+The surface has independent track visibility and FX display slots, including empty gaps. Display placement never changes the audio chain. Scenario keys support repeatable normal actions and remembered two-state toggles. Each list contains absolute assignments, with default opposite generation, initial numeric baselines, protected explicit counterparts, and recording into the selected On/Off tab.
 
-## Automated checks
+The right dock resizes; the panel floats and resizes internally or fills the client area. Button corner handles change grid spans. Saved desired geometry survives small windows, icons hide before text, and overflowing text can scroll. Import and Export remain reachable in all modes. Fullscreen background dragging invokes the native window drag, excluding controls and scrollbar gutters.
 
-`node --test`: **38 passed, 0 failed**, after test-first changes. Four duplicated test registrations were removed by moving the shared fixture helper out of a test file.
+`.audctl` stores UUID references, visibility, slots, panel geometry, button configuration/latches, operation pairing, and embedded PNG assets. localStorage holds the active surface ID and source display filename; IndexedDB holds complete recovery generations. Browser file permissions do not provide a reusable absolute filesystem path. Import/recovery never reapplies saved audio values. Failed reads suspend automatic recovery writes until explicit Import/New, protecting the prior saved project.
 
-Coverage includes real captured delta shapes, revision gaps/epochs, startup first-frame gating and async subscription disposal, corrupt/future imports, failed storage transactions, queued normal/toggle presses, missing UUIDs/stale send destinations, in-flight epoch changes, interleaved absolute pairs and protected counterparts, global recording, FX gaps, responsive packing, and delayed icon uploads after editor selection changes.
+Host appearance scale and OS DPI are independent. The skin scales its internal coordinate stage and converts pointer deltas accordingly. Host language changes update Chinese, English, and Japanese interface labels, operation names, tooltips and accessibility text. User button text, project names, icons, and host-provided names remain intact. Language/scale belong to audcore, rather than `.audctl`.
 
-Production UI strict audit: **0 findings**, scoped by `premium-ui.json` to `control-surface/`. It does not establish runtime accessibility. DESIGN.md lint reports zero errors; unused token warnings reflect the documented CSS-owned runtime palette.
+## Verification results
 
-## Browser interaction evidence
+| Check                                      | Result                                                                                                      |
+| ------------------------------------------ | ----------------------------------------------------------------------------------------------------------- |
+| `node --test`                              | **51 passed, 0 failed**                                                                                     |
+| Browser interaction regressions            | **5 passed**: scale/pointer geometry, text fallback, drag exclusion, narrow controls, live language changes |
+| Production UI strict audit                 | **0 findings**                                                                                              |
+| DESIGN.md lint                             | Zero errors; unused mirrored palette tokens are CSS-owned                                                   |
+| Real WebView startup/status                | No errors, nine track strips                                                                                |
+| Native import/export                       | Complete JSON and six icon references unchanged                                                             |
+| Audio setters on import / WebView recovery | **0 / 0**, monitored at `chrome.webview.postMessage`; real resync used as positive control                  |
+| Actual application exit/relaunch           | Seven buttons, embedded asset and all button data/latches retained                                          |
+| Live native editor macro                   | Off≈0.35, generated On=0.75; no recording/status error                                                      |
+| Native scale 1→1.25                        | Strip width 110→137.5 CSS px; viewport 960×640 and DPR 1.5 unchanged                                        |
+| Native language switching                  | en→ja→zh labels and document language updated; user button text unchanged                                   |
+| Package inspection                         | 28 files, every byte matches production source; development/runtime files excluded                          |
 
-The local preview explicitly simulates the captured host protocol and is not included in the package.
+The actual process exit/relaunch was performed on package 1.2.3; the same recovery/schema implementation remains in 1.3.0. The final 1.3.0 installation was separately exercised for native import/reload, language and scale. The copied application needed time to start its WebView; debugger readiness was confirmed before asserting recovery success.
 
-- Edited text, embedded an uploaded raster icon, recorded a fader directly into Off: Off=-18 and On=0 shown in the editor.
-- Normal presses repeat. Toggle presses set -3 then -12 absolutely; temporary mixer state does not relatch the button.
-- Dock divider dragged 360→439px. Floating moved and resized to 459×455. Button corner dragged 1×1→2×2. Fullscreen fills the internal client area. Recording from fullscreen temporarily floats, then returns on Stop.
-- At 320×240, compact layouts hide icons and expose configured fallback text. Scrolling appears when wrapped text cannot fit. Import and Export remain accessible.
-- Export/import/reload retains six icons and remembered latch=true while the simulated host gain returns to its initial 0: recovery issues no audio restoration.
-- A future-version import leaves all six buttons intact and Export enabled.
+Model tests cover captured delta shapes, revision gaps/epochs, startup handoff and asynchronous subscription disposal, corrupt/future imports, failed recovery transactions/reads, queued presses/fader writes, missing UUIDs, route changes, effect runtime-ID reuse, ordered execution failures, interleaved baselines, explicit pairs, selected-list recording, structural exclusions, meters, FX gaps, responsive packing, and delayed icon uploads. Destructive host-failure cases use captured fixture-derived state rather than deliberately damaging the native session.
 
-## Real audcore evidence
+Browser checks additionally exercised dock width 360→439, floating move/resize, a 2×2 button, fullscreen, short/narrow windows, invalid imports, and nonaccumulating absolute toggle presses. These use an explicit development bridge, excluded from the package. Native menus and fullscreen background drag were also checked by the user, who reported Done without an issue.
 
-Supplied executable copied under `.runtime/audcore-test`; its own `Audcore-data` was observed. Only copied native project/session files were opened. Original runtime data/project files were preserved.
+## Real audio and recording
 
-Native package 1.1.2 installed and rendered nine tracks at the actual WebView2 origin, 144 DPI. A REA scenario recorded effect bypass and a gain change from 0 to -60, then executed both toggle lists. Exported On contains bypass=true and gain=-60; Off contains bypass=false and gain=0. No deltas are stored. REA deliberately cancels downloads, so file checks used the webapp-testing Python Playwright workflow against the same real WebView.
+Only the disposable executable/data and copied project files under `.runtime/audcore-test` were used. The supplied original project and runtime data were preserved. The user connected MOTU Gen 5 ASIO: 48 kHz, 256-frame buffer. Actual meter arrays were captured and mapped through current numeric channel locations to persistent UUIDs, with a -60…+12 dB scale. Very quiet live signals below -60 dB correctly leave the rail dark.
 
-`tools/verify-host.py --import-project .runtime/integration.audctl` passed with:
+The host exposed primary metadata and `{type:'primary',instance,parameter,revision}` updates with a connected engine. A native `静音降噪` editor adjustment, outside skin event handlers, was recorded into **Off=0.349999994**, with generated **On=0.75** from the initial baseline. The exported `Native editor macro` button contains parameter ID `"0"`, the effect UUID, and absolute normalized values. Another native exercise recorded/played bypass and gain On=true/-60, Off=false/0. No relative changes are serialized.
 
-| Check                                  | Result    |
-| -------------------------------------- | --------- |
-| Native strips                          | 9         |
-| Startup/status error                   | none      |
-| Audio setters on Import                | 0         |
-| Native imported icon count             | 6         |
-| Native export/import JSON and PNG data | unchanged |
-| Native recovery after WebView reload   | 6 icons   |
-| Page errors after cleanup fix          | none      |
+The host returns a Promise of a disposer from `meters.subscribe`. Cleanup awaits it, including subscriptions that arrive after disposal. The bridge namespaces are frozen, so monitoring uses the writable transport instead of assigning spies to host namespace methods.
 
-See [native QA report](native-qa.json), [strict UI audit](premium-audit.json), [actual native WebView screenshot](assets/native-surface.png), and [host schema/coverage](host-compatibility.md).
+## Supported boundary and deferred detail
 
-The real host returns a Promise for `meters.subscribe` despite the reference's abbreviated return description. Cleanup now awaits that disposer and handles late subscriptions. The original failure was reproduced and a regression test passes.
+The catalog covers transport playing, channel mute/solo/solo-safe/gain/recording/phase/FX bypass/name, send level/enabled/tap for durable channel/sidechain destinations, effect bypass/wet, and exposed primary parameters. Controls without host metadata cannot be recorded or replayed. The current host exposes one selected primary descriptor per effect, not arbitrary opaque plugin state.
 
-## Remaining acceptance work
+Hardware input and hardware output routing lack a verified persistent device identity in this host. They remain available through native menus and are excluded from macro replay. Sidechain targets use effect UUIDs rather than runtime instance numbers. Structural edits are excluded and observable unsupported changes produce a recorder warning.
 
-- Capture actual live meter frames and implement their verified rendering. The current rail is unanimated; the callback intentionally does not invent a frame shape.
-- Capture primary metadata and native effect-window changes with a connected audio engine; verify parameter identity, absolute values, and any unobservable plugin boundary.
-- Establish stable device/route identity before enabling input replay. Native input menus remain available.
-- Native menu clipping/focus and full-window blank-background dragging still need final native interaction coverage; browser geometry alone does not prove them.
-- Perform an actual application exit/relaunch and live-device resize/scale test. WebView reload/update recovery is already verified.
+One minor review item is deferred: a generated counterpart appends after existing independent rows rather than inserting beside its corresponding neighbor. Users can reorder it with the editor arrows. All six Important review findings were fixed with regression evidence in one fix pass; no Critical findings were reported.
 
-The current branch/package must not be described as fully meeting all live-host acceptance criteria until those checks and implementations are complete.
+## Evidence and reproduction
 
-## Reproduce
-
-Run from the repository root:
+See [native file QA](native-qa.json), [native editor recording](native-recording.json), [native relaunch](native-relaunch.json), [native scale](native-scale.json), [native language](native-language.json), [strict UI audit](premium-audit.json), [package digest](package.json), [host coverage](host-compatibility.md), and [native screenshot](assets/native-surface.png).
 
 ```powershell
 node --test
@@ -71,8 +61,8 @@ node tools/serve-preview.mjs
 ./tools/package-skin.ps1 -SourceDirectory "$PWD/control-surface" -Destination "$PWD/artifacts/control-surface.skin.audcore"
 ```
 
-The preview prints `http://127.0.0.1:54700/`. Open the packaged `.skin.audcore` with audcore and apply it through the native skin flow. In the surface, use Tracks for visibility, Edit for FX display cells/button corner handles, right-click a key for its editor, and Layout settings for grid/geometry values. Undo surface edit reverses button removal and surface edits.
+The loopback preview prints its URL. Optional QA commands are `python tools/verify-preview.py --case all` and `python tools/verify-host.py --help`; they require Python Playwright and installed Edge. Native QA connects to the explicitly enabled disposable WebView2 debugger and disconnects without closing the app. No debugger setting is packaged.
 
-The optional native QA helper needs Python Playwright and an explicitly started disposable WebView2 debugger endpoint; see `python tools/verify-host.py --help`. It connects to the existing test app and disconnects without closing its process.
+Open `artifacts/control-surface.skin.audcore` with audcore to install/apply. Tracks controls visibility; Edit exposes display slots and key handles; right-click a key opens its editor; Layout exposes numerical geometry. Export creates the portable `.audctl`. The supplied example `artifacts/native-user-macro.audctl` refers to the disposable test project's UUIDs.
 
-Primary references used after Context7's quota was exhausted: [Playwright WebView2](https://playwright.dev/python/docs/webview2), [downloads](https://playwright.dev/python/docs/downloads), and [Prettier CLI](https://prettier.io/docs/cli).
+Context7 documentation queries reached their quota; primary references used for the testing workflow were [Microsoft WebView2 debugging](https://learn.microsoft.com/en-us/microsoft-edge/webview2/how-to/debug-visual-studio-code), [Playwright WebView2](https://playwright.dev/python/docs/webview2), [downloads](https://playwright.dev/python/docs/downloads), and [Prettier CLI](https://prettier.io/docs/cli). The audcore bridge was verified from the supplied reference and actual runtime.

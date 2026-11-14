@@ -4,6 +4,7 @@ Requires Python Playwright; no browser install is needed. Captures only the skin
 Usage: python tools/verify-host.py --help
 """
 import argparse
+import re
 import json
 from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
@@ -29,35 +30,43 @@ with sync_playwright() as p:
     report['initial_status'] = page.locator('#status').inner_text()
     # Playwright's default attached context handles exports; REA cancels them by design.
     with page.expect_download() as download:
-        page.get_by_role('button', name='Export', exact=True).click()
+        page.get_by_role('button', name=re.compile(r'^(Export|导出|エクスポート)$')).click()
     exported = output / 'native-export.audctl'
     download.value.save_as(exported)
     project = json.loads(exported.read_text(encoding='utf-8'))
     report['exported_buttons'] = [{'text': b['text'], 'on': b.get('on'), 'off': b.get('off')} for b in project['buttons']]
     if args.import_project:
-        page.evaluate('''() => {
+        monitor='''() => {
           window.__qaCalls=[];
-          for(const scope of ['channel','effect','transport'])for(const name of Object.keys(audcore[scope])){
-            if(!name.startsWith('set'))continue;
-            const original=audcore[scope][name];
-            audcore[scope][name]=(...args)=>{__qaCalls.push({scope,name});return original(...args);};
-          }
-        }''')
+          const webview=chrome.webview,original=webview.postMessage;
+          webview.postMessage=function(message){if(message?.method)__qaCalls.push(message.method);return original.call(webview,message);};
+        }'''
+        page.evaluate(monitor)
+        page.evaluate('audcore.state.resync()')
+        assert page.evaluate('__qaCalls.includes("state.resync")'), 'Bridge monitor must observe a real request'
+        page.evaluate('__qaCalls.length=0')
         expected = json.loads(Path(args.import_project).read_text(encoding='utf-8'))
         page.locator('#toolbar input[type=file]').set_input_files(str(Path(args.import_project).resolve()))
         expect(page.locator('.surface-key')).to_have_count(len(expected['buttons']))
-        report['import_audio_calls'] = page.evaluate('window.__qaCalls.length')
+        audio_calls='__qaCalls.filter(m=>/^(channel|effect|transport)\\.set/.test(m)).length'
+        report['import_audio_calls'] = page.evaluate(audio_calls)
         report['import_icons'] = page.locator('.key-icon').count()
         with page.expect_download() as download:
-            page.get_by_role('button', name='Export', exact=True).click()
+            page.get_by_role('button', name=re.compile(r'^(Export|导出|エクスポート)$')).click()
         roundtrip = output / 'native-roundtrip.audctl'
         download.value.save_as(roundtrip)
         restored = json.loads(roundtrip.read_text(encoding='utf-8'))
         assert restored == expected, 'Native file round trip changed surface state or embedded assets'
         assert report['import_audio_calls'] == 0
+        page.add_init_script('('+monitor+')()')
         page.reload()
         expect(page.locator('.surface-key')).to_have_count(len(expected['buttons']))
         report['recovered_icons'] = page.locator('.key-icon').count()
+        report['recovery_audio_calls']=page.evaluate(audio_calls)
+        assert report['recovery_audio_calls']==0
+        page.locator('#toolbar input[type=file]').set_input_files(str(exported))
+        expect(page.locator('.surface-key')).to_have_count(len(project['buttons']))
+        report['restored_original_buttons']=len(project['buttons'])
     report['status'] = page.locator('#status').inner_text()
     report['page_errors'] = errors
     page.screenshot(path=str(output/'native-surface.png'))

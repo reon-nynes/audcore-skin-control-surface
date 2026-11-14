@@ -1,0 +1,21 @@
+{
+  "original": "zh",
+  "checked": [
+    {
+      "language": "en",
+      "export": "Export",
+      "html_lang": "en"
+    },
+    {
+      "language": "ja",
+      "export": "エクスポート",
+      "html_lang": "ja"
+    },
+    {
+      "language": "zh",
+      "export": "导出",
+      "html_lang": "zh"
+    }
+  ],
+  "button_text_unchanged": true
+}

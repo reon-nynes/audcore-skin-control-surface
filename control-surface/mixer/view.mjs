@@ -1,7 +1,9 @@
+import { t } from "../ui/i18n.mjs";
 import { el, iconButton } from "../ui/dom.mjs";
 import { resolveOperation } from "../operations/catalog.mjs";
 import { placeEffect } from "./model.mjs";
 import { normalizeMeters, meterFraction } from "./meters.mjs";
+import { createEpochGuard } from "../host/store.mjs";
 export function mountMixer(
   root,
   {
@@ -14,6 +16,7 @@ export function mountMixer(
   },
 ) {
   const controls = new Map();
+  const epochGuard = createEpochGuard(store);
   let levels = new Map(),
     meterEpoch = store.getState().epoch,
     meterFrame;
@@ -77,8 +80,8 @@ export function mountMixer(
   }
   function slotEditor(channel, slot) {
     const slots = getProject().channels[channel.id].fxSlots;
-    const picker = el("select", { "aria-label": "Effect display slot" }, [
-      el("option", { value: "", text: "Empty" }),
+    const picker = el("select", { "aria-label": t("Effect display slot") }, [
+      el("option", { value: "", text: t("Empty") }),
       ...channel.effects.map((e) =>
         el("option", { value: e.instance, text: e.name }),
       ),
@@ -117,7 +120,7 @@ export function mountMixer(
       const input = el("button", {
         class: "channel-input",
         text: c.inputLabel || "—",
-        title: c.inputLabel || "Input",
+        title: c.inputLabel || t("Input"),
       });
       input.onclick = () => menu("Input", c, input);
       input.oncontextmenu = (e) => {
@@ -137,8 +140,8 @@ export function mountMixer(
           const row = el("div", { class: "effect-row" }),
             dot = el("button", {
               class: `effect-dot${effect.bypass ? " bypassed" : ""}`,
-              title: `${effect.name} bypass`,
-              "aria-label": `${effect.name} bypass`,
+              title: t("{name} bypass", { name: effect.name }),
+              "aria-label": t("{name} bypass", { name: effect.name }),
               "aria-pressed": effect.bypass,
             });
           dot.onclick = () =>
@@ -165,7 +168,7 @@ export function mountMixer(
           fx.append(
             el("div", {
               class: "effect-row missing",
-              text: "Missing effect",
+              text: t("Missing effect"),
               title: instance,
             }),
           );
@@ -176,6 +179,7 @@ export function mountMixer(
         const name =
           state.channels.get(s.targetChannelId)?.name ||
           state.raw.sidechainLabels?.[s.identity.dest.instance] ||
+          s.label ||
           s.targetChannelId;
         const b = el("button", {
           class: `send-row${s.enabled ? "" : " inactive"}`,
@@ -200,7 +204,7 @@ export function mountMixer(
         max: 12,
         step: 0.1,
         value: c.gainDb,
-        "aria-label": `${c.name} gain (dB)`,
+        "aria-label": t("{name} gain (dB)", { name: c.name }),
       });
       fader.onpointerdown = begin;
       fader.onpointerup = end;
@@ -213,8 +217,11 @@ export function mountMixer(
       fader.oninput = () => {
         const value = Number(fader.value);
         gain.textContent = value.toFixed(1);
+        const valid = epochGuard.capture();
         queue = queue.then(() =>
-          send({ kind: "channel.gain", channel: c.id, value }),
+          valid()
+            ? send({ kind: "channel.gain", channel: c.id, value })
+            : undefined,
         );
       };
       fader.ondblclick = () =>
@@ -229,7 +236,7 @@ export function mountMixer(
         {
           class: "meter-rail",
           role: "meter",
-          "aria-label": `${c.name} level (dBFS)`,
+          "aria-label": t("{name} level (dBFS)", { name: c.name }),
           "aria-valuemin": -60,
           "aria-valuemax": 12,
           "aria-valuenow": -60,
@@ -237,13 +244,13 @@ export function mountMixer(
         el("div", { class: "meter-fill" }),
       );
       const buttons = el("div", { class: "channel-tools" }, [
-        iconButton("keyboard", `${c.name} shortcut`, (e) =>
+        iconButton("keyboard", t("{name} shortcut", { name: c.name }), (e) =>
           menu("Shortcut", c, e.currentTarget),
         ),
         el("button", {
           class: `record-button${c.recording ? " active" : ""}`,
           text: "REC",
-          "aria-label": `${c.name} recording`,
+          "aria-label": t("{name} recording", { name: c.name }),
           "aria-pressed": c.recording,
           onClick: () =>
             send({
@@ -254,7 +261,7 @@ export function mountMixer(
         }),
         iconButton(
           "record",
-          `${c.name} mute`,
+          t("{name} mute", { name: c.name }),
           () => send({ kind: "channel.mute", channel: c.id, value: !c.muted }),
           {
             class: `mute-button${c.muted ? " muted" : ""}`,
@@ -289,6 +296,7 @@ export function mountMixer(
     updateMeters,
     dispose() {
       disposed = true;
+      epochGuard.dispose();
       cancelAnimationFrame(meterFrame);
       end();
       window.removeEventListener("pagehide", hide);

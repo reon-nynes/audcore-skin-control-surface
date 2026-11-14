@@ -1,8 +1,9 @@
 import { validateProject } from "./codec.mjs";
+import { t } from "../ui/i18n.mjs";
 /** @typedef {{format:'audctl',version:1,id:string,name:string,channels:Object,panel:Object,buttons:Array,assets:Object}} Project */
 export function createProject(
   hostState,
-  { id = crypto.randomUUID(), name = "Untitled" } = {},
+  { id = crypto.randomUUID(), name = t("Untitled") } = {},
 ) {
   return {
     format: "audctl",
@@ -29,7 +30,7 @@ export function createProject(
 export function createButton(type = "normal") {
   const b = {
     id: crypto.randomUUID(),
-    text: "Button",
+    text: t("Button"),
     icon: null,
     display: "icon-and-text",
     columnSpan: 1,

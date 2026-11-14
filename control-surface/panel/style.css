@@ -17,6 +17,8 @@
   border: 0;
 }
 .panel-header {
+  overflow-x: auto;
+  overflow-y: hidden;
   height: 38px;
   min-height: 38px;
   display: flex;
@@ -189,6 +191,6 @@
     display: none;
   }
   .panel-header {
-    justify-content: flex-end;
+    justify-content: flex-start;
   }
 }

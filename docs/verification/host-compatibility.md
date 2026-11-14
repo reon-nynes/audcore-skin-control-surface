@@ -1,45 +1,51 @@
 # Audcore host compatibility
 
-Observed 2026-11-14 using supplied `audcore-3737-portable.exe` (built-in effect version 0.0.3737), copied to `.runtime/audcore-test`. Only disposable project copies were opened. The original `Audcore-data` and `test.audcore` were not modified.
+Observed 2026-11-14 using supplied audcore 0.0.3737, copied under `.runtime/audcore-test` with separate data and disposable project files. Original supplied data/projects were preserved. Final production skin package 1.3.0 uses `https://skin.audcore.invalid/` and stable ID `control.surface.skin`.
 
-The diagnostic package installed by opening it with the copied application, and became the active web skin. Its real WebView2 is at `https://skin.audcore.invalid/`. Development inspection used Microsoft's documented `WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS=--remote-debugging-port=9337`, scoped to the copied process. This is a debugger connection to the injected bridge, not an audio WebSocket API.
+## Identity and lifecycle
 
-## Identity
+Persist `chain_uuid`, `effect_uuid`, and send `id`. Numeric channel `id` and effect `instance` are current command locations, resolved immediately before a call. Channel expected identity is the current raw channel; effect expected identity is `{channel:currentRawChannel,...currentRawEffect}`. The raw effect alone is rejected. Send expected identity is the current raw send, including destination.
 
-Channel numeric `id` and effect numeric `instance` are command locations. Persist `chain_uuid`, `effect_uuid`, and send `id` instead. Snapshot → new empty document → reopened disposable file preserves original UUIDs on reopening. New document emits a snapshot and subsequent label changes. No project UUID is exposed: **every subsequent snapshot invalidates the runtime epoch**; queued work/recording stops. UUID resolution also prevents replacement by name/index. A deliberate file clone preserves its object UUIDs and consequently refers to the same identities.
+Same-project reopening preserves UUIDs. There is no exposed project UUID, so every subsequent snapshot conservatively invalidates the runtime epoch. Revision gaps suspend replay/recording and invalidate queued mixer writes. No replacement can bind by display name or index. Deliberate file clones retain their object UUIDs.
 
-Verified channel identity: current raw channel object (including `id`, `chain_uuid`, `source_uuid`, `inputs`). Verified effect identity: `{channel: currentRawChannel, ...currentRawEffect}`. Passing the raw effect alone is rejected. Verified send identity: current raw send object (`id`, `dest`, etc.). Always resolve locations and identities afresh before calls.
+Sidechain destinations normalize to `sidechain:<effect_uuid>`. Hardware output destinations expose a mutable pair index, without persistent device UUID, and therefore refuse replay. Hardware input selection is similarly native-only. Reused effect runtime instances cannot inherit a prior effect's primary cache.
 
-## State shapes
+## Verified state and audio shapes
 
-- Snapshot: `{type:'snapshot', revision, state}`; `state.channels` is an array, effects in `channel.rack`. Labels are separate dictionaries (`channelLabels`, `effectLabels`, `inputLabels`).
-- `change`: `{key,value,revision}` assigns one state root.
-- `channel`: `{id,field,graphField,value,revision}` assigns a channel property. Both normalized and graph field aliases are present in channels.
-- `channel_batch`: `{changes:[{id,fields:{solo:true}}],revision}` (also observed `solo_safe`).
-- `patch`: `{changes:{channels,graph,primary,effectInfo,missingEffects},revision}` replaces the named roots. Observed for bypass/wet.
-- Other documented delta schemas remain unverified; request a snapshot and suspend replay if encountered. Snapshot refreshes cannot create synthetic macro changes.
+- Snapshot `{type:'snapshot',revision,state}`, with array `state.channels` and per-channel `rack`. Separate dictionaries provide channel/effect/input/sidechain labels.
+- Root change `{type:'change',key,value,revision}`.
+- Channel delta `{type:'channel',id,field,graphField,value,revision}`.
+- Batch `{type:'channel_batch',changes:[{id,fields:{solo:true}}],revision}`; also observed solo-safe.
+- Patch `{type:'patch',changes:{channels,graph,primary,effectInfo,...},revision}` replaces named roots.
+- Primary `{type:'primary',instance,parameter:{id,label,normalized,default_normalized,minimum,maximum,step,skew,inverted,units},revision}`. Snapshot `primary` is keyed by numeric runtime effect instance. Persist parameter ID as a string and normalized values absolutely.
+- Meters subscription callback receives the array directly: `[{id,peak,peak_l,peak_r,rms},...]`. Subscription returns an asynchronous disposer. Meter updates do not enter macro recording.
+- Appearance includes scale and theme; display includes CSS client geometry and DPI. Changing global scale does not itself resize CSS content: the skin applies a scaled stage and converts pointer coordinates. Scale 1→1.25 was verified separately from DPR 1.5.
+- i18n `{language,messages}` updates the host's synchronous `i18n.getLanguage()`/`t()` cache. Skin-owned copy follows the state language (zh/en/ja); host labels and user names are never translated by the skin.
 
-Fixtures contain actual captured host messages; translation dictionary omitted from snapshots. `observed-events.json` includes snapshots' intervening events and consequently contains revision gaps where snapshots were omitted; do not treat it as a gap-free trace.
+Unknown event shapes suspend work and request resync. Snapshot refreshes do not synthesize recorded changes. Captured fixtures are actual host messages with translation payloads omitted; the observed-events trace has gaps where intervening snapshots were removed.
 
-## Coverage
+## Operation coverage
 
-| Property | Observable | Replay | Identity | Evidence |
-|---|---|---|---|---|
-| Transport | state.transport.playing | documented setter | global, runtime epoch | initial snapshot; live round trip pending |
-| Mute, gain, name, solo, solo-safe, phase, FX bypass | yes | yes | channel UUID → fresh identity | live commands and channel/channel_batch events |
-| Recording | recording field | setter present | channel UUID | no recording started during probe |
-| Send level | sends array | yes | send UUID and destination | live -4 dB and channel event |
-| Send enabled/tap | sends array | setters present | send UUID and destination | live round trips pending |
-| Effect bypass/wet | rack entry; omitted wet defaults to unity | yes | effect UUID + current channel identity | live bypass and 0.6 wet patches |
-| Effect primary/opaque native parameters | primary empty; no parameter events received | setters exposed | effect UUID, parameter ID if exposed | **unavailable in current offline engine**; no schema invented |
-| Input selection | inputs plus labels | setter exposed | no verified durable device/route option mapping | manual native menu available; scenario replay disabled |
+| Property                                              | Capture/replay                    | Evidence/limit                                                             |
+| ----------------------------------------------------- | --------------------------------- | -------------------------------------------------------------------------- |
+| Transport playing                                     | supported                         | snapshot, documented setter and catalog/execution tests                    |
+| Channel mute/gain/name/solo/solo-safe/phase/FX bypass | supported                         | actual commands and channel/batch events                                   |
+| Channel recording                                     | supported                         | exposed state and setter; recording was not started during probe           |
+| Send level/enabled/tap                                | supported for stable destinations | live level round trip; current send UUID + destination guarded             |
+| Effect bypass/wet                                     | supported                         | live bypass and 0.6 wet patches; absent wet defaults to unity              |
+| Effect primary                                        | supported when exposed            | live native editor Off≈0.35 / On=0.75 capture and actual primary setter    |
+| Opaque plugin controls                                | unavailable without host metadata | no arbitrary plugin-state serialization or UI gesture replay               |
+| Hardware input/output routing                         | native controls only              | mutable pair indices/device names do not establish durable device identity |
+| Structural edits                                      | excluded                          | no insert/delete/reorder actions are replayable                            |
 
-The disposable session has no connected audio backend. Native effect editor opened successfully, but provided no primary metadata or parameter events. This report does not claim arbitrary plugin parameter recording or audio output validation. Unsupported observable structural changes can be reported by the recorder; unobservable plugin changes cannot be detected.
+The live device was MOTU Gen 5 ASIO, 48 kHz, 256-frame buffer. Engine-off observations originally had empty primary/effectInfo; those initial limits were superseded by live captures. `source_uuid` remained null and device names/pairs did not establish a durable replay identity.
 
-## Browser facilities and native boundaries
+## Native browser facilities
 
-localStorage write/read and an IndexedDB readwrite transaction both passed in the real skin origin. File input/download controls exist in the probe; actual `.audctl` file round trips and recovery after production-skin update remain Task 9 checks. Window sizing, drag, menus, clipping, focus and first-frame handoff require final live tests.
+Real localStorage and IndexedDB transactions, icon-bearing file round trips, skin update/reload recovery, and actual process exit/relaunch passed. Import and WebView recovery sent zero audio setters, observed at `chrome.webview.postMessage` with a real resync as instrumentation positive control. Frozen bridge namespace methods cannot be reassigned for spying.
 
-An attempted PowerShell desktop screenshot was rejected by automatic approval review; no desktop capture was taken. Native WebView inspection is available through the supported browser debugger, so the implementation does not depend on desktop capture.
+Native effect editor changes were recorded outside skin handlers. The user also exercised native input/effect menus and fullscreen blank-area dragging, then quit the copied app; it was relaunched and recovered the seven-button surface. Native 1.3.0 language changes and scaling were verified and original settings restored.
 
-Reference: [Microsoft WebView2 debugging](https://learn.microsoft.com/en-us/microsoft-edge/webview2/how-to/debug-visual-studio-code). Context7 resolved the official docs, but its query quota was exhausted; the official page was used as fallback.
+A PowerShell desktop screenshot attempt was rejected by automatic approval review without an explanatory reason. The supported WebView browser debugger supplied the screenshots instead; the rejected desktop action was not retried.
+
+See [complete verification and evidence](control-surface.md). Development debugger arguments were scoped to the copied process, never packaged. Reference: [Microsoft WebView2 debugging](https://learn.microsoft.com/en-us/microsoft-edge/webview2/how-to/debug-visual-studio-code).

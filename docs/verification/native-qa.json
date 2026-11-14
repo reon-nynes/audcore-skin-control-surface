@@ -111,11 +111,40 @@
           "origin": "generated"
         }
       ]
+    },
+    {
+      "text": "Native editor macro",
+      "on": [
+        {
+          "kind": "effect.primary",
+          "channel": "a536e8e5-2a13-54c5-87e9-ac3c70501974",
+          "instance": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "parameter": "0",
+          "value": 0.75,
+          "id": "a875de7a-d8d1-45da-90aa-c6563d41542b",
+          "origin": "generated",
+          "pairId": "cc2c176b-d79a-4fe5-9bfc-03d2ea46b0cb"
+        }
+      ],
+      "off": [
+        {
+          "kind": "effect.primary",
+          "channel": "a536e8e5-2a13-54c5-87e9-ac3c70501974",
+          "instance": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "parameter": "0",
+          "value": 0.3499999940395355,
+          "id": "6ccc3120-a374-424b-bdb0-bd0e8e9c81da",
+          "origin": "explicit",
+          "pairId": "cc2c176b-d79a-4fe5-9bfc-03d2ea46b0cb"
+        }
+      ]
     }
   ],
   "import_audio_calls": 0,
   "import_icons": 6,
   "recovered_icons": 6,
+  "recovery_audio_calls": 0,
+  "restored_original_buttons": 7,
   "status": "",
   "page_errors": []
 }

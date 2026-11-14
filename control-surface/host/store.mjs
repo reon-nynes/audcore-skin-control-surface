@@ -1,3 +1,28 @@
+export function createEpochGuard(store) {
+  let generation = 0,
+    disposed = false;
+  const stop = store.subscribe(({ before, after }) => {
+    if (!after.ready || before.epoch !== after.epoch) generation++;
+  });
+  return {
+    capture() {
+      const { epoch, ready } = store.getState(),
+        ticket = generation;
+      return () =>
+        !disposed &&
+        ready &&
+        store.getState().ready &&
+        store.getState().epoch === epoch &&
+        ticket === generation;
+    },
+    dispose() {
+      if (disposed) return;
+      disposed = true;
+      generation++;
+      stop();
+    },
+  };
+}
 export function createHostStore(adapter) {
   let state = {
     ready: false,

@@ -83,12 +83,37 @@ export function readEvent(event, previous) {
     };
   } else throw Error(`Unverified host event: ${event.type}`);
   if (!Array.isArray(raw.channels)) throw Error("Invalid channel list");
+  if (!(event.type === "patch" && Object.hasOwn(event.changes, "primary"))) {
+    const old = new Map(
+      previous.channels.flatMap((c) =>
+        c.rack.map((e) => [e.instance, e.effect_uuid]),
+      ),
+    );
+    const current = new Map(
+      raw.channels.flatMap((c) =>
+        c.rack.map((e) => [e.instance, e.effect_uuid]),
+      ),
+    );
+    for (const instance of Object.keys(raw.primary || {}))
+      if (
+        !current.has(Number(instance)) ||
+        old.get(Number(instance)) !== current.get(Number(instance))
+      )
+        delete raw.primary[instance];
+  }
   return raw;
 }
 
 /** @typedef {{revision:number,epoch:number,ready:boolean,playing:boolean,channels:Map,display:object,raw:object}} HostState */
 export function normalizeState(raw, revision, epoch) {
   const channels = new Map();
+  const effectsByInstance = new Map();
+  for (const c of raw.channels)
+    for (const e of c.rack) {
+      if (effectsByInstance.has(e.instance))
+        effectsByInstance.set(e.instance, null);
+      else effectsByInstance.set(e.instance, e.effect_uuid);
+    }
   for (const c of raw.channels) {
     if (typeof c.chain_uuid !== "string" || channels.has(c.chain_uuid))
       throw Error("Ambiguous channel identity");
@@ -132,19 +157,34 @@ export function normalizeState(raw, revision, epoch) {
             : [],
         identity: { channel: c, ...e },
       })),
-      sends: c.sends.map((s, index) => ({
-        targetChannelId:
-          raw.channels.find(
-            (t) => s.dest.kind === "chain" && t.id === s.dest.id,
-          )?.chain_uuid ??
-          `${s.dest.kind}:${s.dest.instance ?? s.dest.pair ?? ""}`,
-        discriminator: s.id,
-        index,
-        levelDb: s.level_db,
-        enabled: s.enabled,
-        tap: s.tap,
-        identity: s,
-      })),
+      sends: c.sends.map((s, index) => {
+        const target = raw.channels.find(
+          (t) => s.dest.kind === "chain" && t.id === s.dest.id,
+        )?.chain_uuid;
+        const effect =
+          s.dest.kind === "sidechain"
+            ? effectsByInstance.get(s.dest.instance)
+            : null;
+        return {
+          targetChannelId:
+            target ??
+            (s.dest.kind === "sidechain"
+              ? `sidechain:${effect || "missing"}`
+              : `output:${s.dest.pair ?? ""}`),
+          replayable: !!target || !!effect,
+          label: target
+            ? null
+            : s.dest.kind === "sidechain"
+              ? raw.sidechainLabels?.[s.dest.instance] || "Missing sidechain"
+              : raw.outputLabels?.[s.dest.pair]?.stereo || "Output",
+          discriminator: s.id,
+          index,
+          levelDb: s.level_db,
+          enabled: s.enabled,
+          tap: s.tap,
+          identity: s,
+        };
+      }),
     });
   }
   return {

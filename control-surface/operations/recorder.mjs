@@ -41,7 +41,19 @@ export function createRecorder({
     const unsupported = [...after.channels.values()].some((c) => {
       const old = before.channels.get(c.id);
       if (!old) return false;
+      const nativeSendChange = c.sends.some((s) => {
+        if (s.replayable !== false) return false;
+        const previous = old.sends.find(
+          (p) => p.discriminator === s.discriminator,
+        );
+        return (
+          previous &&
+          JSON.stringify([s.levelDb, s.enabled, s.tap]) !==
+            JSON.stringify([previous.levelDb, previous.enabled, previous.tap])
+        );
+      });
       return (
+        nativeSendChange ||
         JSON.stringify([
           c.input,
           c.hidden,
@@ -52,21 +64,21 @@ export function createRecorder({
           c.identity.icon,
           c.effects.map((e) => e.primaries.map((p) => p.id)),
         ]) !==
-        JSON.stringify([
-          old.input,
-          old.hidden,
-          old.alignRight,
-          old.identity.channel_mode,
-          old.identity.source_uuid,
-          old.identity.color,
-          old.identity.icon,
-          old.effects.map((e) => e.primaries.map((p) => p.id)),
-        ])
+          JSON.stringify([
+            old.input,
+            old.hidden,
+            old.alignRight,
+            old.identity.channel_mode,
+            old.identity.source_uuid,
+            old.identity.color,
+            old.identity.icon,
+            old.effects.map((e) => e.primaries.map((p) => p.id)),
+          ])
       );
     });
     if (unsupported)
       onWarning(
-        "Input, display or primary-selection changes are not replayable and were not recorded",
+        "Some input, display, primary-selection or send changes are not replayable and were not recorded",
       );
     let project = getProject();
     if (!project.buttons.some((b) => b.id === session.buttonId)) {

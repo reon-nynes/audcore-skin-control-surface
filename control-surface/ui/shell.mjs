@@ -1,3 +1,4 @@
+import { t } from "./i18n.mjs";
 import { el, field, iconButton } from "./dom.mjs";
 export function mountShell(
   root,
@@ -31,8 +32,8 @@ export function mountShell(
     const p = getProject();
     popover.append(
       el("header", { class: "popover-header" }, [
-        el("strong", { text: popup === "tracks" ? "Tracks" : "Layout" }),
-        iconButton("close", "Close settings", () => {
+        el("strong", { text: popup === "tracks" ? t("Tracks") : t("Layout") }),
+        iconButton("close", t("Close settings"), () => {
           popup = null;
           renderPopover();
         }),
@@ -59,22 +60,22 @@ export function mountShell(
     else {
       const name = el("input", {
         value: p.name,
-        "aria-label": "Surface name",
+        "aria-label": t("Surface name"),
         onChange: (e) =>
           safe(() => editProject((p) => ({ ...p, name: e.target.value }))),
       });
-      body.append(field("Name", name));
+      body.append(field(t("Name"), name));
       for (const [key, label, min, max] of [
-        ["columns", "Columns", 1, 32],
-        ["rowHeight", "Cell height", 32, 1000],
-        ["dockWidth", "Dock width", 120, 10000],
+        ["columns", t("Columns"), 1, 32],
+        ["rowHeight", t("Cell height"), 32, 1000],
+        ["dockWidth", t("Dock width"), 120, 10000],
       ]) {
         const input = el("input", {
           type: "number",
           value: p.panel[key],
           min,
           max,
-          "aria-label": label,
+          "aria-label": t(label),
         });
         input.onchange = () =>
           safe(() =>
@@ -86,17 +87,17 @@ export function mountShell(
         body.append(field(label, input));
       }
       for (const [key, label, min] of [
-        ["width", "Floating width", 120],
-        ["height", "Floating height", 100],
-        ["x", "Floating X", 0],
-        ["y", "Floating Y", 0],
+        ["width", t("Floating width"), 120],
+        ["height", t("Floating height"), 100],
+        ["x", t("Floating X"), 0],
+        ["y", t("Floating Y"), 0],
       ]) {
         const input = el("input", {
           type: "number",
           value: p.panel.floating[key],
           min,
           max: 10000,
-          "aria-label": label,
+          "aria-label": t(label),
         });
         input.onchange = () =>
           safe(() =>
@@ -112,7 +113,7 @@ export function mountShell(
       }
       body.append(
         el("button", {
-          text: "New surface",
+          text: t("New surface"),
           onClick: () => safe(() => fileActions.newProject(store.getState())),
         }),
       );
@@ -124,13 +125,13 @@ export function mountShell(
       type: "file",
       accept: ".audctl,application/json",
       hidden: true,
-      "aria-label": "Import surface",
+      "aria-label": t("Import surface"),
     });
     input.onchange = () => {
       if (input.files[0]) safe(() => fileActions.importFile(input.files[0]));
     };
     root.append(
-      iconButton("settings", "Audcore menu", (e) =>
+      iconButton("settings", t("Audcore menu"), (e) =>
         safe(() =>
           adapter.openMenu("System", {
             anchor: e.currentTarget.getBoundingClientRect(),
@@ -139,7 +140,7 @@ export function mountShell(
       ),
       iconButton(
         store.getState().playing ? "pause" : "play",
-        store.getState().playing ? "Pause" : "Play",
+        store.getState().playing ? t("Pause") : t("Play"),
         () =>
           safe(() =>
             adapter.execute(
@@ -153,31 +154,31 @@ export function mountShell(
           ),
       ),
       el("button", {
-        text: "Tracks",
+        text: t("Tracks"),
         onClick: () => {
           popup = popup === "tracks" ? null : "tracks";
           renderPopover();
         },
       }),
-      iconButton("dock", "Layout settings", () => {
+      iconButton("dock", t("Layout settings"), () => {
         popup = popup === "layout" ? null : "layout";
         renderPopover();
       }),
-      iconButton("edit", "Edit surface", () => setEditing(!isEditing()), {
+      iconButton("edit", t("Edit surface"), () => setEditing(!isEditing()), {
         "aria-pressed": isEditing(),
         class: `icon-button${isEditing() ? " selected" : ""}`,
       }),
     );
     if (isEditing())
       root.append(
-        iconButton("undo", "Undo surface edit", onUndo, {
+        iconButton("undo", t("Undo surface edit"), onUndo, {
           disabled: !canUndo(),
         }),
       );
     root.append(
-      el("button", { text: "Import", onClick: () => input.click() }),
+      el("button", { text: t("Import"), onClick: () => input.click() }),
       el("button", {
-        text: "Export",
+        text: t("Export"),
         onClick: () => safe(() => fileActions.exportProject()),
       }),
       input,
@@ -186,7 +187,7 @@ export function mountShell(
     root.append(
       iconButton(
         "settings",
-        "Audcore settings",
+        t("Audcore settings"),
         () => safe(() => adapter.bridge.settings.open()),
         { class: "icon-button host-settings" },
       ),
@@ -195,13 +196,13 @@ export function mountShell(
       el("div", { class: "window-controls" }, [
         el("button", {
           text: "−",
-          "aria-label": "Minimize",
+          "aria-label": t("Minimize"),
           onClick: () => safe(() => adapter.window.minimize()),
         }),
-        iconButton("full", "Maximize or restore", () =>
+        iconButton("full", t("Maximize or restore"), () =>
           safe(() => adapter.window.toggleMaximize()),
         ),
-        iconButton("close", "Close audcore window", () =>
+        iconButton("close", t("Close audcore window"), () =>
           safe(() => adapter.window.close()),
         ),
       ]),
