@@ -1,0 +1,25 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-11-14-mixer-fidelity.md
+
+Execution: Native continued on existing feature branch, base713d6a6. User's detailed correction supersedes earlier no-links/no-structural-affordances design for direct mixer controls.
+Pre-flight: Task1 model/identity and optional schema fields feed Task2 gestures; Task3 validates real bridge shapes independently. No interface conflicts.
+Ruling: Continue in current clean branch — preserves the user's already active test project/repository — no external merge or publication.
+Task1: Tests RED missing scale module, GREEN6/6; suite57/57. Native track-order expected signature discovered after raw/ID arrays rejected: tuples[id,{chain_uuid,source_uuid},hidden,align_right]. Static LLVM disassembly of original binary identified the tuple, confirmed by successful same-order native call. REA deep provider was unavailable, no configuration was changed.
+
+Task2: Seven browser workflow groups passed: equal widths/calibration, default controls/context routing, muted/offline/RMS, gap-only vs crossed FX move/cross-track copy, send controls, splitter/track drag, keyboard reorder. Actual1.4.1 native pointer tests passed with no page/status errors; source audio/visual surface restored.
+Task3: User follow-up found primary warning, single vs double click, missing send+drop, insertion cues, occupied-FX insertion, send destination selector and typed/invalid send levels, plus link selector vs menu. These explicitly extend the correction; no design reapproval requested.
+Task3: Native bounds measured: -60 and+6 accepted, -60.1,+6.1,-72,-80,-90,-96,-120,+12 rejected. Original send values restored after each probe. Picker/direct drag/preflight now use -60..+6; older file codec range retained for safe validation at execution.
+Final review: one fresh read-only mixer_fidelity_review on713d6a6..51c5a65; two Important async findings, no Critical or Minor. Single fix pass: extracted guarded actions, lease checks after awaits and during waits, source-plugin copy correlation/ambiguity rejection and preservation of concurrent layout additions. Five async/insertion tests watched fail against old implementation then pass; suite67/67.
+Final: Ruling: Native menu acceptance was set aside by reviewer — user supplied concrete issues, fixed selectors and direct controls; final native selector/primary recheck still pending — do not claim final menu acceptance before observed.
+Final: Ruling: Host bridge/pointer contract was set aside by reviewer — actual native guards and pointer mutations were verified independently, with original copied-project audio state restored — coverage applies to audcore0.0.3737.
+Final: Ruling: Visual/narrow usability was set aside by reviewer — original reference, browser geometry/screenshots and all prior five panel workflows are acceptance evidence, not static audit alone — extreme dimensions may scroll mixer vertically.
+Final: Ruling: Hardware output sends were set aside by reviewer — direct level/enable paths freshly resolve native identity while scenario routing replay stays gated — real native hardware-send drag produced -1.8dB and restored its value; no status error.
+Task3: Primary null metadata invalidation test RED→GREEN; precise warning variant not yet captured from user. Runtime raw-event tap will be installed for final native editor test; do not label the unknown variant reproduced yet.
+Task3: Current package1.4.2 contains latest feedback fixes, awaiting WebView ready after update. AppPID24164 remains running. Debugger endpoint temporarily unavailable during startup, as previously observed.
+Ruling: Preserve saved FX gaps but reconcile relative FX order to the authoritative native chain — user clarified that crossing FX changes processing order, so imported/externally changed layouts must not imply another order — older display permutations are rebased to current processing order without sending audio changes.
+
+Task2 follow-up: All67 Node tests and18 browser workflow groups passed after user refinements. Double click/occupied insertion/track edge lines/send+target/native selectors/typed level waiting and maxclamp tested. Native1.4.2 pointer/file QA passed, plus typed Enter without premature setter and hardware-output send -1.8dB drag; values restored. The two user-driven selector/primary checks are pending; no further native mutations while the user may operate them.
+Final fixed: Epoch transition during pending copy/move — deferred snapshot and transient-resync reproductions RED→GREEN; suite67/67.
+Final fixed: Unrelated destination addition chosen as copied FX — type-aware unique identity/collision and concurrent layout-preservation reproductions RED→GREEN; suite67/67.
+Task3: package1.4.2 has31 source-matching files and complete module graph; development files absent. Strict UI audit0 findings, formatting passed, DESIGN lint0 errors with six mirrored CSS token warnings.
+Task 1: complete (commits 713d6a6..c1432f8, tests: node --test → ℹ duration_ms 290.0068)
+Task 2: complete (commits 51c5a65..c1432f8, tests: node --test → ℹ duration_ms 281.5706)

@@ -20,15 +20,15 @@ Epoch change during drag; occupied/stale drop; hidden track ordering; destinatio
 
 ## Task 1: Model and guarded native commands
 
-- [ ] Write failing tests in tests/mixer-interactions.test.mjs for scale1=.75, gap move vs crossed move, copy slot insertion, track reorder with hidden identities, validated send slots/split and guarded native calls using current indices/racks.
-- [ ] Run the focused file, confirm failure; implement ui/scale.mjs, mixer/model.mjs, host/adapter.mjs and project/codec.mjs additions. Extend createProject/reconciliation with optional mixer split and send slots. Normalize offline FX.
-- [ ] Run focused and full node tests; commit.
+- [x] Write failing tests in tests/mixer-interactions.test.mjs for scale1=.75, gap move vs crossed move, copy slot insertion, track reorder with hidden identities, validated send slots/split and guarded native calls using current indices/racks.
+- [x] Run the focused file, confirm failure; implement ui/scale.mjs, mixer/model.mjs, host/adapter.mjs and project/codec.mjs additions. Extend createProject/reconciliation with optional mixer split and send slots. Normalize offline FX.
+- [x] Run focused and full node tests; commit.
 
 ## Task 2: Native mixer UI and pointer gestures
 
-- [ ] Add browser regression checks for widths, dim/offline state, native context routes, link/add controls, RMS/peak and hover send level. Confirm the current view fails.
-- [ ] Extend mixer view/CSS and ui/dom icons/localized copy; add pointer gestures for slot/track drags, shared splitter and send absolute levels with epoch guards. Scale main stage at .75 baseline; suppress default context menu at document scope.
-- [ ] Verify browser workflows, including cross-track FX copy, within-track reorder/gap, track drag, no text selection, send output controls and compact sizing; commit.
+- [x] Add browser regression checks for widths, dim/offline state, native context routes, link/add controls, RMS/peak and hover send level. Confirm the current view fails.
+- [x] Extend mixer view/CSS and ui/dom icons/localized copy; add pointer gestures for slot/track drags, shared splitter and send absolute levels with epoch guards. Scale main stage at .75 baseline; suppress default context menu at document scope.
+- [x] Verify browser workflows, including cross-track FX copy, within-track reorder/gap, track drag, no text selection, send output controls and compact sizing; commit.
 
 ## Task 3: Native verification and delivery
 
