@@ -1,0 +1,12 @@
+{
+  "id": "control.surface.skin",
+  "name": "控制界面",
+  "author": "久嘉Reon",
+  "version": "1.0.0",
+  "api": { "major": 1, "minor": 0 },
+  "entry": "index.html",
+  "window": { "default": [480, 360], "min": [320, 240], "max": null, "resizable": true, "maximizable": true },
+  "themes": ["dark"],
+  "scale": { "min": 0.75, "max": 2, "default": 1 },
+  "languages": ["zh"]
+}

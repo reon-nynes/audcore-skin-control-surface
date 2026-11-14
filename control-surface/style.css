@@ -1,0 +1,12 @@
+body {
+  margin: 0;
+  color: #eee;
+  background: #181818;
+  font: 14px sans-serif;
+}
+main {
+  padding: 24px;
+}
+button {
+  padding: 8px 16px;
+}

@@ -1,0 +1,9 @@
+Audcore-data/
+*.exe
+*.audcore
+!*.skin.audcore.example
+artifacts/
+.superpowers/
+.runtime/
+node_modules/
+*.log
