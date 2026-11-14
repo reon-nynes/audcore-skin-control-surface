@@ -15,7 +15,7 @@ Verified channel identity: current raw channel object (including `id`, `chain_uu
 - Snapshot: `{type:'snapshot', revision, state}`; `state.channels` is an array, effects in `channel.rack`. Labels are separate dictionaries (`channelLabels`, `effectLabels`, `inputLabels`).
 - `change`: `{key,value,revision}` assigns one state root.
 - `channel`: `{id,field,graphField,value,revision}` assigns a channel property. Both normalized and graph field aliases are present in channels.
-- `channel_batch`: `{changes:[{id,field,graphField,value}],revision}`.
+- `channel_batch`: `{changes:[{id,fields:{solo:true}}],revision}` (also observed `solo_safe`).
 - `patch`: `{changes:{channels,graph,primary,effectInfo,missingEffects},revision}` replaces the named roots. Observed for bypass/wet.
 - Other documented delta schemas remain unverified; request a snapshot and suspend replay if encountered. Snapshot refreshes cannot create synthetic macro changes.
 
