@@ -1,4 +1,4 @@
-import { resolveOperation } from "./catalog.mjs";
+import { resolveOperation, getOperationDefinitions } from "./catalog.mjs";
 export function createExecutor({
   adapter,
   store,
@@ -54,7 +54,15 @@ export function createExecutor({
                 : button.off
               : button.actions;
           total = ops.length;
-          for (const op of ops) resolveOperation(op, store.getState());
+          for (const op of ops) {
+            if (
+              !getOperationDefinitions(adapter.capabilities).some(
+                (d) => d.kind === op.kind,
+              )
+            )
+              throw Error(`Operation unavailable in this host: ${op.kind}`);
+            resolveOperation(op, store.getState());
+          }
           for (const op of ops) {
             check();
             const target = resolveOperation(op, store.getState());

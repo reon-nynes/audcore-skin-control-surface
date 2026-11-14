@@ -4,7 +4,27 @@ import { createButton } from "../control-surface/project/model.mjs";
 import {
   authorButton as authorOperation,
   removeOperation,
+  editOperation,
 } from "../control-surface/operations/pairing.mjs";
+test("editing an existing boolean row refreshes its generated opposite", () => {
+  const button = authorOperation(
+    createButton("toggle"),
+    "on",
+    { kind: "channel.mute", channel: "c", value: true },
+    false,
+  );
+  const project = editOperation(
+    { buttons: [button] },
+    {
+      buttonId: button.id,
+      list: "on",
+      operationId: button.on[0].id,
+      value: false,
+    },
+  );
+  assert.equal(project.buttons[0].on[0].value, false);
+  assert.equal(project.buttons[0].off[0].value, true);
+});
 test("toggle defaults pair absolute boolean and numeric values in either selected list", () => {
   let b = createButton("toggle");
   b = authorOperation(

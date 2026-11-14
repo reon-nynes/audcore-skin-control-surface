@@ -90,3 +90,10 @@ test("structural changes are excluded and reported while supported values are re
   );
   assert.ok(s.warnings.length);
 });
+test("observable input changes are reported instead of silently ignored", () => {
+  const s = setup();
+  s.recorder.start({ buttonId: s.b.id, list: "on" });
+  s.change((c) => (c.input = [99]));
+  assert.equal(s.project().buttons[0].on.length, 0);
+  assert.ok(s.warnings.length);
+});

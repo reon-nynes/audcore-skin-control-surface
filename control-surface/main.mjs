@@ -191,16 +191,15 @@ if (!host) {
           editing = true;
           editorModel.open(button.id);
         };
-        views.push(
-          mountMixer(document.querySelector("#mixer"), {
-            store,
-            getProject,
-            editProject,
-            adapter,
-            onError: showError,
-            isEditing: () => editing && !recorder.isRecording(),
-          }),
-        );
+        const mixer = mountMixer(document.querySelector("#mixer"), {
+          store,
+          getProject,
+          editProject,
+          adapter,
+          onError: showError,
+          isEditing: () => editing && !recorder.isRecording(),
+        });
+        views.push(mixer);
         views.push(
           mountPanel(document.querySelector("#panel"), {
             store,
@@ -219,6 +218,7 @@ if (!host) {
           mountEditor(document.querySelector("#editor"), {
             model: editorModel,
             store,
+            catalog: getOperationDefinitions(adapter.capabilities),
             onError: showError,
             onIconUpload: async (file, buttonId) => {
               const generation = surfaceGeneration;
@@ -284,9 +284,7 @@ if (!host) {
           }),
         );
         await resources.add(
-          adapter.subscribeMeters(() => {
-            /* Offline host produced no verified meter frames. Never synthesize levels. */
-          }),
+          adapter.subscribeMeters((frame) => mixer.updateMeters(frame)),
         );
         persist();
         render();

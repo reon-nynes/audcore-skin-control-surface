@@ -1,0 +1,1611 @@
+{
+  "events": [
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5899999737739563,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 427,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6000000238418579,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 429,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6100000143051147,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 431,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6200000047683716,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 433,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6299999952316284,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 435,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6399999856948853,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 437,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6499999761581421,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 439,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6600000262260437,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 441,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6700000166893005,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 443,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6800000071525574,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 445,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6899999976158142,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 447,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.699999988079071,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 449,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.7099999785423279,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 451,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.7200000286102295,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 453,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.7300000190734863,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 455,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.7400000095367432,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 457,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.7300000190734863,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 459,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.7200000286102295,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 461,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.7099999785423279,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 462,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.699999988079071,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 464,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6899999976158142,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 465,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6800000071525574,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 467,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6700000166893005,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 469,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6600000262260437,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 470,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6499999761581421,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 472,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6399999856948853,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 473,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6299999952316284,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 475,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6200000047683716,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 477,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6100000143051147,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 478,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6000000238418579,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 480,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5899999737739563,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 482,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5799999833106995,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 484,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5699999928474426,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 486,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5600000023841858,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 488,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.550000011920929,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 490,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5400000214576721,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 492,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5299999713897705,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 494,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5199999809265137,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 496,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5099999904632568,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 498,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 500,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.49000000953674316,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 502,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.47999998927116394,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 504,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.4699999988079071,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 506,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.46000000834465027,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 508,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.4699999988079071,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 510,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.47999998927116394,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 512,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.49000000953674316,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 514,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 516,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5099999904632568,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 518,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5199999809265137,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 519,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5299999713897705,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 521,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5400000214576721,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 523,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.550000011920929,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 524,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5600000023841858,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 526,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5699999928474426,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 527,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5799999833106995,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 528,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.5899999737739563,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 530,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6000000238418579,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 532,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6100000143051147,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 534,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6200000047683716,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 536,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6299999952316284,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 538,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6399999856948853,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 540,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6499999761581421,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 541,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6600000262260437,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 543,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6700000166893005,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 545,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6800000071525574,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 547,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.6899999976158142,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 549,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.699999988079071,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 551,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.7099999785423279,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 553,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.7200000286102295,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 555,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.7300000190734863,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 557,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.7400000095367432,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 559,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    },
+    {
+      "document": "00000000000000020000000000000004",
+      "event": {
+        "instance": 2,
+        "parameter": {
+          "default_normalized": 0.15,
+          "id": 0,
+          "inverted": false,
+          "label": "强度",
+          "maximum": 100,
+          "minimum": 0,
+          "normalized": 0.75,
+          "skew": 1,
+          "step": 1,
+          "units": "%"
+        },
+        "revision": 561,
+        "type": "primary"
+      },
+      "type": "state",
+      "version": 1
+    }
+  ],
+  "parameters": []
+}

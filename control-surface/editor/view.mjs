@@ -7,7 +7,14 @@ import {
 } from "../operations/catalog.mjs";
 export function mountEditor(
   root,
-  { model, store, onIconUpload, onError = () => {}, onDelete = () => {} },
+  {
+    model,
+    store,
+    catalog = getOperationDefinitions(),
+    onIconUpload,
+    onError = () => {},
+    onDelete = () => {},
+  },
 ) {
   let previousFocus,
     opened = false,
@@ -50,21 +57,26 @@ export function mountEditor(
       step: def.step,
       "aria-label": label,
     });
-    input.onchange = () =>
+    const commit = () =>
       safe(() =>
         change(def.type === "number" ? Number(input.value) : input.value),
       );
+    input.oninput = () => {
+      if (def.type !== "number" || (input.value !== "" && input.validity.valid))
+        commit();
+    };
+    input.onchange = commit;
     return input;
   }
   function buildPicker(container) {
-    let draftKind = getOperationDefinitions()[0].kind,
+    let draftKind = catalog[0].kind,
       channelId = [...store.getState().channels.keys()][0],
       effectId,
       sendId;
     function picker() {
       container.replaceChildren();
       const state = store.getState(),
-        defs = getOperationDefinitions(),
+        defs = catalog,
         def = defs.find((d) => d.kind === draftKind);
       container.append(
         field(
@@ -121,6 +133,24 @@ export function mountEditor(
           ),
         );
         op.instance = effectId;
+        if (def.kind === "effect.primary") {
+          const parameters =
+            c?.effects.find((e) => e.instance === effectId)?.primaries || [];
+          op.parameter = parameters[0]?.id;
+          container.append(
+            field(
+              "Parameter",
+              select(
+                "Parameter",
+                parameters.map((p) => [p.id, p.name]),
+                op.parameter,
+                (v) => {
+                  op.parameter = v;
+                },
+              ),
+            ),
+          );
+        }
       }
       if (def.scope === "send") {
         if (!c?.sends.some((s) => s.discriminator === sendId))
@@ -207,7 +237,9 @@ export function mountEditor(
     }
     const rect = root.parentElement.getBoundingClientRect();
     root.style.left = `${Math.max(0, Math.min(position.x ?? Math.max(8, rect.width - 376), rect.width - Math.min(360, rect.width)))}px`;
-    root.style.top = `${Math.max(0, Math.min(position.y, rect.height - 80))}px`;
+    const top = Math.max(0, Math.min(position.y, rect.height - 100));
+    root.style.top = `${top}px`;
+    root.style.maxHeight = `${Math.max(0, rect.height - top - 4)}px`;
     const header = el("header", { class: "editor-header" }, [
       el("strong", { text: "Button" }),
       iconButton("close", "Close button editor", () => model.close()),
@@ -234,11 +266,12 @@ export function mountEditor(
           ),
           y: Math.max(
             0,
-            Math.min(rect.height - 50, start.top + ev.clientY - start.y),
+            Math.min(rect.height - 100, start.top + ev.clientY - start.y),
           ),
         };
         root.style.left = `${position.x}px`;
         root.style.top = `${position.y}px`;
+        root.style.maxHeight = `${Math.max(0, rect.height - position.y - 4)}px`;
       };
       const end = () => {
         dragging = false;
@@ -364,7 +397,7 @@ export function mountEditor(
     content.append(record);
     const operations = el("ol", { class: "operation-list" });
     for (const [index, op] of button[list].entries()) {
-      const def = getOperationDefinitions().find((d) => d.kind === op.kind);
+      const def = catalog.find((d) => d.kind === op.kind);
       let missing = false;
       try {
         resolveOperation(op, store.getState());
@@ -419,7 +452,7 @@ export function mountEditor(
     const capability = el("details", { class: "capability-note" }, [
       el("summary", { text: "Host capabilities" }),
       el("p", {
-        text: "Primary parameters and input replay are unavailable until audcore exposes verified metadata. Recording captures observable supported values; channel, effect and send structure is excluded.",
+        text: "Recording captures exposed absolute values. Opaque plugin controls without replayable metadata and input-device changes are unavailable; channel, effect and send structure is excluded.",
       }),
     ]);
     content.append(capability);

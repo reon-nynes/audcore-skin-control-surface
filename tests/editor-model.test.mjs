@@ -10,6 +10,25 @@ import {
   createButton,
 } from "../control-surface/project/model.mjs";
 import { normalizeState } from "../control-surface/host/adapter.mjs";
+test("converting an authored normal button to toggle creates default opposite lists", () => {
+  let project = createProject(state);
+  const button = createButton("normal"),
+    c = [...state.channels.values()][1];
+  button.actions = [
+    { id: "mute", kind: "channel.mute", channel: c.id, value: true },
+  ];
+  project.buttons = [button];
+  const model = createEditorModel({
+    getProject: () => project,
+    editProject: (f) => (project = f(project)),
+    store: { getState: () => state },
+    recorder: { stop() {}, isRecording: () => false },
+  });
+  model.open(button.id);
+  model.setField("type", "toggle");
+  assert.equal(project.buttons[0].off[0].value, false);
+  assert.equal(model.getState().list, "on");
+});
 const state = normalizeState(
   JSON.parse(
     fs.readFileSync(new URL("./fixtures/host/snapshot.json", import.meta.url)),

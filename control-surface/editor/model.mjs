@@ -1,5 +1,6 @@
 import {
   authorOperation,
+  authorButton,
   editOperation,
   removeOperation,
 } from "../operations/pairing.mjs";
@@ -10,7 +11,10 @@ export function initializeToggle(button, state) {
     list.length > 0 &&
     list.every((op) => {
       try {
-        return Object.is(readOperationValue(op, state), op.value);
+        const value = readOperationValue(op, state);
+        return typeof value === "number" && typeof op.value === "number"
+          ? Math.abs(value - op.value) <= 1e-5
+          : Object.is(value, op.value);
       } catch {
         return false;
       }
@@ -84,7 +88,7 @@ export function createEditorModel({
           ...p,
           buttons: p.buttons.map((b) => {
             if (b.id !== buttonId || b.type === value) return b;
-            const fresh = {
+            let fresh = {
               ...createButton(value),
               id: b.id,
               text: b.text,
@@ -94,7 +98,18 @@ export function createEditorModel({
               rowSpan: b.rowSpan,
             };
             if (value === "normal") fresh.actions = b[list] || [];
-            else fresh.on = b.actions || [];
+            else {
+              for (const operation of b.actions || []) {
+                let before = operation.value;
+                try {
+                  before = readOperationValue(operation, store.getState());
+                } catch {
+                  /* Unresolved controls retain their authored baseline. */
+                }
+                fresh = authorButton(fresh, "on", operation, before);
+              }
+              fresh = initializeToggle(fresh, store.getState());
+            }
             return fresh;
           }),
         }));
@@ -131,8 +146,15 @@ export function createEditorModel({
       });
     },
     editOperation(id, value) {
+      const operation = current()?.[list].find((op) => op.id === id);
+      let before = operation?.value;
+      try {
+        before = readOperationValue(operation, store.getState());
+      } catch {
+        /* Unresolved rows remain editable. */
+      }
       apply((p) =>
-        editOperation(p, { buttonId, list, operationId: id, value }),
+        editOperation(p, { buttonId, list, operationId: id, value, before }),
       );
     },
     removeOperation(id) {

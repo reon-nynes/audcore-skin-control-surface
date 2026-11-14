@@ -38,6 +38,36 @@ export function createRecorder({
       onWarning(
         "Channel, effect or send structure changed; structural edits were not recorded",
       );
+    const unsupported = [...after.channels.values()].some((c) => {
+      const old = before.channels.get(c.id);
+      if (!old) return false;
+      return (
+        JSON.stringify([
+          c.input,
+          c.hidden,
+          c.alignRight,
+          c.identity.channel_mode,
+          c.identity.source_uuid,
+          c.identity.color,
+          c.identity.icon,
+          c.effects.map((e) => e.primaries.map((p) => p.id)),
+        ]) !==
+        JSON.stringify([
+          old.input,
+          old.hidden,
+          old.alignRight,
+          old.identity.channel_mode,
+          old.identity.source_uuid,
+          old.identity.color,
+          old.identity.icon,
+          old.effects.map((e) => e.primaries.map((p) => p.id)),
+        ])
+      );
+    });
+    if (unsupported)
+      onWarning(
+        "Input, display or primary-selection changes are not replayable and were not recorded",
+      );
     let project = getProject();
     if (!project.buttons.some((b) => b.id === session.buttonId)) {
       stop("button removed");

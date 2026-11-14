@@ -48,19 +48,24 @@ export function authorOperation(
     ),
   };
 }
-export function editOperation(project, { buttonId, list, operationId, value }) {
+export function editOperation(
+  project,
+  { buttonId, list, operationId, value, before },
+) {
   return {
     ...project,
-    buttons: project.buttons.map((b) =>
-      b.id === buttonId
-        ? {
-            ...b,
-            [list]: b[list].map((op) =>
-              op.id === operationId ? { ...op, value, origin: "explicit" } : op,
-            ),
-          }
-        : b,
-    ),
+    buttons: project.buttons.map((b) => {
+      if (b.id !== buttonId) return b;
+      const operation = b[list].find((op) => op.id === operationId);
+      return operation
+        ? authorButton(
+            b,
+            list,
+            { ...operation, value },
+            before ?? operation.value,
+          )
+        : b;
+    }),
   };
 }
 export function removeOperation(project, { buttonId, list, operationId }) {

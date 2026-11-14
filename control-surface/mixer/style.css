@@ -164,7 +164,7 @@
 }
 .channel-fader::-webkit-slider-runnable-track {
   width: 12px;
-  background: var(--meter);
+  background: transparent;
   border-radius: 5px;
   height: 100%;
 }
@@ -181,7 +181,7 @@
 }
 .channel-fader::-moz-range-track {
   width: 12px;
-  background: var(--meter);
+  background: transparent;
 }
 .channel-fader::-moz-range-thumb {
   width: 22px;
@@ -219,6 +219,9 @@
   right: 0;
   height: 0;
   background: var(--track-color);
+}
+.meter-rail.clipping .meter-fill {
+  background: var(--danger);
 }
 .channel-tools {
   position: absolute;

@@ -1,6 +1,7 @@
 import { el, iconButton } from "../ui/dom.mjs";
 import { resolveOperation } from "../operations/catalog.mjs";
 import { placeEffect } from "./model.mjs";
+import { normalizeMeters, meterFraction } from "./meters.mjs";
 export function mountMixer(
   root,
   {
@@ -13,6 +14,33 @@ export function mountMixer(
   },
 ) {
   const controls = new Map();
+  let levels = new Map(),
+    meterEpoch = store.getState().epoch,
+    meterFrame;
+  function paintMeters() {
+    meterFrame = undefined;
+    const state = store.getState();
+    if (state.epoch !== meterEpoch || !state.ready) levels = new Map();
+    for (const [id, { rail }] of controls) {
+      const peak = levels.get(id)?.peak || 0;
+      rail.querySelector(".meter-fill").style.height =
+        `${100 * meterFraction(peak)}%`;
+      rail.dataset.peak = String(peak);
+      rail.setAttribute(
+        "aria-valuenow",
+        String(
+          peak > 0 ? Math.max(-60, Math.min(12, 20 * Math.log10(peak))) : -60,
+        ),
+      );
+      rail.classList.toggle("clipping", peak > 1);
+    }
+  }
+  function updateMeters(frame) {
+    const state = store.getState();
+    meterEpoch = state.epoch;
+    levels = normalizeMeters(frame, state);
+    if (!meterFrame) meterFrame = requestAnimationFrame(paintMeters);
+  }
   let disposed = false,
     gesture = false,
     queue = Promise.resolve();
@@ -198,7 +226,14 @@ export function mountMixer(
       );
       const rail = el(
         "div",
-        { class: "meter-rail" },
+        {
+          class: "meter-rail",
+          role: "meter",
+          "aria-label": `${c.name} level (dBFS)`,
+          "aria-valuemin": -60,
+          "aria-valuemax": 12,
+          "aria-valuenow": -60,
+        },
         el("div", { class: "meter-fill" }),
       );
       const buttons = el("div", { class: "channel-tools" }, [
@@ -245,13 +280,16 @@ export function mountMixer(
       controls.set(c.id, { fader, gain, rail });
     }
     root.classList.toggle("empty", shown.length === 0);
+    paintMeters();
   }
   const hide = () => end();
   window.addEventListener("pagehide", hide);
   return {
     render,
+    updateMeters,
     dispose() {
       disposed = true;
+      cancelAnimationFrame(meterFrame);
       end();
       window.removeEventListener("pagehide", hide);
       root.replaceChildren();

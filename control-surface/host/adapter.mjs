@@ -62,6 +62,25 @@ export function readEvent(event, previous) {
       if (change.graphField)
         channel[change.graphField] = structuredClone(change.value);
     }
+  } else if (
+    event.type === "primary" &&
+    Number.isSafeInteger(event.instance) &&
+    event.parameter &&
+    Number.isSafeInteger(event.parameter.id) &&
+    Number.isFinite(event.parameter.normalized) &&
+    event.parameter.normalized >= 0 &&
+    event.parameter.normalized <= 1
+  ) {
+    if (
+      !raw.channels.some((c) =>
+        c.rack.some((e) => e.instance === event.instance),
+      )
+    )
+      throw Error("Primary effect identity is missing");
+    raw.primary = {
+      ...raw.primary,
+      [event.instance]: structuredClone(event.parameter),
+    };
   } else throw Error(`Unverified host event: ${event.type}`);
   if (!Array.isArray(raw.channels)) throw Error("Invalid channel list");
   return raw;
@@ -97,7 +116,20 @@ export function normalizeState(raw, revision, epoch) {
         name: raw.effectLabels?.[e.instance] || e.alias || e.name,
         bypass: !!e.bypass,
         wet: e.wet ?? 1,
-        primaries: [],
+        primaries:
+          raw.primary?.[e.instance] &&
+          Number.isSafeInteger(raw.primary[e.instance].id) &&
+          Number.isFinite(raw.primary[e.instance].normalized)
+            ? [
+                {
+                  id: String(raw.primary[e.instance].id),
+                  name: raw.primary[e.instance].label,
+                  normalized: raw.primary[e.instance].normalized,
+                  defaultNormalized: raw.primary[e.instance].default_normalized,
+                  metadata: raw.primary[e.instance],
+                },
+              ]
+            : [],
         identity: { channel: c, ...e },
       })),
       sends: c.sends.map((s, index) => ({
@@ -135,7 +167,7 @@ export function createHostAdapter(bridge) {
     window: bridge.window || {},
     bridge,
     capabilities: {
-      primary: false,
+      primary: typeof bridge.effect?.setPrimary === "function",
       input: false,
       methods: Object.fromEntries(
         Object.entries(bridge)
@@ -231,6 +263,14 @@ export function createHostAdapter(bridge) {
         "effect.bypass": "setBypass",
         "effect.wet": "setWet",
       };
+      if (op.kind === "effect.primary")
+        return bridge.effect.setPrimary(
+          c.id,
+          effect.identity.instance,
+          Number(op.parameter),
+          op.value,
+          effect.identity,
+        );
       if (effectMethods[op.kind])
         return bridge.effect[effectMethods[op.kind]](
           c.id,

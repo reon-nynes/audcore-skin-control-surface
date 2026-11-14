@@ -14,6 +14,7 @@ const definitions = [
   ["send.tap", "Send tap", "number", "tap", 0, 2, 1],
   ["effect.bypass", "Effect bypass", "boolean", "bypass"],
   ["effect.wet", "Effect wet", "number", "wet", 0, 1, 0.01],
+  ["effect.primary", "Effect parameter", "number", "normalized", 0, 1, 0.001],
 ].map(([kind, label, type, field, min, max, step]) => ({
   kind,
   label,
@@ -25,8 +26,10 @@ const definitions = [
   scope: kind.split(".")[0],
   recordable: true,
 }));
-export function getOperationDefinitions() {
-  return definitions;
+export function getOperationDefinitions(capabilities = {}) {
+  return definitions.filter(
+    (d) => d.kind !== "effect.primary" || capabilities.primary !== false,
+  );
 }
 export function operationKey(op) {
   return JSON.stringify([
@@ -51,7 +54,16 @@ export function resolveOperation(op, state) {
   if (definition.scope === "effect") {
     const matches = channel.effects.filter((e) => e.instance === op.instance);
     if (matches.length !== 1) throw Error("Effect is missing or ambiguous");
-    return { definition, channel, effect: matches[0] };
+    const effect = matches[0];
+    if (op.kind === "effect.primary") {
+      const parameter = effect.primaries.find((p) => p.id === op.parameter);
+      if (!parameter)
+        throw Error(
+          "Effect parameter is unavailable or its primary selection changed",
+        );
+      return { definition, channel, effect, parameter };
+    }
+    return { definition, channel, effect };
   }
   const matches = channel.sends.filter(
     (s) =>
@@ -66,6 +78,7 @@ export function readOperationValue(op, state) {
     d = t.definition;
   if (d.scope === "transport") return state.playing;
   if (op.kind === "channel.name") return t.channel.identity.name;
+  if (op.kind === "effect.primary") return t.parameter.normalized;
   return (t.effect || t.send || t.channel)[d.field];
 }
 export function enumerateOperations(state, defs = definitions) {
@@ -83,13 +96,24 @@ export function enumerateOperations(state, defs = definitions) {
           value: d.kind === "channel.name" ? c.identity.name : c[d.field],
         });
       if (d.scope === "effect")
-        for (const e of c.effects)
-          result.push({
-            kind: d.kind,
-            channel: c.id,
-            instance: e.instance,
-            value: e[d.field],
-          });
+        for (const e of c.effects) {
+          if (d.kind === "effect.primary") {
+            for (const parameter of e.primaries)
+              result.push({
+                kind: d.kind,
+                channel: c.id,
+                instance: e.instance,
+                parameter: parameter.id,
+                value: parameter.normalized,
+              });
+          } else
+            result.push({
+              kind: d.kind,
+              channel: c.id,
+              instance: e.instance,
+              value: e[d.field],
+            });
+        }
       if (d.scope === "send")
         for (const s of c.sends)
           if (s.discriminator)
@@ -134,6 +158,10 @@ export function describeOperation(op, state) {
   return [
     c?.name || (op.channel ? "Missing channel" : null),
     e?.name || (op.instance ? "Missing effect" : null),
+    op.kind === "effect.primary"
+      ? e?.primaries.find((p) => p.id === op.parameter)?.name ||
+        `Parameter ${op.parameter}`
+      : null,
     send ? dest?.name || send.targetChannelId : null,
     d?.label || op.kind,
   ]
