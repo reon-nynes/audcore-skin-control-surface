@@ -15,6 +15,12 @@ export function reconcileMixer(project, hostState) {
         else slots.push(effect.instance);
       }
     const layout = next.channels[id];
+    const liveOrder = c.effects.map((e) => e.instance),
+      live = new Set(liveOrder);
+    let position = 0;
+    layout.fxSlots = layout.fxSlots.map((id) =>
+      live.has(id) ? liveOrder[position++] : id,
+    );
     layout.sendSlots ??= [];
     for (const send of c.sends || []) {
       if (layout.sendSlots.includes(send.discriminator)) continue;
@@ -22,16 +28,39 @@ export function reconcileMixer(project, hostState) {
       if (gap >= 0) layout.sendSlots[gap] = send.discriminator;
       else layout.sendSlots.push(send.discriminator);
     }
+    const sendOrder = (c.sends || []).map((s) => s.discriminator),
+      sends = new Set(sendOrder);
+    let sendPosition = 0;
+    layout.sendSlots = layout.sendSlots.map((id) =>
+      sends.has(id) ? sendOrder[sendPosition++] : id,
+    );
   }
   return next;
 }
-export function planSlotDrop(slots, id, slot, order, { copy = false } = {}) {
+export function planSlotDrop(
+  slots,
+  id,
+  slot,
+  order,
+  { copy = false, insert } = {},
+) {
   if (!Number.isInteger(slot) || slot < 0 || slot > 127)
     throw Error("Invalid display slot");
   const next = [...slots];
   while (next.length <= slot) next.push(null);
   const from = copy ? -1 : next.indexOf(id);
   if (!copy && from < 0) throw Error("Dragged item is missing");
+  if (insert && next[slot] !== null && from !== slot) {
+    if (from >= 0) next[from] = null;
+    next.splice(slot + (insert === "after" ? 1 : 0), 0, id);
+    while (next.length > 128 && next.at(-1) === null) next.pop();
+    if (next.length > 128) throw Error("Too many display slots");
+    const index = next.filter((x) => x === id || order.includes(x)).indexOf(id);
+    return {
+      slots: next,
+      index: !copy && index === order.indexOf(id) ? null : index,
+    };
+  }
   if (next[slot] !== null && from !== slot) throw Error("Choose an empty slot");
   const known = new Set(order);
   const crossed =
@@ -49,12 +78,17 @@ export function planSlotDrop(slots, id, slot, order, { copy = false } = {}) {
         : null,
   };
 }
-export function reorderTracks(order, source, target) {
+export function reorderTracks(order, source, target, position) {
   const from = order.indexOf(source),
     to = order.indexOf(target);
   if (from < 0 || to < 0) throw Error("Track is missing");
   const next = order.filter((id) => id !== source);
-  next.splice(to, 0, source);
+  if (source === target) return [...order];
+  next.splice(
+    position ? next.indexOf(target) + (position === "after" ? 1 : 0) : to,
+    0,
+    source,
+  );
   return next;
 }
 export function placeEffect(project, { channelId, instance, slot }) {

@@ -46,6 +46,11 @@ with sync_playwright() as p:
         assert page.evaluate('__qaCalls.includes("state.resync")'), 'Bridge monitor must observe a real request'
         page.evaluate('__qaCalls.length=0')
         expected = json.loads(Path(args.import_project).read_text(encoding='utf-8'))
+        expected = page.evaluate("""async project=>{
+          const [{normalizeState},{reconcileMixer}]=await Promise.all([import('./host/adapter.mjs'),import('./mixer/model.mjs')]);
+          const event=await new Promise((resolve,reject)=>{const f=e=>{if(e.data.type==='state'&&e.data.event?.type==='snapshot'){chrome.webview.removeEventListener('message',f);resolve(e.data.event);}};chrome.webview.addEventListener('message',f);audcore.state.resync().catch(reject);});
+          return reconcileMixer(project,normalizeState(event.state,event.revision,0));
+        }""", expected)
         page.locator('#toolbar input[type=file]').set_input_files(str(Path(args.import_project).resolve()))
         expect(page.locator('.surface-key')).to_have_count(len(expected['buttons']))
         audio_calls='__qaCalls.filter(m=>/^(channel|effect|transport)\\.set/.test(m)).length'

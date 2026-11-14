@@ -139,7 +139,14 @@ export async function bootPreview() {
       calls.push({ method: `effect.${method}`, id, instance, value });
       emit("patch", { changes: { channels: structuredClone(raw.channels) } });
     };
-  bridge.effect.openEditor = async () => {};
+  bridge.effect.openEditor = async () => {
+    calls.push({ method: "effect.openEditor" });
+  };
+  bridge.channel.removeSend = async (id, index) => {
+    channel(id).sends.splice(index, 1);
+    calls.push({ method: "channel.removeSend", id, index });
+    emit("patch", { changes: { channels: structuredClone(raw.channels) } });
+  };
   bridge.effect.openBrowser = async (id) => {
     calls.push({ method: "effect.openBrowser", id });
   };

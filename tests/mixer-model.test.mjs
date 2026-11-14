@@ -43,3 +43,15 @@ test("clearing a display cell keeps that gap and relocates its effect without au
   const next = placeEffect(p, { channelId: "c", instance: null, slot: 0 });
   assert.deepEqual(next.channels.c.fxSlots, [null, "fx-B", "fx-A"]);
 });
+
+test("native chain order controls relative FX order while saved empty cells stay empty", () => {
+  const host = state(),
+    p = createProject(host);
+  p.channels.c.fxSlots = ["fx-A", null, "fx-B"];
+  host.channels.get("c").effects.reverse();
+  assert.deepEqual(reconcileMixer(p, host).channels.c.fxSlots, [
+    "fx-B",
+    null,
+    "fx-A",
+  ]);
+});

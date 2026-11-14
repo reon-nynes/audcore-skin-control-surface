@@ -82,6 +82,12 @@ export function readEvent(event, previous) {
   } else if (
     event.type === "primary" &&
     Number.isSafeInteger(event.instance) &&
+    event.parameter === null
+  ) {
+    if (raw.primary) delete raw.primary[event.instance];
+  } else if (
+    event.type === "primary" &&
+    Number.isSafeInteger(event.instance) &&
     event.parameter &&
     Number.isSafeInteger(event.parameter.id) &&
     Number.isFinite(event.parameter.normalized) &&
@@ -263,17 +269,26 @@ export function createHostAdapter(bridge) {
           ])
       )
         throw Error("Send is missing or its route changed");
-      if (field !== "level" && field !== "enabled")
+      if (field !== "level" && field !== "enabled" && field !== "tap")
         throw Error("Invalid send control");
       if (
         field === "level" &&
-        (!Number.isFinite(value) || value < -120 || value > 12)
+        (!Number.isFinite(value) || value < -60 || value > 6)
       )
         throw Error("Invalid send level");
       if (field === "enabled" && typeof value !== "boolean")
         throw Error("Invalid send state");
+      if (
+        field === "tap" &&
+        (!Number.isInteger(value) || value < 0 || value > 2)
+      )
+        throw Error("Invalid send tap");
       return bridge.channel[
-        field === "level" ? "setSendLevel" : "setSendEnabled"
+        field === "level"
+          ? "setSendLevel"
+          : field === "tap"
+            ? "setSendTap"
+            : "setSendEnabled"
       ](c.identity.id, s.index, value, s.identity);
     },
     reorderTracks(ids) {
@@ -352,6 +367,13 @@ export function createHostAdapter(bridge) {
         c.identity.sends,
         c.identity,
       );
+    },
+    removeSend({ channel, send, destination }) {
+      const c = this.channelTarget(channel),
+        s = c.sends.find((s) => s.discriminator === send);
+      if (!s || s.targetChannelId !== destination)
+        throw Error("Send is missing or its route changed");
+      return bridge.channel.removeSend(c.identity.id, s.index, s.identity);
     },
     addEffect(channel) {
       const c = this.channelTarget(channel);

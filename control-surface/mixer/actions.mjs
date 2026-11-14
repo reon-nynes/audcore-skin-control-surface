@@ -1,0 +1,290 @@
+import { planSlotDrop, reorderTracks } from "./model.mjs";
+import { createEpochGuard } from "../host/store.mjs";
+const pluginKey = (e) =>
+  JSON.stringify([
+    e?.identity.path,
+    e?.identity.fuid,
+    e?.identity.cid,
+    e?.identity.name,
+  ]);
+export function createMixerActions({
+  store,
+  adapter,
+  getProject,
+  editProject,
+  getGeneration,
+}) {
+  const guard = createEpochGuard(store),
+    waiters = new Set();
+  function lease(payload) {
+    const valid = guard.capture();
+    return () => {
+      if (
+        !valid() ||
+        store.getState().epoch !== payload.epoch ||
+        getGeneration() !== payload.generation
+      )
+        throw Error("Audcore project or state changed");
+    };
+  }
+  function copiedEffect(channel, existing, source, check) {
+    return new Promise((resolve, reject) => {
+      let stop,
+        timer,
+        finished = false;
+      const finish = (error, value) => {
+        if (finished) return;
+        finished = true;
+        clearTimeout(timer);
+        stop?.();
+        waiters.delete(cancel);
+        error ? reject(error) : resolve(value);
+      };
+      const cancel = () => finish(Error("Audcore project or state changed"));
+      const inspect = () => {
+        try {
+          check();
+          const target = store.getState().channels.get(channel);
+          if (!target) throw Error("Channel is missing");
+          const candidates = target.effects.filter(
+            (e) =>
+              !existing.has(e.instance) && pluginKey(e) === pluginKey(source),
+          );
+          if (candidates.length > 1)
+            throw Error(
+              "Copied effect identity is ambiguous; keep the current rack layout",
+            );
+          if (candidates.length === 1) finish(null, candidates[0]);
+        } catch (error) {
+          finish(error);
+        }
+      };
+      waiters.add(cancel);
+      timer = setTimeout(
+        () =>
+          finish(
+            Error(
+              "Copied effect identity was not confirmed; keep the current rack layout",
+            ),
+          ),
+        4000,
+      );
+      stop = store.subscribe(inspect);
+      inspect();
+    });
+  }
+  return {
+    async selectSend({ channel, send }, anchor) {
+      const initial = store.getState(),
+        source = initial.channels.get(channel),
+        old = source?.sends.find((s) => s.discriminator === send);
+      if (!old) throw Error("Send is missing");
+      const originalSlot =
+        getProject().channels[channel].sendSlots.indexOf(send);
+      const check = lease({
+          epoch: initial.epoch,
+          generation: getGeneration(),
+        }),
+        before = new Set(source.sends.map((s) => s.discriminator));
+      check();
+      await adapter.openMenu("AddSend", { target: channel, anchor });
+      check();
+      const current = store.getState().channels.get(channel),
+        additions = current.sends.filter((s) => !before.has(s.discriminator));
+      if (!additions.length) return;
+      if (additions.length !== 1)
+        throw Error("Multiple sends changed; choose one destination at a time");
+      const freshOld = current.sends.find((s) => s.discriminator === send);
+      if (!freshOld || freshOld.targetChannelId !== old.targetChannelId)
+        throw Error("Send is missing or its route changed");
+      const replacement = additions[0],
+        target = {
+          channel,
+          send: replacement.discriminator,
+          destination: replacement.targetChannelId,
+        };
+      for (const [field, property] of [
+        ["level", "levelDb"],
+        ["enabled", "enabled"],
+        ["tap", "tap"],
+      ]) {
+        if (replacement[property] !== old[property]) {
+          await adapter.setSendValue(target, field, old[property]);
+          check();
+        }
+      }
+      const oldNow = store
+        .getState()
+        .channels.get(channel)
+        ?.sends.find((s) => s.discriminator === send);
+      if (!oldNow || oldNow.targetChannelId !== old.targetChannelId)
+        throw Error("Send is missing or its route changed");
+      await adapter.moveSend(target, oldNow.index);
+      check();
+      await adapter.removeSend({
+        channel,
+        send,
+        destination: old.targetChannelId,
+      });
+      check();
+      editProject((p) => {
+        const layout = p.channels[channel];
+        layout.sendSlots = layout.sendSlots.map((id) =>
+          id === send || id === replacement.discriminator ? null : id,
+        );
+        const slot =
+          originalSlot >= 0 ? originalSlot : layout.sendSlots.indexOf(null);
+        if (slot >= 0) layout.sendSlots[slot] = replacement.discriminator;
+        else layout.sendSlots.push(replacement.discriminator);
+        return p;
+      });
+    },
+    async keyboard(payload, direction) {
+      const check = lease(payload);
+      check();
+      const state = store.getState(),
+        c = state.channels.get(payload.channel);
+      if (!c) throw Error("Channel is missing");
+      if (payload.kind === "track") {
+        const order = [...state.channels.keys()],
+          target = order[order.indexOf(c.id) + direction];
+        if (target) {
+          await adapter.reorderTracks(reorderTracks(order, c.id, target));
+          check();
+        }
+        return;
+      }
+      const key = payload.kind === "effect" ? "fxSlots" : "sendSlots",
+        order =
+          payload.kind === "effect"
+            ? c.effects.map((e) => e.instance)
+            : c.sends.map((s) => s.discriminator),
+        index = order.indexOf(payload.id),
+        target = index + direction;
+      if (target < 0 || target >= order.length) return;
+      if (payload.order !== JSON.stringify(order))
+        throw Error("Track order changed");
+      if (payload.kind === "effect")
+        await adapter.moveEffect(
+          { channel: c.id, instance: payload.id },
+          target,
+        );
+      else await adapter.moveSend({ channel: c.id, send: payload.id }, target);
+      check();
+      editProject((p) => {
+        const slots = p.channels[c.id][key],
+          a = slots.indexOf(payload.id),
+          b = slots.indexOf(order[target]);
+        if (a >= 0 && b >= 0) [slots[a], slots[b]] = [slots[b], slots[a]];
+        return p;
+      });
+    },
+    async drop(payload, node) {
+      const check = lease(payload);
+      check();
+      const state = store.getState(),
+        targetId = node.dataset.channel;
+      if (payload.kind === "track") {
+        if (payload.order !== JSON.stringify([...state.channels.keys()]))
+          throw Error("Track order changed");
+        if (payload.channel !== targetId) {
+          await adapter.reorderTracks(
+            reorderTracks(
+              [...state.channels.keys()],
+              payload.channel,
+              targetId,
+              node.dataset.insert,
+            ),
+          );
+          check();
+        }
+        return;
+      }
+      const source = state.channels.get(payload.channel),
+        target = state.channels.get(targetId),
+        slot = Number(node.dataset.slot);
+      if (!source || !target) throw Error("Channel is missing");
+      const property = payload.kind === "effect" ? "fxSlots" : "sendSlots",
+        leading = Number(node.dataset.leading || 0),
+        slots = [
+          ...Array(leading).fill(null),
+          ...(getProject().channels[targetId][property] || []),
+        ];
+      if (payload.kind === "send" && payload.channel !== targetId)
+        throw Error("Move sends within the same channel");
+      const copy = payload.channel !== targetId,
+        order =
+          payload.kind === "effect"
+            ? target.effects.map((e) => e.instance)
+            : target.sends.map((s) => s.discriminator),
+        sourceOrder =
+          payload.kind === "effect"
+            ? source.effects.map((e) => e.instance)
+            : source.sends.map((s) => s.discriminator);
+      if (
+        payload.order !== JSON.stringify(sourceOrder) ||
+        node.dataset.order !== JSON.stringify(order)
+      )
+        throw Error("Track order changed");
+      const plan = planSlotDrop(slots, payload.id, slot, order, {
+        copy,
+        insert: node.dataset.insert,
+      });
+      if (copy) {
+        const effect = source.effects.find((e) => e.instance === payload.id);
+        if (!effect) throw Error("Effect is missing");
+        const existing = new Set(order);
+        await adapter.copyEffect(
+          { channel: source.id, instance: payload.id },
+          target.id,
+          plan.index,
+        );
+        check();
+        const copied = await copiedEffect(target.id, existing, effect, check);
+        check();
+        // Replacing the source sentinel by identity also covers insertion plans shifted by preceding gaps.
+        const sentinel = plan.slots.indexOf(payload.id);
+        if (sentinel >= 0) plan.slots[sentinel] = copied.instance;
+        for (const [index, id] of (
+          getProject().channels[targetId][property] || []
+        ).entries()) {
+          if (
+            !id ||
+            existing.has(id) ||
+            id === copied.instance ||
+            plan.slots.includes(id)
+          )
+            continue;
+          const gap =
+            plan.slots[index] === null ? index : plan.slots.indexOf(null);
+          if (gap >= 0) plan.slots[gap] = id;
+          else plan.slots.push(id);
+        }
+      } else if (plan.index !== null) {
+        if (payload.kind === "effect")
+          await adapter.moveEffect(
+            { channel: source.id, instance: payload.id },
+            plan.index,
+          );
+        else
+          await adapter.moveSend(
+            { channel: source.id, send: payload.id },
+            plan.index,
+          );
+        check();
+      }
+      check();
+      editProject((p) => ({
+        ...p,
+        channels: {
+          ...p.channels,
+          [targetId]: { ...p.channels[targetId], [property]: plan.slots },
+        },
+      }));
+    },
+    dispose() {
+      for (const cancel of [...waiters]) cancel();
+      guard.dispose();
+    },
+  };
+}

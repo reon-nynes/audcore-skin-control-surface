@@ -1,8 +1,8 @@
 import { t } from "../ui/i18n.mjs";
 import { el, iconButton, surfaceScale } from "../ui/dom.mjs";
 import { resolveOperation } from "../operations/catalog.mjs";
-import { placeEffect, planSlotDrop, reorderTracks } from "./model.mjs";
 import { createMixerDrag } from "./drag.mjs";
+import { createMixerActions } from "./actions.mjs";
 import { normalizeMeters, meterFraction } from "./meters.mjs";
 import { createEpochGuard } from "../host/store.mjs";
 export function mountMixer(
@@ -31,6 +31,7 @@ export function mountMixer(
       const peak = levels.get(id)?.peak || 0;
       rail.querySelector(".meter-fill").style.bottom =
         `${100 * meterFraction(peak)}%`;
+      rail.querySelector(".meter-fill").hidden = meterFraction(peak) <= 0;
       const value = levels.get(id)?.rms || 0;
       rms.dataset.rms = String(value);
       rms.setAttribute(
@@ -88,164 +89,23 @@ export function mountMixer(
     safe(() =>
       adapter.openMenu(kind, { target, anchor: node.getBoundingClientRect() }),
     );
+  const actions = createMixerActions({
+    store,
+    adapter,
+    getProject,
+    editProject,
+    getGeneration,
+  });
   const drag = createMixerDrag(root, {
     onError,
-    async onKeyboard(payload, direction) {
-      const state = store.getState(),
-        c = state.channels.get(payload.channel);
-      if (
-        !state.ready ||
-        state.epoch !== payload.epoch ||
-        getGeneration() !== payload.generation ||
-        !c
-      )
-        throw Error("Audcore project or state changed");
-      if (payload.kind === "track") {
-        const order = [...state.channels.keys()],
-          index = order.indexOf(c.id),
-          target = order[index + direction];
-        if (target)
-          await adapter.reorderTracks(reorderTracks(order, c.id, target));
-        return;
-      }
-      const key = payload.kind === "effect" ? "fxSlots" : "sendSlots",
-        order =
-          payload.kind === "effect"
-            ? c.effects.map((e) => e.instance)
-            : c.sends.map((s) => s.discriminator),
-        index = order.indexOf(payload.id),
-        target = index + direction;
-      if (target < 0 || target >= order.length) return;
-      if (payload.order !== JSON.stringify(order))
-        throw Error("Track order changed");
-      if (payload.kind === "effect")
-        await adapter.moveEffect(
-          { channel: c.id, instance: payload.id },
-          target,
-        );
-      else await adapter.moveSend({ channel: c.id, send: payload.id }, target);
-      if (getGeneration() !== payload.generation) return;
-      editProject((p) => {
-        const slots = p.channels[c.id][key],
-          a = slots.indexOf(payload.id),
-          b = slots.indexOf(order[target]);
-        if (a >= 0 && b >= 0) [slots[a], slots[b]] = [slots[b], slots[a]];
-        return p;
-      });
-    },
     onActive(value) {
       dragging = value;
+      root.setAttribute("aria-busy", String(value));
       if (!value) render();
     },
-    async onDrop(payload, node) {
-      const state = store.getState(),
-        targetId = node.dataset.channel;
-      if (
-        !state.ready ||
-        state.epoch !== payload.epoch ||
-        getGeneration() !== payload.generation
-      )
-        throw Error("Audcore project or state changed");
-      if (payload.kind === "track") {
-        if (payload.order !== JSON.stringify([...state.channels.keys()]))
-          throw Error("Track order changed");
-        if (payload.channel !== targetId)
-          await adapter.reorderTracks(
-            reorderTracks(
-              [...state.channels.keys()],
-              payload.channel,
-              targetId,
-            ),
-          );
-        return;
-      }
-      const source = state.channels.get(payload.channel),
-        target = state.channels.get(targetId),
-        slot = Number(node.dataset.slot);
-      if (!source || !target) throw Error("Channel is missing");
-      const property = payload.kind === "effect" ? "fxSlots" : "sendSlots";
-      const leading = Number(node.dataset.leading || 0);
-      const slots = [
-        ...Array(leading).fill(null),
-        ...(getProject().channels[targetId][property] || []),
-      ];
-      if (payload.kind === "send" && payload.channel !== targetId)
-        throw Error("Move sends within the same channel");
-      const copy = payload.channel !== targetId;
-      const order =
-        payload.kind === "effect"
-          ? target.effects.map((e) => e.instance)
-          : target.sends.map((s) => s.discriminator);
-      const sourceOrder =
-        payload.kind === "effect"
-          ? source.effects.map((e) => e.instance)
-          : source.sends.map((s) => s.discriminator);
-      if (
-        payload.order !== JSON.stringify(sourceOrder) ||
-        node.dataset.order !== JSON.stringify(order)
-      )
-        throw Error("Track order changed");
-      let plan = planSlotDrop(slots, payload.id, slot, order, { copy });
-      if (copy) {
-        const existing = new Set(order);
-        await adapter.copyEffect(
-          { channel: source.id, instance: payload.id },
-          target.id,
-          plan.index,
-        );
-        const next = await waitForState((s) => {
-          const candidates =
-            s.channels
-              .get(target.id)
-              ?.effects.filter((e) => !existing.has(e.instance)) || [];
-          return candidates.length === 1 ? candidates[0] : null;
-        });
-        plan.slots[slot] = next.instance;
-      } else if (plan.index !== null) {
-        if (payload.kind === "effect")
-          await adapter.moveEffect(
-            { channel: source.id, instance: payload.id },
-            plan.index,
-          );
-        else
-          await adapter.moveSend(
-            { channel: source.id, send: payload.id },
-            plan.index,
-          );
-      }
-      if (getGeneration() !== payload.generation) return;
-      editProject((p) => ({
-        ...p,
-        channels: {
-          ...p.channels,
-          [targetId]: { ...p.channels[targetId], [property]: plan.slots },
-        },
-      }));
-    },
+    onDrop: actions.drop,
+    onKeyboard: actions.keyboard,
   });
-  function waitForState(predicate) {
-    return new Promise((resolve, reject) => {
-      const current = predicate(store.getState());
-      if (current) {
-        resolve(current);
-        return;
-      }
-      let stop;
-      const timer = setTimeout(() => {
-        stop?.();
-        reject(Error("Waiting for the copied effect; check the native rack"));
-      }, 4000);
-      stop = store.subscribe(({ after }) => {
-        if (!after.ready) return;
-        const value = predicate(after);
-        if (value) {
-          clearTimeout(timer);
-          stop();
-          resolve(value);
-        }
-      });
-    });
-  }
   function bindDivider(node, routing) {
     const save = (ratio) =>
       editProject((p) => ({ ...p, mixer: { ...p.mixer, fxRatio: ratio } }));
@@ -312,9 +172,10 @@ export function mountMixer(
         store.getState().raw?.outputLabels,
       ]),
     };
-    let value = s.levelDb;
+    let value = s.levelDb,
+      dragged = false;
     const write = (next) => {
-      value = Math.round(Math.max(-120, Math.min(12, next)) * 10) / 10;
+      value = Math.round(Math.max(-60, Math.min(6, next)) * 10) / 10;
       node.textContent = `${value.toFixed(1)} dB`;
       const valid = gestureLease,
         db = value;
@@ -328,23 +189,81 @@ export function mountMixer(
       if (e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
-      begin();
-      node.classList.add("dragging");
+      dragged = false;
       const start = e.clientX,
         initial = value,
         scale = surfaceScale(root);
       node.setPointerCapture(e.pointerId);
-      const move = (ev) => write(initial + (ev.clientX - start) / scale / 4);
+      const move = (ev) => {
+        if (!dragged && Math.abs(ev.clientX - start) < 3) return;
+        if (!dragged) {
+          dragged = true;
+          begin();
+          node.classList.add("dragging");
+        }
+        write(initial + (ev.clientX - start) / scale / 4);
+      };
       const finish = () => {
         node.removeEventListener("pointermove", move);
         node.removeEventListener("pointerup", finish);
         node.removeEventListener("pointercancel", finish);
         node.classList.remove("dragging");
-        end();
+        if (dragged) end();
       };
       node.addEventListener("pointermove", move);
       node.addEventListener("pointerup", finish);
       node.addEventListener("pointercancel", finish);
+    };
+    node.onclick = () => {
+      if (dragged) {
+        dragged = false;
+        return;
+      }
+      const input = el("input", {
+        class: "send-level-input",
+        type: "number",
+        min: -60,
+        max: 6,
+        step: 0.1,
+        value,
+        "aria-label": node.getAttribute("aria-label"),
+      });
+      let closed = false;
+      const finish = (commit) => {
+        if (closed) return;
+        if (commit && (!input.value || !input.validity.valid)) {
+          input.reportValidity();
+          return;
+        }
+        closed = true;
+        input.remove();
+        if (commit) {
+          begin();
+          write(Number(input.value));
+          end();
+        } else render();
+      };
+      input.onpointerdown = (e) => e.stopPropagation();
+      input.onkeydown = (e) => {
+        if (e.key === "Enter") {
+          e.preventDefault();
+          finish(true);
+        }
+        if (e.key === "Escape") {
+          e.preventDefault();
+          finish(false);
+        }
+      };
+      input.onblur = () => {
+        if (input.value && input.validity.valid) finish(true);
+        else {
+          closed = true;
+          render();
+        }
+      };
+      node.replaceWith(input);
+      input.focus();
+      input.select();
     };
     node.onkeydown = (e) => {
       if (!["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp"].includes(e.key))
@@ -359,11 +278,6 @@ export function mountMixer(
     };
     node.onkeyup = end;
     node.onblur = end;
-    node.ondblclick = () => {
-      begin();
-      write(0);
-      end();
-    };
   }
   function begin() {
     if (gesture) return;
@@ -392,18 +306,49 @@ export function mountMixer(
     ]);
     picker.value = slots[slot] ?? "";
     picker.onchange = () => {
-      editProject((p) =>
-        placeEffect(p, {
-          channelId: channel.id,
-          instance: picker.value || null,
-          slot,
-        }),
+      if (!picker.value) {
+        editProject((p) => {
+          const slots = p.channels[channel.id].fxSlots;
+          slots.splice(slot, 0, null);
+          while (slots.length > 128 && slots.at(-1) === null) slots.pop();
+          return p;
+        });
+        return;
+      }
+      const state = store.getState(),
+        current = state.channels.get(channel.id),
+        order = JSON.stringify(current.effects.map((e) => e.instance));
+      safe(() =>
+        actions.drop(
+          {
+            kind: "effect",
+            channel: channel.id,
+            id: picker.value,
+            epoch: state.epoch,
+            generation: getGeneration(),
+            order,
+          },
+          {
+            dataset: {
+              channel: channel.id,
+              slot,
+              order,
+              insert: slots[slot] ? "before" : undefined,
+            },
+          },
+        ),
       );
     };
     return picker;
   }
   function render() {
-    if (disposed || gesture || dragging) return;
+    if (
+      disposed ||
+      gesture ||
+      dragging ||
+      root.querySelector(".send-level-input:focus")
+    )
+      return;
     const state = store.getState(),
       p = getProject();
     controls.clear();
@@ -463,6 +408,11 @@ export function mountMixer(
         if (effect) {
           const row = el("div", {
               class: `effect-row${effect.offline ? " offline" : ""}`,
+              "data-drop-kind": "effect",
+              "data-channel": c.id,
+              "data-slot": i,
+              "data-order": JSON.stringify(c.effects.map((e) => e.instance)),
+              "data-occupied": "true",
             }),
             dot = el("button", {
               class: `effect-dot${effect.bypass ? " bypassed" : ""}`,
@@ -482,7 +432,7 @@ export function mountMixer(
             class: "effect-name",
             text: effect.name,
             title: effect.name,
-            onClick: () =>
+            onDblclick: () =>
               safe(() => adapter.openEffectEditor({ channel: c.id, instance })),
           });
           drag.bind(name, {
@@ -561,7 +511,14 @@ export function mountMixer(
           "plus",
           t("Add send"),
           (e) => menu("AddSend", c, e.currentTarget),
-          { class: "add-send" },
+          {
+            class: "add-send",
+            "data-drop-kind": "send",
+            "data-channel": c.id,
+            "data-slot": leading,
+            "data-leading": leading + 1,
+            "data-order": JSON.stringify(c.sends.map((s) => s.discriminator)),
+          },
         ),
       );
       for (let slot = 0; slot < Math.min(128, sendSlots.length + 1); slot++) {
@@ -596,6 +553,11 @@ export function mountMixer(
           s.targetChannelId;
         const row = el("div", {
           class: `send-row${s.enabled ? "" : " inactive"}`,
+          "data-drop-kind": "send",
+          "data-channel": c.id,
+          "data-slot": slot,
+          "data-order": JSON.stringify(c.sends.map((s) => s.discriminator)),
+          "data-occupied": "true",
         });
         const enable = el("button", {
           class: `effect-dot send-enable${s.enabled ? "" : " bypassed"}`,
@@ -621,7 +583,12 @@ export function mountMixer(
           title: name,
         });
         label.onclick = () =>
-          menu("SendPrimary", { channel: c.id, send: s.discriminator }, label);
+          safe(() =>
+            actions.selectSend(
+              { channel: c.id, send: s.discriminator },
+              label.getBoundingClientRect(),
+            ),
+          );
         drag.bind(label, {
           kind: "send",
           channel: c.id,
@@ -724,13 +691,13 @@ export function mountMixer(
         iconButton(
           "link",
           t("{name} link", { name: c.name }),
-          (e) => menu("Link", c, e.currentTarget),
+          (e) => menu("LinkSettings", c, e.currentTarget),
           {
             class: "icon-button channel-link",
             onContextmenu: (e) => {
               e.preventDefault();
               e.stopPropagation();
-              menu("LinkSettings", c, e.currentTarget);
+              menu("Link", c, e.currentTarget);
             },
           },
         ),
@@ -813,6 +780,7 @@ export function mountMixer(
       disposed = true;
       epochGuard.dispose();
       drag.dispose();
+      actions.dispose();
       cancelAnimationFrame(meterFrame);
       end();
       window.removeEventListener("pagehide", hide);

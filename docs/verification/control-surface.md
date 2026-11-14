@@ -1,5 +1,7 @@
 # Control surface verification
 
+The following records the initial1.3.0 acceptance. Current delivery1.4.2 and the user-requested mixer corrections are documented in [mixer fidelity verification](mixer-fidelity.md).
+
 Verified 2026-11-14 against supplied audcore 0.0.3737. Delivery package: **1.3.0**, stable skin ID `control.surface.skin`. The production skin uses dependency-free ES modules and CSS; no companion process or production build is required.
 
 ## Implemented behavior

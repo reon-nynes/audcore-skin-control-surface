@@ -1,0 +1,19 @@
+{
+  "widths_at_100_percent": [
+    82.5, 82.5, 82.5, 82.5, 82.5, 82.5, 82.5, 82.5, 82.5
+  ],
+  "fx_pointer_reordered": [4, 3, 2],
+  "fx_pointer_copied_uuid": "e650ceef-d912-465e-8a27-ef173126f0ca",
+  "send_pointer_reordered": true,
+  "send_level_after_drag": 4,
+  "send_enable_click": true,
+  "track_pointer_order": [1, 0, 2, 3, 4, 5, 6, 7, 8],
+  "native_rms_values": [
+    2.569756816228619e-7, 5.716843588743359e-6, 5.383463985708659e-7, 0, 0,
+    5.383463985708659e-7, 2.0357963421702152e-6, 2.0357963421702152e-6,
+    2.0357963421702152e-6
+  ],
+  "audio_and_surface_restored": true,
+  "page_errors": [],
+  "status": ""
+}

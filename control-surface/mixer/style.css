@@ -546,3 +546,62 @@
     min-height: 28px;
   }
 }
+.effect-row,
+.send-row {
+  position: relative;
+}
+.insert-before::before,
+.insert-after::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  right: 0;
+  height: 2px;
+  background: var(--accent);
+  z-index: 4;
+  pointer-events: none;
+}
+.insert-before::before {
+  top: 0;
+}
+.insert-after::after {
+  bottom: 0;
+}
+.track-insert-before::before,
+.track-insert-after::after {
+  content: "";
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--accent);
+  z-index: 4;
+  pointer-events: none;
+}
+.track-insert-before::before {
+  left: 0;
+}
+.track-insert-after::after {
+  right: 0;
+}
+.send-level-input {
+  position: absolute;
+  right: 0;
+  top: 0;
+  width: 50%;
+  height: 24px;
+  min-height: 24px;
+  z-index: 3;
+  padding: 0 2px;
+  font-size: 11px;
+  box-sizing: border-box;
+}
+/* The left target and right value keep stable hit areas while the value is hidden. */
+.send-row .send-name,
+.send-row:hover .send-name,
+.send-row:focus-within .send-name {
+  width: calc(50% - 7.5px);
+}
+.add-send.drop-target {
+  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
+}

@@ -56,7 +56,13 @@ export function createMixerDrag(
           drop;
         node.setPointerCapture(e.pointerId);
         const clearDrop = () => {
-          drop?.classList.remove("drop-target");
+          drop?.classList.remove(
+            "drop-target",
+            "insert-before",
+            "insert-after",
+            "track-insert-before",
+            "track-insert-after",
+          );
           drop = undefined;
         };
         const move = (ev) => {
@@ -90,7 +96,20 @@ export function createMixerDrag(
               candidate.dataset.dropKind === payload.kind)
           ) {
             drop = candidate;
-            drop.classList.add("drop-target");
+            if (payload.kind === "track" || drop.dataset.occupied === "true") {
+              const bounds = drop.getBoundingClientRect(),
+                track = payload.kind === "track";
+              const after = track
+                ? ev.clientX > bounds.left + bounds.width / 2
+                : ev.clientY > bounds.top + bounds.height / 2;
+              drop.dataset.insert = after ? "after" : "before";
+              drop.classList.add(
+                `${track ? "track-" : ""}insert-${drop.dataset.insert}`,
+              );
+            } else {
+              delete drop.dataset.insert;
+              drop.classList.add("drop-target");
+            }
           }
         };
         const finish = (ev) => {

@@ -10,7 +10,7 @@ const definitions = [
   ["channel.phase", "Phase (°)", "number", "phase", 0, 360, 1],
   ["channel.fxBypass", "FX bypass", "boolean", "fxBypass"],
   ["channel.name", "Name", "string", "name"],
-  ["send.level", "Send level (dB)", "number", "levelDb", -120, 12, 0.1],
+  ["send.level", "Send level (dB)", "number", "levelDb", -60, 6, 0.1],
   ["send.enabled", "Send enabled", "boolean", "enabled"],
   ["send.tap", "Send tap", "number", "tap", 0, 2, 1],
   ["effect.bypass", "Effect bypass", "boolean", "bypass"],
@@ -48,6 +48,11 @@ export function resolveOperation(op, state) {
   const definition = definitions.find((d) => d.kind === op.kind);
   if (!definition)
     throw Error(`Operation unavailable in this host: ${op.kind}`);
+  if (
+    definition.type === "number" &&
+    (op.value < definition.min || op.value > definition.max)
+  )
+    throw Error("Operation value is out of range");
   if (definition.scope === "transport") return { definition };
   const channel = state.channels.get(op.channel);
   if (!channel) throw Error("Channel is missing");
