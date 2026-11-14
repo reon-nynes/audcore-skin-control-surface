@@ -1,0 +1,49 @@
+export const LIMITS={file:32*1024*1024,icon:2*1024*1024,assets:256,buttons:512,operations:2048};
+const booleans=new Set(['transport.playing','channel.mute','channel.solo','channel.soloSafe','channel.recording','channel.fxBypass','effect.bypass','send.enabled']);
+const ranges={'channel.gain':[-60,12],'channel.phase':[0,360],'send.level':[-120,12],'send.tap':[0,2],'effect.wet':[0,1],'effect.primary':[0,1]};
+function require(condition,message){if(!condition)throw Error(message);}
+const text=(s,max=4096)=>typeof s==='string'&&s.length<=max;
+const key=s=>text(s,256)&&s.length>0&&!['__proto__','constructor','prototype'].includes(s);
+const number=(v,min,max)=>Number.isFinite(v)&&v>=min&&v<=max;
+const integer=(v,min,max)=>Number.isInteger(v)&&number(v,min,max);
+export function validateOperation(op){
+  require(op&&key(op.id),'Invalid operation ID');
+  require(booleans.has(op.kind)||op.kind in ranges||op.kind==='channel.name','Unsupported operation: only absolute assignments are accepted');
+  if(op.kind!=='transport.playing')require(key(op.channel),'Operation channel is missing');
+  if(op.kind.startsWith('effect.'))require(key(op.instance),'Operation effect is missing');
+  if(op.kind.startsWith('send.'))require(key(op.sendDiscriminator)&&key(op.sendTarget),'Operation send identity is missing');
+  if(op.kind==='effect.primary')require(key(op.parameter),'Parameter ID is missing');
+  if(booleans.has(op.kind))require(typeof op.value==='boolean','Operation requires a boolean');
+  if(op.kind in ranges){const [min,max]=ranges[op.kind];require(number(op.value,min,max),'Operation value is out of range');if(op.kind==='send.tap')require(Number.isInteger(op.value),'Send tap must be an integer');}
+  if(op.kind==='channel.name')require(text(op.value,1024),'Invalid channel name');
+  if(op.pairId!==undefined)require(key(op.pairId),'Invalid operation pair');
+  if(op.origin!==undefined)require(['explicit','generated'].includes(op.origin),'Invalid operation origin');
+}
+export function validateProject(p){
+  require(p?.format==='audctl'&&p.version===1,'Unsupported .audctl format or version');
+  require(key(p.id)&&text(p.name,256),'Invalid project name or identity');
+  require(p.channels&&typeof p.channels==='object'&&!Array.isArray(p.channels),'Invalid channel layout');
+  for(const [id,c] of Object.entries(p.channels))require(key(id)&&typeof c.visible==='boolean'&&Array.isArray(c.fxSlots)&&c.fxSlots.length<=128&&c.fxSlots.every(v=>v===null||key(v))&&new Set(c.fxSlots.filter(v=>v!==null)).size===c.fxSlots.filter(v=>v!==null).length,'Invalid FX slots or visibility');
+  const panel=p.panel,f=panel?.floating;
+  require(panel&&['docked','floating','fullscreen'].includes(panel.mode)&&integer(panel.columns,1,32)&&number(panel.dockWidth,120,10000)&&number(panel.rowHeight??88,32,1000)&&f&&number(f.x,-10000,10000)&&number(f.y,-10000,10000)&&number(f.width,120,10000)&&number(f.height,100,10000),'Invalid panel dimensions');
+  require(p.assets&&typeof p.assets==='object'&&!Array.isArray(p.assets)&&Object.keys(p.assets).length<=LIMITS.assets,'Invalid icon assets');
+  for(const [id,a] of Object.entries(p.assets)){
+    require(key(id)&&a.mime==='image/png'&&a.encoding==='base64'&&typeof a.data==='string'&&a.data.length<=Math.ceil(LIMITS.icon/3)*4&&/^[A-Za-z0-9+/]+={0,2}$/.test(a.data)&&a.data.length%4===0,'Invalid or oversized PNG icon');
+    let bytes;try{bytes=atob(a.data);}catch{throw Error('Invalid PNG icon');}
+    require(bytes.length>=24&&bytes.slice(0,8)==='\x89PNG\r\n\x1a\n'&&bytes.slice(12,16)==='IHDR','Invalid PNG icon');
+  }
+  require(Array.isArray(p.buttons)&&p.buttons.length<=LIMITS.buttons,'Too many buttons');
+  const ids=new Set();let count=0;
+  for(const b of p.buttons){
+    require(key(b.id)&&!ids.has(b.id),'Duplicate button ID');ids.add(b.id);
+    require(text(b.text)&&['text','icon','icon-and-text'].includes(b.display)&&integer(b.columnSpan,1,32)&&integer(b.rowSpan,1,32),'Invalid button appearance');
+    require(b.icon===null||(key(b.icon)&&Object.hasOwn(p.assets,b.icon)),'Missing button icon');
+    require(['normal','toggle'].includes(b.type),'Invalid button type');
+    if(b.type==='toggle')require(typeof b.state==='boolean'&&typeof b.autoGenerateOpposite==='boolean','Invalid toggle state');
+    const opIds=new Set();
+    for(const list of b.type==='toggle'?[b.on,b.off]:[b.actions]){require(Array.isArray(list),'Missing button action list');for(const op of list){validateOperation(op);require(!opIds.has(op.id),'Duplicate operation ID');opIds.add(op.id);count++;}}
+  }
+  require(count<=LIMITS.operations,'Too many operations');return p;
+}
+export function parseProject(text){require(typeof text==='string'&&new TextEncoder().encode(text).length<=LIMITS.file,'Project file is too large');let p;try{p=JSON.parse(text);}catch{throw Error('The .audctl file is not valid JSON');}validateProject(p);return p;}
+export function serializeProject(project){validateProject(project);const out=JSON.stringify(project,null,2);require(new TextEncoder().encode(out).length<=LIMITS.file,'Project file is too large');return out;}
