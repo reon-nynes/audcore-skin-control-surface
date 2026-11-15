@@ -45,3 +45,4 @@ Task3 final installed acceptance: native main.mjs SHA256 matches current source.
 Final: Ruling: Keep the existing feature branch without merging/pushing — this remains the user's iterative local project and no remote integration was requested — integration remains with the user.
 Final verification: formatting clean, strict project audit0 findings, DESIGN lint0 errors with6 existing mirrored-token warnings, archive37 production files exactly match source and module imports resolve.
 Task 3: complete (commits 2b31b4f..3917197, tests: node --test → ℹ duration_ms 385.1835)
+Final: Ruling: Archive completed ignored execution scratch instead of recursively deleting it — preserves the fresh-review evidence and avoids retrying the earlier rejected recursive cleanup — uses a small amount of ignored .runtime disk space; source and tracked ledgers are unchanged by archival.
