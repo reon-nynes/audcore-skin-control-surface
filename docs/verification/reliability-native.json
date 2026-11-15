@@ -18,5 +18,6 @@
   "user_channels_preserved": true,
   "errors": [],
   "status": "",
-  "resync_requests": 2
+  "resync_requests": 2,
+  "native_toolbar_pause_resume": true
 }
