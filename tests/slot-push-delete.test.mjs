@@ -134,3 +134,24 @@ test("failed or stale native deletion cannot compact the current project", async
     actions.dispose();
   }
 });
+
+test("native removals and redo compact dead display rows without crossing gaps", () => {
+  const host = {
+    channels: new Map([
+      [
+        "c",
+        {
+          hidden: false,
+          effects: [{ instance: "B" }, { instance: "C" }],
+          sends: [{ discriminator: "S1" }, { discriminator: "S2" }],
+        },
+      ],
+    ]),
+  };
+  const p = createProject(host);
+  p.channels.c.fxSlots = ["A", "B", null, "C"];
+  p.channels.c.sendSlots = ["S1", null, "S2", "deleted"];
+  const next = model.reconcileMixer(p, host);
+  assert.deepEqual(next.channels.c.fxSlots, ["B", null, null, "C"]);
+  assert.deepEqual(next.channels.c.sendSlots, ["S1", null, null, "S2"]);
+});

@@ -210,8 +210,8 @@ export function createMixerActions({
           source?.sends.find((s) => s.discriminator === send),
         );
       if (!old) throw Error("Send is missing");
-      const originalSlot =
-          getProject().channels[channel].sendSlots.indexOf(send),
+      const originalSlots = [...getProject().channels[channel].sendSlots],
+        originalSlot = originalSlots.indexOf(send),
         check = lease({ epoch: initial.epoch, generation: getGeneration() }),
         before = new Set(source.sends.map((s) => s.discriminator)),
         destinations = new Set(source.sends.map((s) => s.targetChannelId)),
@@ -323,9 +323,26 @@ export function createMixerActions({
         check();
         editProject((p) => {
           const layout = p.channels[channel];
-          layout.sendSlots = layout.sendSlots.map((id) =>
-            id === send || id === target.send ? null : id,
+          const current = layout.sendSlots;
+          layout.sendSlots = originalSlots.map((id) =>
+            id === send ? target.send : id,
           );
+          const live = new Set(
+            store
+              .getState()
+              .channels.get(channel)
+              .sends.map((s) => s.discriminator),
+          );
+          for (const id of [...layout.sendSlots])
+            if (id !== null && !live.has(id))
+              layout.sendSlots = removeDisplaySlot(layout.sendSlots, id, -1);
+          for (const id of current)
+            if (id !== null && live.has(id) && !layout.sendSlots.includes(id)) {
+              const gap = layout.sendSlots.indexOf(null);
+              if (gap >= 0) layout.sendSlots[gap] = id;
+              else layout.sendSlots.push(id);
+            }
+          if (layout.sendSlots.includes(target.send)) return p;
           const slot =
             originalSlot >= 0 ? originalSlot : layout.sendSlots.indexOf(null);
           if (slot >= 0) layout.sendSlots[slot] = target.send;

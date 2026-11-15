@@ -233,3 +233,63 @@ test("failed cleanup silences the confirmed addition and preserves the original"
   assert.ok(c.sends.includes(old));
   actions.dispose();
 });
+
+test("replacement retains the old display slot when native removal already compacted neighboring sends", async () => {
+  const host = state(),
+    channel = [...host.channels.values()].find((c) => c.sends.length),
+    old = structuredClone(channel.sends[0]);
+  const clone = (id, destination) => ({
+    ...structuredClone(old),
+    discriminator: id,
+    targetChannelId: destination,
+    identity: { ...old.identity, id },
+  });
+  const a = clone("A", "target-A"),
+    b = clone("B", "target-B"),
+    replacement = clone("new", "target-new");
+  channel.sends = [a, old, b];
+  let project = reconcileMixer(createProject(host), host);
+  project.channels[channel.id].sendSlots = ["A", null, old.discriminator, "B"];
+  const publish = () => {
+      project = reconcileMixer(project, host);
+    },
+    store = { getState: () => host, subscribe: () => () => {} };
+  const actions = createMixerActions({
+    store,
+    getProject: () => project,
+    editProject: (f) => (project = f(structuredClone(project))),
+    getGeneration: () => 0,
+    adapter: {
+      openMenu: async () => {
+        channel.sends.push(replacement);
+        publish();
+      },
+      setSendValue: async (_, field, value) => {
+        replacement[
+          { enabled: "enabled", level: "levelDb", tap: "tap" }[field]
+        ] = value;
+        publish();
+      },
+      moveSend: async (_, index) => {
+        channel.sends.splice(channel.sends.indexOf(replacement), 1);
+        channel.sends.splice(index, 0, replacement);
+        publish();
+      },
+      removeSend: async ({ send }) => {
+        channel.sends = channel.sends.filter((s) => s.discriminator !== send);
+        publish();
+      },
+    },
+  });
+  await actions.selectSend(
+    { channel: channel.id, send: old.discriminator },
+    {},
+  );
+  assert.deepEqual(project.channels[channel.id].sendSlots, [
+    "A",
+    null,
+    "new",
+    "B",
+  ]);
+  actions.dispose();
+});

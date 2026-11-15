@@ -1,7 +1,7 @@
 {
-  "version": "1.8.0",
+  "version": "1.9.0",
   "files": 37,
-  "sha256": "ea7ab66ccfc7217700dad8efec31d7fe0a3eac9ab3c3d344928b5a2f8d18599f",
+  "sha256": "8973893fb79d522d71e6d68a0dfd9809746f8a5e1ff56ac60c7c5cb16d92631b",
   "all_files_match_source": true,
   "all_module_imports_resolve": true,
   "development_files_absent": true

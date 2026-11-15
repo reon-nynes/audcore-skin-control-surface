@@ -36,7 +36,7 @@ export function mountPanel(
   const area = root.parentElement;
   root.onpointerdown = windowDragHandler(
     adapter,
-    ".surface-panel,.panel-body,.button-grid,.panel-header,.panel-title",
+    ".surface-panel,.panel-body,.button-grid,.panel-header,.panel-title,.panel-controls",
     onError,
     (event) =>
       getMode() === "floating"
@@ -226,8 +226,10 @@ export function mountPanel(
     });
     root.style.setProperty("--ui-scale", String(view.pixelScale));
     root.replaceChildren();
-    const header = el("header", { class: "panel-header" });
-    header.append(
+    const header = el("header", { class: "panel-header" }),
+      headerControls = el("div", { class: "panel-controls" });
+    header.append(headerControls);
+    headerControls.append(
       el("span", { class: "panel-title", text: p.name, title: p.name }),
     );
     for (const [m, name, label] of [
@@ -235,7 +237,7 @@ export function mountPanel(
       ["docked", "dock", t("Dock right")],
       ["fullscreen", "full", t("Fill window")],
     ])
-      header.append(
+      headerControls.append(
         iconButton(name, label, () => changePanel({ mode: m }), {
           "aria-pressed": mode === m,
           class: `icon-button${mode === m ? " selected" : ""}`,
@@ -265,7 +267,7 @@ export function mountPanel(
       cancelAnimationFrame(frame);
       frame = requestAnimationFrame(render);
     };
-    header.append(
+    headerControls.append(
       iconButton("edit", t("Edit surface"), () => setEditing(!isEditing()), {
         class: `icon-button panel-edit${isEditing() ? " selected" : ""}`,
         "aria-pressed": isEditing(),
@@ -294,8 +296,8 @@ export function mountPanel(
       changePanel({ scale: Number(scale.value) });
       scale.blur();
     };
+    headerControls.append(scale);
     header.append(
-      scale,
       iconButton("settings", t("Layout settings"), () => onLayout(), {
         class: "icon-button panel-layout",
       }),

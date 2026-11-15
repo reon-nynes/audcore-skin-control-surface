@@ -27,13 +27,13 @@ test("surface visibility mirrors the host and reconciliation never reorders audi
     ["fx-A", "fx-B"],
   );
 });
-test("unresolved slots survive replacement and new IDs fill genuinely empty cells", () => {
+test("removed display references compact before new IDs fill empty cells", () => {
   const host = state(),
     p = createProject(host);
   p.channels.c.fxSlots = [null, "fx-A"];
   host.channels.get("c").effects = [{ instance: "fx-B" }];
   const next = reconcileMixer(p, host);
-  assert.deepEqual(next.channels.c.fxSlots, ["fx-B", "fx-A"]);
+  assert.deepEqual(next.channels.c.fxSlots, ["fx-B", null]);
   assert.throws(() =>
     placeEffect(p, { channelId: "c", instance: "fx-A", slot: -1 }),
   );

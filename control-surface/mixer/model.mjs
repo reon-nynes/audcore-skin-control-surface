@@ -1,6 +1,14 @@
 export function reconcileMixer(project, hostState) {
   const next = structuredClone(project);
   for (const [id, c] of hostState.channels) {
+    const effectIds = new Set(c.effects.map((e) => e.instance));
+    if (next.channels[id])
+      for (const instance of [...next.channels[id].fxSlots])
+        if (instance !== null && !effectIds.has(instance))
+          next.channels[id].fxSlots = removeDisplaySlot(
+            next.channels[id].fxSlots,
+            instance,
+          );
     if (!Object.hasOwn(next.channels, id))
       next.channels[id] = {
         visible: !c.hidden,
@@ -36,6 +44,10 @@ export function reconcileMixer(project, hostState) {
             : id,
         );
     }
+    const sendIds = new Set((c.sends || []).map((s) => s.discriminator));
+    for (const send of [...layout.sendSlots])
+      if (send !== null && !sendIds.has(send))
+        layout.sendSlots = removeDisplaySlot(layout.sendSlots, send, -1);
     for (const send of c.sends || []) {
       if (layout.sendSlots.includes(send.discriminator)) continue;
       const gap = layout.sendSlots.indexOf(null);
