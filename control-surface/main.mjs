@@ -332,6 +332,7 @@ if (!host) {
             adapter,
             onEditButton: (id) => editorModel.open(id),
             onAddButton,
+            onLayout: () => shellView?.toggleLayout(),
             onError: showError,
             isEditing: () => editing && !recorder.isRecording(),
             setEditing,

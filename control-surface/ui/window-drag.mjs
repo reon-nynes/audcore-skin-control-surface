@@ -1,5 +1,10 @@
 /** Start host movement only from explicit blank surfaces, never controls/gutters. */
-export function windowDragHandler(adapter, selector, onError) {
+export function windowDragHandler(
+  adapter,
+  selector,
+  onError,
+  startDrag = () => adapter.window.startDrag(),
+) {
   return (event) => {
     if (
       event.button !== 0 ||
@@ -59,7 +64,7 @@ export function windowDragHandler(adapter, selector, onError) {
     event.preventDefault();
     event.stopPropagation();
     try {
-      Promise.resolve(adapter.window.startDrag()).catch(onError);
+      Promise.resolve(startDrag(event)).catch(onError);
     } catch (error) {
       onError(error);
     }

@@ -50,6 +50,20 @@ export function mountShell(
       return;
     popover.replaceChildren();
     popover.hidden = !popup;
+    if (popup) {
+      const anchor =
+        popup === "layout"
+          ? document.querySelector(".panel-layout")
+          : root.querySelector("[data-track-list]");
+      const rect = anchor?.getBoundingClientRect(),
+        app = root.parentElement,
+        bounds = app.getBoundingClientRect(),
+        scale = bounds.width / app.offsetWidth;
+      const top = rect ? (rect.bottom - bounds.top) / scale + 4 : 56;
+      popover.style.left = `${Math.max(8, Math.min(app.clientWidth - 268, rect ? (rect.right - bounds.left) / scale - 260 : 8))}px`;
+      popover.style.top = `${Math.min(top, Math.max(8, app.clientHeight - 120))}px`;
+      popover.style.maxHeight = `${Math.max(80, app.clientHeight - parseFloat(popover.style.top) - 8)}px`;
+    }
     if (!popup) return;
     const p = getProject();
     popover.setAttribute(
@@ -89,22 +103,13 @@ export function mountShell(
         safe(() => editProject((p) => ({ ...p, name: e.target.value }))),
     });
     body.append(field(t("Name"), name));
-    const scale = el("input", {
-      type: "number",
-      min: 50,
-      max: 200,
-      step: 5,
-      value: Math.round((p.panel.scale ?? 1) * 100),
-      "aria-label": t("Surface scale (%)"),
-    });
-    scale.onchange = () =>
-      safe(() =>
-        editProject((p) => ({
-          ...p,
-          panel: { ...p.panel, scale: Number(scale.value) / 100 },
-        })),
+    if (canUndo())
+      body.append(
+        el("button", {
+          text: t("Undo surface edit"),
+          onClick: () => safe(onUndo),
+        }),
       );
-    body.append(field(t("Surface scale (%)"), scale));
     for (const [key, label, min, max] of [
       ["rowHeight", "Cell height", 32, 1000],
       ["dockWidth", "Dock width", 120, 10000],
@@ -237,10 +242,10 @@ export function mountShell(
       rate = audio.sampleRate / 1000,
       rateText =
         Number.isFinite(rate) && rate > 0
-          ? Number.isInteger(rate)
-            ? String(rate)
-            : rate.toFixed(1)
+          ? String(Number(rate.toFixed(1)))
           : "—";
+    const command = (glyph, label, action) =>
+      iconButton(glyph, t(label), () => safe(action));
     const input = el("input", {
       type: "file",
       accept: ".audctl,application/json",
@@ -250,6 +255,70 @@ export function mountShell(
     input.onchange = () => {
       if (input.files[0]) safe(() => fileActions.importFile(input.files[0]));
     };
+    const actions = el("div", { class: "toolbar-actions" }, [
+      command("new", "New project", () => projectCommands.run("new")),
+      command("open", "Open project", () => projectCommands.run("open")),
+      command("save", "Save project", () => {
+        document.activeElement?.blur();
+        return projectCommands.run("save");
+      }),
+      command("undo", "Undo", () => adapter.bridge.history.undo()),
+      command("redo", "Redo", () => adapter.bridge.history.redo()),
+      iconButton("plus", t("Add channel"), (e) =>
+        safe(() =>
+          adapter.openMenu("AddChannel", {
+            anchor: e.currentTarget.getBoundingClientRect(),
+          }),
+        ),
+      ),
+      command(
+        state.playing ? "pause" : "play",
+        state.playing ? "Pause" : "Play",
+        () => adapter.bridge.transport.setPlaying(!store.getState().playing),
+      ),
+      iconButton(
+        "dock",
+        t("Control surface"),
+        () =>
+          editProject((p) => ({
+            ...p,
+            panel: { ...p.panel, visible: p.panel.visible === false },
+          })),
+        { "aria-pressed": getProject().panel.visible !== false },
+      ),
+      iconButton(
+        "tracks",
+        t("Tracks"),
+        () => {
+          popup = popup === "tracks" ? null : "tracks";
+          renderPopover();
+        },
+        { "data-track-list": "" },
+      ),
+    ]);
+    const readout = el(
+      "div",
+      {
+        class: `sample-rate${audio.running ? "" : " offline"}`,
+        "aria-label": t("Sample rate: {rate} kHz", { rate: rateText }),
+        "data-rate": audio.sampleRate,
+      },
+      [
+        el("span", { class: "audio-rate", text: `${rateText}kHz` }),
+        el("span", {
+          class: "audio-buffer",
+          text: Number.isFinite(audio.bufferFrames)
+            ? `${audio.bufferFrames}f`
+            : "—f",
+        }),
+        el("span", {
+          class: "audio-latency",
+          text: Number.isFinite(audio.latencyMs)
+            ? `${Number(audio.latencyMs.toFixed(1))}ms`
+            : "—ms",
+        }),
+      ],
+    );
     root.append(
       iconButton("mixer", t("Audcore menu"), (e) =>
         safe(() =>
@@ -258,91 +327,29 @@ export function mountShell(
           }),
         ),
       ),
-      iconButton("plus", t("Add channel"), (e) =>
-        safe(() =>
-          adapter.openMenu("AddChannel", {
-            anchor: e.currentTarget.getBoundingClientRect(),
-          }),
-        ),
-      ),
-      iconButton(
-        state.playing ? "pause" : "play",
-        t(state.playing ? "Pause" : "Play"),
-        () =>
-          safe(() =>
-            adapter.execute(
-              {
-                id: "transport",
-                kind: "transport.playing",
-                value: !store.getState().playing,
-              },
-              {},
-            ),
-          ),
-      ),
-      el(
-        "div",
-        {
-          class: `sample-rate${audio.running ? "" : " offline"}`,
-          "aria-label": t("Sample rate: {rate} kHz", { rate: rateText }),
-          "data-rate": audio.sampleRate,
-        },
-        [
-          el("span", { class: "audio-rate", text: `${rateText}kHz` }),
-          el("span", {
-            class: "audio-buffer",
-            text: Number.isFinite(audio.bufferFrames)
-              ? `${audio.bufferFrames}f`
-              : "—f",
-          }),
-          el("span", {
-            class: "audio-latency",
-            text: Number.isFinite(audio.latencyMs)
-              ? `${Number(audio.latencyMs.toFixed(1))}ms`
-              : "—ms",
-          }),
-        ],
-      ),
-      iconButton("dock", t("Layout settings"), () => {
-        popup = popup === "layout" ? null : "layout";
-        renderPopover();
-      }),
-      iconButton("tracks", t("Tracks"), () => {
-        popup = popup === "tracks" ? null : "tracks";
-        renderPopover();
-      }),
-    );
-    if (canUndo())
-      root.append(iconButton("undo", t("Undo surface edit"), onUndo));
-    root.append(
-      iconButton("open", t("Open project"), () =>
-        safe(() => projectCommands.run("open")),
-      ),
-      iconButton("save", t("Save project"), () =>
-        safe(() => {
-          document.activeElement?.blur();
-          return projectCommands.run("save");
-        }),
-      ),
-      input,
+      actions,
       el("span", { class: "toolbar-space" }),
-      iconButton(
-        "settings",
-        t("Audcore settings"),
-        () => safe(() => adapter.bridge.settings.open()),
-        { class: "icon-button host-settings" },
-      ),
-      iconButton("close", t("Hide audcore"), () =>
-        safe(async () => {
+      el("div", { class: "toolbar-right" }, [
+        readout,
+        iconButton(
+          "settings",
+          t("Audcore settings"),
+          () => safe(() => adapter.bridge.settings.open()),
+          { class: "icon-button host-settings" },
+        ),
+        command("close", "Hide audcore", async () => {
           await projectCommands.flush();
           await adapter.window.close();
         }),
-      ),
+      ]),
+      input,
     );
     root.onpointerdown = (e) => {
       if (
         e.button === 0 &&
-        (e.target === root || e.target.classList.contains("toolbar-space"))
+        (e.target === root ||
+          e.target.classList.contains("toolbar-space") ||
+          e.target.classList.contains("toolbar-actions"))
       )
         safe(() => adapter.window.startDrag());
     };
@@ -358,6 +365,11 @@ export function mountShell(
   popover.addEventListener("keydown", escape);
   return {
     render,
+    toggleLayout() {
+      popup = popup === "layout" ? null : "layout";
+      document.activeElement?.blur();
+      renderPopover();
+    },
     openLayout(id) {
       selectedSpacer = id;
       popup = "layout";

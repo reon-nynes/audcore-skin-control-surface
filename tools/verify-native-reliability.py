@@ -19,7 +19,7 @@ with sync_playwright() as p:
  def files(page,frame):
   downloads=[];page.on('download',lambda d:downloads.append(d));page.evaluate('()=>{window.showSaveFilePicker=async()=>{throw Error("No standalone surface save allowed")}}');page.get_by_role('button',name='Save project',exact=True).click();page.wait_for_function('document.querySelector("#toolbar").getAttribute("aria-busy")!=="true"');assert page.evaluate('previewHost.calls.some(c=>c.method==="document.save")');assert not downloads;assert page.locator('#status').inner_text()==''
  def shell(page,frame):
-  assert page.get_by_role('button',name='Layout settings',exact=True).evaluate('e=>e.nextElementSibling.getAttribute("aria-label")')=='Tracks';page.get_by_role('button',name='Hide audcore',exact=True).click();assert page.evaluate('previewHost.calls.at(-1).method')=='window.close'
+  assert page.get_by_role('button',name='Control surface',exact=True).evaluate('e=>e.nextElementSibling.getAttribute("aria-label")')=='Tracks';page.get_by_role('button',name='Hide audcore',exact=True).click();assert page.evaluate('previewHost.calls.at(-1).method')=='window.close'
   page.evaluate('''()=>{const s=previewHost.getState();s.channels.push({...s.channels[0],id:99,chain_uuid:null,rack:[],sends:[],name:'New channel'});previewHost.patch({channels:s.channels})}''');frame();expect(page.locator('#workspace')).not_to_have_class('workspace waiting');assert page.locator('#status').inner_text()==''
   before=page.evaluate('previewHost.getState().transport.playing');page.get_by_role('button',name='Pause' if before else 'Play',exact=True).click();frame();assert page.evaluate('previewHost.getState().transport.playing')!=before
  def send(page,frame):

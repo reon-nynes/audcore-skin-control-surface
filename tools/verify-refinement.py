@@ -6,13 +6,13 @@ with sync_playwright() as p:
  b=p.chromium.launch(channel='msedge',headless=True)
  try:
   page=b.new_page(viewport={'width':1100,'height':750});page.goto('http://127.0.0.1:54700/',wait_until='networkidle');frame=lambda:page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))');frame()
-  bar=page.locator('#toolbar').bounding_box();work=page.locator('#workspace').bounding_box();assert bar['height']>700 and bar['width']<65 and work['x']>0 and work['y']==0,(bar,work)
+  bar=page.locator('#toolbar').bounding_box();work=page.locator('#workspace').bounding_box();assert bar['width']>1000 and bar['height']<65 and work['x']==0 and work['y']>=bar['height']-.5,(bar,work)
   assert page.locator('.sample-rate').count()==1
   assert page.locator('#toolbar [aria-label="Edit surface"]').count()==0
   page.get_by_role('button',name='Add button',exact=True).click();page.get_by_role('button',name='Done',exact=True).click();frame();assert page.locator('.fx-list select').count()==0
   expect(page.locator('.key-state')).to_have_text('Off')
   col=page.get_by_label('Columns per row',exact=True);col.fill('4');col.press('Enter');frame();assert page.locator('.button-grid').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length')==4
-  print('PASS vertical sidebar, audio info, tile-only edit, columns and toggle lamp')
+  print('PASS top toolbar, audio info, tile-only edit, columns and toggle lamp')
   # A hover cue is a single fixed object and does not move or duplicate FX rows.
   strip=page.locator('.channel-strip').nth(1);source=strip.locator('.effect-name').first;target=strip.locator('.effect-row').nth(1)
   before=strip.locator('.effect-row').evaluate_all('es=>es.map(e=>e.getBoundingClientRect().y)');a=source.bounding_box();z=target.bounding_box();page.mouse.move(a['x']+20,a['y']+8);page.mouse.down();page.mouse.move(z['x']+20,z['y']+z['height']-2,steps=8)
@@ -36,8 +36,8 @@ with sync_playwright() as p:
   page.evaluate('previewHost.notify({type:"recording_saved",name:"Test recording.wav",token:"qa-recording"})')
   notice=page.locator('#notices');expect(notice).to_contain_text('Test recording.wav');page.get_by_role('button',name='Show folder',exact=True).click();assert page.evaluate('previewHost.calls.at(-1).method')=='recording.revealSaved';expect(notice).to_be_hidden(timeout=8000)
   print('PASS saved recording notice, native reveal and timed dismissal')
-  page.set_viewport_size({'width':320,'height':240});frame();assert page.locator('#toolbar').evaluate('e=>e.scrollHeight>e.clientHeight');page.locator('#toolbar').evaluate('e=>e.scrollTop=e.scrollHeight');expect(page.get_by_role('button',name='Tracks',exact=True)).to_be_visible()
+  page.set_viewport_size({'width':320,'height':240});frame();assert page.locator('.toolbar-actions').evaluate('e=>e.scrollWidth>e.clientWidth');expect(page.get_by_role('button',name='Tracks',exact=True)).to_be_visible()
   assert page.locator('#status').inner_text()==''
   page.set_viewport_size({'width':1100,'height':750});frame();page.screenshot(path='.runtime/native-refinement.png')
-  print('PASS compact sidebar controls remain reachable')
+  print('PASS compact toolbar controls remain reachable')
  finally:b.close()

@@ -26,6 +26,8 @@ export function el(tag, attributes = {}, children = []) {
   return node;
 }
 const paths = {
+  new: "M4 3h11l5 5v13H4zM14 3v6h6M8 15h8M12 11v8",
+  redo: "M15 5l6 6-6 6M21 11H10a6 6 0 0 0-6 6",
   open: "M2 8V4h7l3 3h8v3M2 8h7l3 3h10l-4 10H2z",
   save: "M3 3h14l4 4v14H3zM7 3v7h10V3M7 21v-8h10v8M14 5v3",
   tracks:

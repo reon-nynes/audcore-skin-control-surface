@@ -20,7 +20,7 @@ with sync_playwright() as p:
   assert page.locator('#toolbar [aria-label="Add channel"] svg').count()==1
   assert page.locator('.audio-buffer').inner_text().endswith('f');assert page.locator('.audio-latency').inner_text().endswith('ms')
   for label in ['Tracks','Open project','Save project']:assert page.get_by_role('button',name=label,exact=True).locator('svg').count()==1
-  assert page.locator('.sample-rate').inner_text().splitlines()[0].endswith('kHz')
+  assert page.locator('.audio-rate').inner_text().endswith('kHz')
   a=page.get_by_role('button',name='Audcore settings',exact=True).locator('svg').bounding_box();z=page.locator('.panel-header .icon-button svg').first.bounding_box();assert abs(a['width']-z['width'])<.2
  def latency(page,frame):
   page.evaluate('''()=>{const s=previewHost.getState();s.audio.sampleRate=48000;s.channels[0].fxBypass=false;s.channels[0].rack[0].bypass=false;s.effectInfo={...s.effectInfo,1:{latencySamples:480}};previewHost.patch({audio:s.audio,channels:s.channels,effectInfo:s.effectInfo});}''');frame();label=page.locator('.channel-strip').first.locator('.fx-delay');assert label.inner_text()=='10ms';assert 'high' in label.get_attribute('class')
@@ -36,7 +36,7 @@ with sync_playwright() as p:
   page.get_by_role('button',name='Layout settings',exact=True).click();page.get_by_role('button',name='Add spacer',exact=True).click();page.get_by_role('button',name='Close settings',exact=True).click();frame();s=page.locator('.mixer-spacer');s.click(position={'x':2,'y':20});frame();assert page.evaluate('previewHost.calls.some(c=>c.method==="window.startDrag")'),'main spacer area should move application';z=page.locator('.channel-strip').nth(1).bounding_box();drag(page,s.locator('.spacer-handle'),z['x']+2,z['y']+100);page.mouse.up();frame();project=export(page);target=page.evaluate('previewHost.getState().channels[1].chain_uuid');assert project['mixer']['spacers'][0]['beforeChannel']==target;assert not page.evaluate('previewHost.calls.some(c=>c.method==="channel.setOrder")'),'spacer drop must not change audio order'
  def scale(page,frame):
   initial=page.locator('.panel-header .icon-button svg').first.bounding_box()['width'];page.evaluate('audcore.appearance.setScale(2)');frame();assert abs(page.locator('.panel-header .icon-button svg').first.bounding_box()['width']-initial)<.2,'panel icon size must be independent of global scale'
-  page.get_by_role('button',name='Layout settings',exact=True).click();field=page.get_by_label('Surface scale (%)',exact=True);field.fill('125');field.press('Tab');frame();page.get_by_role('button',name='Close settings',exact=True).click();frame();assert abs(page.locator('.panel-header .icon-button svg').first.bounding_box()['width']-initial*1.25)<.2
+  field=page.locator('#panel').get_by_label('Surface scale (%)',exact=True);field.select_option('1.25');frame();assert abs(page.locator('.panel-header .icon-button svg').first.bounding_box()['width']-initial*1.25)<.2
   assert export(page)['panel']['scale']==1.25
   work=page.locator('#workspace').bounding_box();expect(page.locator('.dock-divider')).to_have_attribute('aria-valuemax',str(page.evaluate('document.querySelector("#workspace").clientWidth*1.5/(.75*1.25)')))
   handle=page.locator('.dock-divider');a=handle.bounding_box();before=page.locator('#panel').bounding_box()['width'];drag(page,handle,a['x']+a['width']/2-30,a['y']+40);page.mouse.up();frame();assert abs(page.locator('#panel').bounding_box()['width']-before-30)<2,'dock resize must use panel scale'

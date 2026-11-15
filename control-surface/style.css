@@ -292,116 +292,96 @@ button[aria-pressed="true"].selected {
   }
 }
 
-/* Original-style application controls stay in one left sidebar. */
-#app {
-  flex-direction: row;
-}
+/* Native controls run across the top; only the action strip scrolls when narrow. */
 .toolbar {
   flex: 0 0 52px;
-  width: 52px;
-  min-width: 52px;
-  height: 100%;
-  min-height: 0;
-  flex-direction: column;
-  align-items: stretch;
+  height: 52px;
+  min-height: 52px;
+  width: 100%;
+  flex-direction: row;
+  align-items: center;
   gap: 4px;
   padding: 6px;
   background: var(--background);
-  overflow-x: hidden;
-  overflow-y: auto;
-  border-bottom: 0;
-  border-right: 1px solid var(--background);
+  overflow: hidden;
 }
-.toolbar > button {
-  flex-shrink: 0;
-  padding: 3px 2px;
-  font-size: 11px;
-  min-height: 28px;
-}
-.toolbar > .icon-button {
-  width: 100%;
+.toolbar .icon-button {
+  width: var(--control-size);
   height: var(--control-size);
   min-height: var(--control-size);
+  padding: 3px 2px;
   border: 0;
-  background: transparent;
   color: var(--muted);
 }
-.toolbar > .icon-button:hover {
+.toolbar .icon-button:hover {
   color: var(--text);
   background: var(--surface);
+}
+.toolbar .icon-button[aria-pressed="true"] {
+  color: var(--accent);
 }
 .toolbar .icon-button svg {
   width: var(--icon-size);
   height: var(--icon-size);
 }
-.toolbar .sample-rate {
-  gap: 6px;
-  padding: 12px 0;
-  min-height: 80px;
-  font-size: 12px;
-  line-height: 1.2;
-}
-.toolbar .sample-rate span {
-  font-size: 12px;
-  white-space: nowrap;
-}
-.sample-rate .audio-latency {
-  font-variant-numeric: tabular-nums;
-}
-.toolbar-space {
-  pointer-events: auto;
-}
-.toolbar-space {
-  flex: 1 0 8px;
+.toolbar-actions {
+  display: flex;
+  align-items: center;
   min-width: 0;
-  min-height: 8px;
+  flex: 0 1 auto;
+  overflow-x: auto;
+  overflow-y: hidden;
+}
+.toolbar-right {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex: none;
 }
 .toolbar .host-settings {
   display: inline-flex;
-  width: 100%;
 }
-.toolbar .window-controls {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-  flex-shrink: 0;
-}
-.toolbar .window-controls button {
-  width: 100%;
-  height: 26px;
-  min-height: 26px;
+.toolbar-space {
+  flex: 1 1 8px;
+  min-width: 0;
+  min-height: 100%;
 }
 .sample-rate {
   display: flex;
-  flex-direction: column;
+  flex-direction: row;
   align-items: center;
   justify-content: center;
-  flex-shrink: 0;
-  min-height: 44px;
+  gap: 12px;
+  flex: none;
+  min-width: 60px;
   color: var(--muted);
+  font-size: 12px;
   line-height: 1.2;
   font-variant-numeric: tabular-nums;
 }
-.sample-rate strong {
-  font-size: 15px;
-  font-weight: 400;
-  color: var(--text);
-}
 .sample-rate span {
-  font-size: 10px;
-}
-.sample-rate.offline strong {
-  color: var(--muted);
-}
-.workspace {
-  height: 100%;
+  white-space: nowrap;
 }
 .shell-popover {
-  left: 56px;
+  left: 8px;
   right: auto;
-  top: 6px;
-  max-width: calc(100% - 76px);
-  max-height: calc(100% - 12px);
+  top: 56px;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 64px);
+}
+@media (max-width: 600px) {
+  .sample-rate {
+    flex-direction: column;
+    gap: 1px;
+    font-size: 10px;
+  }
+  .toolbar {
+    gap: 2px;
+    padding: 3px;
+  }
+  .toolbar-right {
+    gap: 0;
+  }
 }
 .spacer-settings {
   padding: 8px 0;
@@ -411,7 +391,7 @@ button[aria-pressed="true"].selected {
   border-top: 1px solid var(--border);
 }
 .status {
-  left: 72px;
+  left: 8px;
 }
 .recording-notice {
   position: absolute;

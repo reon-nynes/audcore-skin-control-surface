@@ -1,5 +1,9 @@
 // Host language owns interface copy. User names, button text and assets stay verbatim.
 const messages = {
+  "New project": ["新建工程", "新規プロジェクト"],
+  Undo: ["撤销", "元に戻す"],
+  Redo: ["重做", "やり直す"],
+  "Control surface": ["控制面板", "コントロールサーフェス"],
   "Open project": ["打开工程", "プロジェクトを開く"],
   "Save project": ["保存工程", "プロジェクトを保存"],
   "Import legacy .audctl": ["导入旧版 .audctl", "旧 .audctl を読み込む"],

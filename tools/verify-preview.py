@@ -23,8 +23,8 @@ with sync_playwright() as p:
             assert abs(bounds['width']-960)<1 and abs(bounds['height']-640)<1
             page.get_by_role('button',name='Float panel',exact=True).click()
             page.locator('#panel.floating').wait_for(state='visible')
-            before=page.locator('#panel').bounding_box();header=page.locator('.panel-header').bounding_box()
-            page.mouse.move(header['x']+80,header['y']+20);page.mouse.down();page.mouse.move(header['x']+180,header['y']+60,steps=8);page.mouse.up()
+            before=page.locator('#panel').bounding_box();title=page.locator('.panel-title').bounding_box();x=title['x']+title['width']/2;y=title['y']+title['height']/2
+            page.mouse.move(x,y);page.mouse.down();page.mouse.move(x+100,y+40,steps=8);page.mouse.up()
             after=page.locator('#panel').bounding_box();assert abs(after['x']-before['x']-100)<2,(before,after)
             page.evaluate('audcore.appearance.setScale(1)')
             page.wait_for_function('(w)=>Math.abs(document.querySelector(".channel-strip").getBoundingClientRect().width-w)<1',arg=width)
@@ -50,14 +50,12 @@ with sync_playwright() as p:
             print('PASS: fullscreen drag excludes scrollbar gutters and controls')
         if args.case in ['overflow','all']:
             page.set_viewport_size({'width':320,'height':240})
-            page.locator('#toolbar').hover()
-            page.mouse.wheel(0,500)
-            page.wait_for_function('document.querySelector("#toolbar").scrollTop>0',timeout=1500)
+            page.locator('.toolbar-actions').evaluate('e=>e.scrollLeft=e.scrollWidth')
             page.get_by_role('button',name='Save project',exact=True).click()
             page.wait_for_function('document.querySelector("#toolbar").getAttribute("aria-busy")!=="true"')
             page.get_by_role('button',name='Add button',exact=True).click()
             expect(page.locator('.surface-key')).to_have_count(2)
-            print('PASS: vertical sidebar export and panel controls remain reachable at the native minimum size')
+            print('PASS: top toolbar save and panel controls remain reachable at the native minimum size')
         if args.case in ['language','all']:
             page.set_viewport_size({'width':960,'height':640})
             page.goto(args.url,wait_until='networkidle')

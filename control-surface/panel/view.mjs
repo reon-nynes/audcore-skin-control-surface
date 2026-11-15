@@ -18,6 +18,7 @@ export function mountPanel(
     adapter,
     onEditButton,
     onAddButton,
+    onLayout = () => {},
     onError = () => {},
     isEditing = () => false,
     setEditing = () => {},
@@ -35,8 +36,12 @@ export function mountPanel(
   const area = root.parentElement;
   root.onpointerdown = windowDragHandler(
     adapter,
-    ".surface-panel,.panel-body,.button-grid",
+    ".surface-panel,.panel-body,.button-grid,.panel-header,.panel-title",
     onError,
+    (event) =>
+      getMode() === "floating"
+        ? move(event, "move")
+        : adapter.window.startDrag(),
   );
   const viewport = () =>
     panelViewport(
@@ -58,6 +63,7 @@ export function mountPanel(
       rect = fitPanel(panel, view),
       start = { x: e.clientX, y: e.clientY };
     gesture = { kind, rect, button, start };
+    const initialCell = { cellWidth, cellHeight };
     const target = e.currentTarget;
     target.setPointerCapture(e.pointerId);
     let result;
@@ -106,30 +112,27 @@ export function mountPanel(
         root.style.height = `${result.floating.height}px`;
       }
       if (kind === "button") {
-        const node = keyNodes.get(button.id),
-          size = snapButtonSpan(
-            { width: button.width + dx, height: button.height + dy },
-            {
-              cellWidth,
-              cellHeight,
-              gap: 6,
-              columns: Math.max(1, p.panel.columns - button.column),
-            },
-          );
+        const size = snapButtonSpan(
+          { width: button.width + dx, height: button.height + dy },
+          {
+            ...initialCell,
+            gap: 6,
+            columns: p.panel.columns,
+          },
+        );
         result = { buttonId: button.id, ...size };
-        if (node) {
-          node.style.gridColumnEnd = `span ${size.columnSpan}`;
-          node.style.gridRowEnd = `span ${size.rowSpan}`;
-        }
+        layoutGrid(
+          p.buttons.map((b) => (b.id === button.id ? { ...b, ...size } : b)),
+        );
       }
       if (kind !== "button") layoutGrid();
     };
-    const end = () => {
+    const end = (event) => {
       target.removeEventListener("pointermove", moving);
       target.removeEventListener("pointerup", end);
       target.removeEventListener("pointercancel", end);
       gesture = undefined;
-      if (result) {
+      if (result && event.type !== "pointercancel") {
         if (kind === "button")
           editProject((p) => ({
             ...p,
@@ -151,15 +154,23 @@ export function mountPanel(
     target.addEventListener("pointerup", end, { once: true });
     target.addEventListener("pointercancel", end, { once: true });
   }
-  function layoutGrid() {
+  function layoutGrid(buttons = getProject().buttons) {
     if (!body || !grid) return;
     const p = getProject(),
-      { placements } = packButtons(p.buttons, p.panel.columns);
+      { placements } = packButtons(buttons, p.panel.columns);
+    for (const place of placements) {
+      const node = keyNodes.get(place.id);
+      if (node)
+        Object.assign(node.style, {
+          gridColumn: `${place.column + 1} / span ${place.columnSpan}`,
+          gridRow: `${place.row + 1} / span ${place.rowSpan}`,
+        });
+    }
     cellWidth = Math.max(
       1,
       (body.clientWidth - 20 - (p.panel.columns - 1) * 6) / p.panel.columns,
     );
-    const textSizes = p.buttons.map((b) => {
+    const textSizes = buttons.map((b) => {
       const place = placements.find((x) => x.id === b.id);
       const measure = el("span", {
         class: "measure-label",
@@ -187,14 +198,19 @@ export function mountPanel(
     grid.classList.toggle("has-overflow", fit.overflow);
   }
   function render() {
-    if (disposed || gesture || root.querySelector(".panel-columns:focus"))
+    if (
+      disposed ||
+      gesture ||
+      root.querySelector(".panel-columns:focus,.panel-scale:focus")
+    )
       return;
     const p = getProject(),
       mode = getMode(),
       panel = { ...p.panel, mode },
       view = viewport(),
       rect = fitPanel(panel, view);
-    area.dataset.panelMode = mode;
+    area.dataset.panelMode = p.panel.visible === false ? "hidden" : mode;
+    root.hidden = p.panel.visible === false;
     area.style.setProperty(
       "--dock-width",
       `${rect.width * view.relativeScale}px`,
@@ -214,10 +230,6 @@ export function mountPanel(
     header.append(
       el("span", { class: "panel-title", text: p.name, title: p.name }),
     );
-    header.onpointerdown = (e) => {
-      if (mode === "floating" && !e.target.closest("button,input,select"))
-        move(e, "move");
-    };
     for (const [m, name, label] of [
       ["floating", "float", t("Float panel")],
       ["docked", "dock", t("Dock right")],
@@ -260,6 +272,33 @@ export function mountPanel(
       }),
       columns,
       iconButton("plus", t("Add button"), () => onAddButton()),
+    );
+    const scale = el(
+      "select",
+      {
+        class: "panel-scale",
+        "aria-label": t("Surface scale (%)"),
+        title: t("Surface scale (%)"),
+      },
+      [...new Set([0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, p.panel.scale ?? 1])]
+        .sort((a, b) => a - b)
+        .map((value) =>
+          el("option", {
+            value: String(value),
+            text: `${Math.round(value * 100)}%`,
+          }),
+        ),
+    );
+    scale.value = String(p.panel.scale ?? 1);
+    scale.onchange = () => {
+      changePanel({ scale: Number(scale.value) });
+      scale.blur();
+    };
+    header.append(
+      scale,
+      iconButton("settings", t("Layout settings"), () => onLayout(), {
+        class: "icon-button panel-layout",
+      }),
     );
     body = el("div", { class: "panel-body" });
     grid = el("div", { class: "button-grid" });
