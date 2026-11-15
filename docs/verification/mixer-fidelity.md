@@ -1,5 +1,7 @@
 # Mixer fidelity verification
 
+This is the historical1.4.2 report. Current1.5.0 changes and evidence are in [native refinement verification](native-refinement.md).
+
 2026-11-14. Delivery revision1.4.2 extends the initial control surface. Audcore test executable0.0.3737; live MOTU Gen5 ASIO. All probes use the existing disposable copy and preserve the supplied original data/project.
 
 ## Interaction changes

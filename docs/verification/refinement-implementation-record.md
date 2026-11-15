@@ -1,0 +1,24 @@
+# SDD ledger — plan: docs/superpowers/plans/2026-11-14-native-mixer-refinement.md
+
+Execution: Native on existing feature branch feat/audcore-control-surface; base08d383d. Existing prior plan acceptance superseded by user's concrete refinement list. User explicitly confirmed shared host visibility with quick track list.
+Pre-flight: Model insertion/spacer/visibility helpers feed drag, mixer and shell; notification state feeds main listener. Same absolute ID contracts retained. No conflicting shared interfaces.
+Task1 RED: New model cases failed for occupied insertion array growth, cached visibility overriding host, invalid spacer fraction; notice test failed missing module. GREEN: focused5/5 after model/presentation/notice changes; full72/72.
+Task2 RED: Browser expectations for sidebar, panel columns/lamp, direct settings, group labels, REC glyph and notice not present in prior build. GREEN: six new browser groups pass; five existing scale/language/panel groups pass. Old drag check selected the wrong single-send track after track reorder; fixed fixture selection to exercise two-send native reorder.
+Ruling: Combine model and view changes into one implementation commit — their new imports and tests require each other — review range still starts at08d383d; costs coarser commit separation if reverted.
+Ruling: Anchor surface spacers before stable native channel UUIDs, retaining hidden anchors and putting missing anchors at the end — persists useful spacing without creating audio channels — a deleted anchor's gap moves to the end until reassigned.
+Ruling: Keep legacy visible fields as a cached mirror only, always reconciled from host — preserves old file compatibility while imports never change native visibility — old files no longer restore an independent visibility override, as requested.
+Ruling: Render native-style REC as a compact stroked glyph and a stopping state — follows the supplied reference without adding external icon assets — exact raster matching can vary with display scaling.
+Ruling: Interpret missing saved-recording popup as a requested completion notice — six-second notice with native reveal action follows the described original — notification preference can be revised if the user intended suppression.
+Task 1: complete (commits 08d383d..0915192, tests: node --test → ℹ duration_ms 315.5657)
+Task 2: complete (commits 08d383d..0915192, tests: node --test → ℹ duration_ms 397.5369)
+Task3 native: Updated disposable copy to1.5.0, live44.1 kHz, actual A1/A3 labels, nine REC glyphs and equal82.5 CSS-pixel strips. Retained Tracks popup changed native hidden and restored it; every native channel matched captured state afterward. Stale cached visibility import/reload0/0 audio/visibility setters, seven buttons/six icons retained. Original surface restored.
+Final review: fresh read-only native_refinement_review on08d383d..0915192, three Important, one Minor, no Critical; declined-to-judge list empty. All Important findings accepted for one fix pass.
+Final: fixed saved trailing send gaps removed from display — browser exported/imported [send,null,null] reproduction RED→GREEN; preserve every stored gap while keeping + adjacent.
+Final: fixed unchanged Columns field blur leaving panel stale — focused field + external language update reproduction RED→GREEN; frame refresh on blur preserves draft and avoids replacing a pending click target synchronously.
+Final: fixed cue escaping nested scaled scrollports — partially clipped empty FX row at150% reproduction RED→GREEN; intersect fixed cue with all clipping ancestors and client scrollports.
+Final: fixed inaccessible first send with many saved gaps exposed by preserved tails —21-slot overflow reproduction RED→GREEN; auto first-child margin bottom-aligns fitting lists and collapses on overflow for a reachable origin.
+Final: minor (deferred): At the128-slot display limit with no leading cell available, Add send can be absent. Ordinary surfaces retain the adjacent +. Separate capacity-control handling remains.
+Ruling: Keep the local feature branch and test-copy installation — matches existing Native workflow and no publication was requested — integration into another branch remains a separate user decision.
+Task 3: complete (commits 08d383d..37a5689, tests: node --test → ℹ duration_ms 317.1226)
+
+Final fix verification: All four review/follow-up reproductions RED→GREEN; complete suite74/74, complete browser28groups passed after final CSS/model changes. Native final package again passed hide/show restoration and stalevisibility import/recovery0/0 setters, with seven buttons/six icons retained. Final package1.5.0,33source-matchingfiles, allimportsresolve, no developmentfiles, SHA256bd9dc9a82d9156eebd79a7ae2cad9ad244312c074bca86e3f4fc285ada78af49. Formatting and strictaudit pass; DESIGNlint0errors/six mirrored-token warnings. Ignored review scratch retained without retrying previously denied recursive cleanup.
