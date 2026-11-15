@@ -122,3 +122,133 @@ test("moving a track between two spacers can change only the surface order", () 
     [ids[0], ids[1]],
   );
 });
+test("visual-only track movement cannot move a hidden native track", () => {
+  const host = state(),
+    p = createProject(host),
+    ids = [...host.channels.keys()];
+  host.channels.get(ids[1]).hidden = true;
+  p.mixer = {
+    fxRatio: 0.72,
+    spacers: [
+      { id: "S1", fraction: 0.5, beforeChannel: ids[2] },
+      { id: "S2", fraction: 0.25, beforeChannel: ids[2] },
+    ],
+  };
+  const plan = presentation.planMixerItemDrop(
+    p,
+    host,
+    { kind: "track", channel: ids[0] },
+    "spacer:S2",
+  );
+  assert.deepEqual(plan.order, ids);
+});
+test("spacer insertion before hidden-anchored spacer matches the rendered result", () => {
+  const host = state(),
+    p = createProject(host),
+    ids = [...host.channels.keys()];
+  host.channels.get(ids[1]).hidden = true;
+  p.mixer = {
+    fxRatio: 0.72,
+    spacers: [
+      { id: "S1", fraction: 0.5, beforeChannel: ids[1] },
+      { id: "S2", fraction: 0.25, beforeChannel: ids[2] },
+    ],
+  };
+  const plan = presentation.planMixerItemDrop(
+    p,
+    host,
+    { kind: "spacer", id: "S2" },
+    "spacer:S1",
+  );
+  p.mixer.spacers = plan.spacers;
+  assert.deepEqual(
+    presentation
+      .mixerItems(p, host)
+      .slice(0, 4)
+      .map((i) => (i.kind === "spacer" ? i.spacer.id : i.channel.id)),
+    [ids[0], "S2", "S1", ids[2]],
+  );
+});
+test("a moved visible track cannot leave its following spacers before its hidden predecessors", () => {
+  const host = state(),
+    p = createProject(host),
+    ids = [...host.channels.keys()];
+  host.channels.get(ids[1]).hidden = true;
+  p.mixer = {
+    fxRatio: 0.72,
+    spacers: [{ id: "S1", fraction: 0.5, beforeChannel: ids[1] }],
+  };
+  const plan = presentation.planMixerItemDrop(
+    p,
+    host,
+    { kind: "track", channel: ids[3] },
+    "spacer:S1",
+  );
+  p.mixer.spacers = plan.spacers;
+  host.channels = new Map(plan.order.map((id) => [id, host.channels.get(id)]));
+  assert.deepEqual(
+    presentation
+      .mixerItems(p, host)
+      .slice(0, 4)
+      .map((i) => (i.kind === "spacer" ? i.spacer.id : i.channel.id)),
+    [ids[0], ids[3], "S1", ids[2]],
+  );
+});
+test("every mixed-item boundary realizes its cue across hidden, missing and shared anchors", () => {
+  const host = state(),
+    p = createProject(host),
+    ids = [...host.channels.keys()];
+  host.channels.get(ids[1]).hidden = true;
+  host.channels.get(ids[4]).hidden = true;
+  p.mixer = {
+    fxRatio: 0.72,
+    spacers: [
+      { id: "S1", fraction: 0.5, beforeChannel: ids[1] },
+      { id: "S2", fraction: 0.25, beforeChannel: ids[2] },
+      { id: "S3", fraction: 1, beforeChannel: ids[4] },
+      { id: "S4", fraction: 1 / 6, beforeChannel: "missing-track" },
+      { id: "S5", fraction: 1 / 3, beforeChannel: null },
+    ],
+  };
+  const keys = () =>
+      presentation
+        .mixerItems(p, host)
+        .map((i) =>
+          i.kind === "channel"
+            ? `channel:${i.channel.id}`
+            : `spacer:${i.spacer.id}`,
+        ),
+    original = keys(),
+    before = JSON.stringify(p);
+  for (const source of original)
+    for (const target of [...original, null]) {
+      const payload = source.startsWith("channel:")
+          ? { kind: "track", channel: source.slice(8) }
+          : { kind: "spacer", id: source.slice(7) },
+        plan = presentation.planMixerItemDrop(p, host, payload, target),
+        expected = [...original];
+      if (target !== source) {
+        expected.splice(expected.indexOf(source), 1);
+        expected.splice(
+          target ? expected.indexOf(target) : expected.length,
+          0,
+          source,
+        );
+      }
+      const project = structuredClone(p);
+      project.mixer.spacers = plan.spacers;
+      const nextHost = {
+        ...host,
+        channels: new Map(plan.order.map((id) => [id, host.channels.get(id)])),
+      };
+      const actual = presentation
+        .mixerItems(project, nextHost)
+        .map((i) =>
+          i.kind === "channel"
+            ? `channel:${i.channel.id}`
+            : `spacer:${i.spacer.id}`,
+        );
+      assert.deepEqual(actual, expected, `${source} before ${target}`);
+      assert.equal(JSON.stringify(p), before);
+    }
+});

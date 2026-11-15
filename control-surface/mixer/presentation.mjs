@@ -50,7 +50,8 @@ export function planMixerItemDrop(project, state, payload, beforeKey) {
   let order = [...state.channels.keys()];
   if (
     payload.kind === "track" &&
-    JSON.stringify(keys) !== JSON.stringify(next)
+    JSON.stringify(keys.filter((k) => k.startsWith("channel:"))) !==
+      JSON.stringify(next.filter((k) => k.startsWith("channel:")))
   ) {
     const following = followingChannel(next, source);
     order = order.filter((id) => id !== payload.channel);
@@ -71,9 +72,38 @@ export function planMixerItemDrop(project, state, payload, beforeKey) {
       return {
         ...spacer,
         beforeChannel:
-          source === key || after !== before ? after : spacer.beforeChannel,
+          source === key
+            ? beforeKey?.startsWith("spacer:")
+              ? project.mixer.spacers.find(
+                  (s) => `spacer:${s.id}` === beforeKey,
+                ).beforeChannel
+              : beforeKey?.slice(8) || null
+            : after !== before
+              ? after
+              : spacer.beforeChannel,
       };
     });
+  // A retained hidden anchor can cross a moved visible track. Keep each gap
+  // within its new visible neighbors and keep anchors monotonic inside a group.
+  let ceiling = order.length;
+  for (let i = next.length - 1; i >= 0; i--) {
+    const key = next[i];
+    if (key.startsWith("channel:")) {
+      ceiling = order.indexOf(key.slice(8));
+      continue;
+    }
+    const spacer = spacers.find((s) => `spacer:${s.id}` === key),
+      previous = next
+        .slice(0, i)
+        .reverse()
+        .find((k) => k.startsWith("channel:")),
+      floor = previous ? order.indexOf(previous.slice(8)) + 1 : 0,
+      existing = order.indexOf(spacer.beforeChannel),
+      rank = existing < 0 ? order.length : existing,
+      clipped = Math.max(floor, Math.min(ceiling, rank));
+    if (clipped !== rank) spacer.beforeChannel = order[clipped] || null;
+    ceiling = clipped;
+  }
   return { order, spacers };
 }
 export function formatSendLevel(value) {

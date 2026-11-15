@@ -105,20 +105,18 @@ export function createMixerDrag(
           if (horizontal(payload) && candidate === root) {
             const nodes = [...root.querySelectorAll("[data-mixer-item]")],
               rects = nodes.map((n) => n.getBoundingClientRect());
-            let distance = Infinity;
-            for (let i = 0; i <= nodes.length; i++) {
-              const x =
-                i === 0
-                  ? rects[0]?.left
-                  : i === nodes.length
-                    ? rects.at(-1)?.right
-                    : (rects[i - 1].right + rects[i].left) / 2;
-              if (Math.abs(ev.clientX - x) < distance) {
-                distance = Math.abs(ev.clientX - x);
-                boundary = { x, beforeItem: nodes[i]?.dataset.mixerItem || "" };
-                candidate = nodes[Math.min(i, nodes.length - 1)];
-              }
-            }
+            let index = rects.findIndex(
+              (rect) => ev.clientX < (rect.left + rect.right) / 2,
+            );
+            if (index < 0) index = nodes.length;
+            const x =
+              index === 0
+                ? rects[0]?.left
+                : index === nodes.length
+                  ? rects.at(-1)?.right
+                  : (rects[index - 1].right + rects[index].left) / 2;
+            boundary = { x, beforeItem: nodes[index]?.dataset.mixerItem || "" };
+            candidate = nodes[Math.min(index, nodes.length - 1)];
           }
           if (
             !candidate ||

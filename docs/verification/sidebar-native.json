@@ -1,0 +1,28 @@
+{
+  "audio": {
+    "bufferFrames": 256,
+    "latencyMs": 14.671201705932617,
+    "running": true,
+    "sampleRate": 44100,
+    "xruns": 0
+  },
+  "fx_delays": [
+    {
+      "text": "10ms",
+      "high": true,
+      "color": "rgb(239, 133, 133)"
+    },
+    {
+      "text": "0.5ms",
+      "high": false,
+      "color": "rgb(147, 153, 158)"
+    }
+  ],
+  "panel_icon_before_after_global_200": [
+    21,
+    21
+  ],
+  "native_channels_unchanged": true,
+  "global_scale_restored": true,
+  "status": ""
+}
