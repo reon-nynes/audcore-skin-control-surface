@@ -20,7 +20,10 @@ import { createFileActions } from "./ui/files.mjs";
 import { el, iconButton } from "./ui/dom.mjs";
 import { setLanguage, getLanguage, t } from "./ui/i18n.mjs";
 import { uiScale } from "./ui/scale.mjs";
-import { createDocumentPersistence } from "./project/embedded.mjs";
+import {
+  createDocumentPersistence,
+  prepareEmbeddedProject,
+} from "./project/embedded.mjs";
 import { createProjectCommands } from "./project/commands.mjs";
 import { mountShortcuts } from "./ui/shortcuts.mjs";
 
@@ -63,7 +66,6 @@ if (!host) {
     checking = false,
     checkAgain = false;
   let project,
-    sourceName = "",
     editing = false,
     transientMode = null,
     frame,
@@ -123,7 +125,7 @@ if (!host) {
   const loadNativeSurface = async () => {
     documentLoading = true;
     storageBlocked = false;
-    surfaceGeneration++;
+    const generation = ++surfaceGeneration;
     recorder?.stop();
     editorModel?.close();
     executor?.cancel("Native project changed");
@@ -132,23 +134,30 @@ if (!host) {
     schedule();
     try {
       const saved = await documentPersistence.load();
-      if (saved === undefined) return;
-      project = reconcileMixer(
-        saved ||
-          createProject(store.getState(), {
-            name: store.getState().raw?.document?.name || t("Untitled"),
-          }),
-        store.getState(),
+      if (saved === undefined || generation !== surfaceGeneration) return;
+      project = prepareEmbeddedProject(
+        reconcileMixer(
+          saved ||
+            createProject(store.getState(), {
+              name: store.getState().raw?.document?.name || t("Untitled"),
+            }),
+          store.getState(),
+        ),
       );
+      lastError = undefined;
+      status.hidden = true;
+      status.replaceChildren();
     } catch (error) {
-      if (error.cancelled) return;
+      if (error.cancelled || generation !== surfaceGeneration) return;
       storageBlocked = true;
       documentPersistence.protect();
       project ??= createProject(store.getState());
       showError(error);
     } finally {
-      documentLoading = false;
-      schedule();
+      if (generation === surfaceGeneration) {
+        documentLoading = false;
+        schedule();
+      }
     }
     if (!storageBlocked) persist();
   };
@@ -190,16 +199,17 @@ if (!host) {
   const commitProject = (next) => {
     if (next === project) return;
     updateProject(next, (p) => p);
-    project = next;
+    project = prepareEmbeddedProject(next);
     persist();
     schedule();
   };
   const editProject = (update) => {
     try {
       const next = updateProject(project, update);
-      history.push(structuredClone(project));
-      if (history.length > 40) history.shift();
+      const previous = structuredClone(project);
       commitProject(next);
+      history.push(previous);
+      if (history.length > 40) history.shift();
     } catch (error) {
       showError(error);
       throw error;
@@ -240,7 +250,9 @@ if (!host) {
         await loadNativeSurface();
         commands = createProjectCommands({
           document: host.document,
-          flush: () => {
+          flush: (kind) => {
+            if (storageBlocked && ["new", "open"].includes(kind))
+              return Promise.resolve();
             persist();
             return documentPersistence.flush();
           },
@@ -286,17 +298,17 @@ if (!host) {
             schedule();
           },
         });
-        const replaceProject = (next, name) => {
-          const replacement = updateProject(
-            reconcileMixer(next, store.getState()),
-            (p) => p,
+        const replaceProject = (next) => {
+          const replacement = prepareEmbeddedProject(
+            updateProject(reconcileMixer(next, store.getState()), (p) => p),
           );
           surfaceGeneration++;
           editorModel.close();
           editing = false;
           executor.cancel("Surface replaced");
           history.push(structuredClone(project));
-          sourceName = name || "";
+          documentLoading = false;
+          documentPersistence.rebind();
           storageBlocked = false;
           documentPersistence.allowReplacement();
           commitProject(replacement);

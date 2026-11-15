@@ -1,5 +1,26 @@
 import { serializeProject, validateProject, LIMITS } from "./codec.mjs";
 export const SURFACE_KEY = "surface.v1";
+export const MAX_SURFACE_BYTES = 1024 * 1024 - 4096;
+const size = (value) => new TextEncoder().encode(JSON.stringify(value)).length;
+export function prepareEmbeddedProject(project) {
+  validateProject(project);
+  const used = new Set(
+    project.buttons.map((button) => button.icon).filter(Boolean),
+  );
+  const next = {
+    ...project,
+    assets: Object.fromEntries(
+      Object.entries(project.assets).filter(([id]) => used.has(id)),
+    ),
+  };
+  if (
+    size({ version: 2, id: "0".repeat(36), project: next }) > MAX_SURFACE_BYTES
+  )
+    throw Error(
+      "Surface data exceeds audcore's 1 MiB project storage limit. Use smaller or fewer icons.",
+    );
+  return next;
+}
 const PREFIX = "surface.blob.v1.",
   CHUNK = 64 * 1024;
 const digest = async (text) =>
@@ -13,7 +34,9 @@ export function createEmbeddedStore(
   storage,
   { isCurrent = () => true, onPrepared = () => {} } = {},
 ) {
-  const verified = new Set();
+  let lastText,
+    lastId,
+    cleanupNeeded = true;
   const check = () => {
     if (!isCurrent()) {
       const e = Error("Native project changed");
@@ -21,21 +44,28 @@ export function createEmbeddedStore(
       throw e;
     }
   };
-  const write = async (text) => {
-    const hash = await digest(text);
+  const invoke = async (method, ...args) => {
     check();
-    const parts = Math.max(1, Math.ceil(text.length / CHUNK));
-    if (!verified.has(hash))
-      for (let i = 0; i < parts; i++) {
-        check();
-        await storage.set(
-          `${PREFIX}${hash}.${i}`,
-          text.slice(i * CHUNK, (i + 1) * CHUNK),
-        );
+    try {
+      const value = await storage[method](...args);
+      check();
+      return value;
+    } catch (error) {
+      check();
+      throw error;
+    }
+  };
+  const cleanup = async () => {
+    if (!cleanupNeeded) return;
+    check();
+    const keys = await invoke("keys");
+    check();
+    for (const key of keys)
+      if (key.startsWith(PREFIX)) {
+        await invoke("remove", key);
         check();
       }
-    verified.add(hash);
-    return { hash, parts, length: text.length };
+    cleanupNeeded = false;
   };
   const read = async (value) => {
     if (
@@ -52,7 +82,7 @@ export function createEmbeddedStore(
     const parts = [];
     for (let i = 0; i < value.parts; i++) {
       check();
-      const part = await storage.get(`${PREFIX}${value.hash}.${i}`);
+      const part = await invoke("get", `${PREFIX}${value.hash}.${i}`);
       check();
       if (typeof part !== "string" || part.length > CHUNK)
         throw Error("Saved surface data is incomplete");
@@ -62,21 +92,36 @@ export function createEmbeddedStore(
     if (text.length !== value.length || (await digest(text)) !== value.hash)
       throw Error("Saved surface integrity check failed");
     check();
-    verified.add(value.hash);
     return text;
   };
   return {
     async stamp() {
       check();
-      const manifest = await storage.get(SURFACE_KEY);
+      const manifest = await invoke("get", SURFACE_KEY);
       check();
+      if (
+        manifest !== null &&
+        (!manifest ||
+          ![1, 2].includes(manifest.version) ||
+          typeof manifest.id !== "string" ||
+          !manifest.id)
+      )
+        throw Error("Saved surface data is damaged");
       return manifest?.id ?? null;
     },
     async load() {
       check();
-      const manifest = await storage.get(SURFACE_KEY);
+      const manifest = await invoke("get", SURFACE_KEY);
       check();
       if (manifest == null) return null;
+      if (manifest.version === 2) {
+        if (typeof manifest.id !== "string" || !manifest.id)
+          throw Error("Saved surface data is damaged");
+        const project = prepareEmbeddedProject(manifest.project);
+        lastText = JSON.stringify(project);
+        lastId = manifest.id;
+        return project;
+      }
       if (
         manifest.version !== 1 ||
         typeof manifest.id !== "string" ||
@@ -102,27 +147,27 @@ export function createEmbeddedStore(
       return p;
     },
     async save(project) {
-      serializeProject(project);
+      const prepared = prepareEmbeddedProject(project),
+        text = JSON.stringify(prepared);
       check();
-      const assets = Object.create(null);
-      for (const [id, asset] of Object.entries(project.assets))
-        assets[id] = {
-          mime: asset.mime,
-          encoding: asset.encoding,
-          data: await write(asset.data),
-        };
-      const core = await write(JSON.stringify({ ...project, assets: {} })),
-        manifest = { version: 1, id: crypto.randomUUID(), core, assets };
+      if (text === lastText && lastId) {
+        await cleanup();
+        return lastId;
+      }
+      const value = { version: 2, id: crypto.randomUUID(), project: prepared };
+      onPrepared(value.id);
+      await invoke("set", SURFACE_KEY, value);
       check();
-      onPrepared(manifest.id);
-      await storage.set(SURFACE_KEY, manifest);
-      check();
-      return manifest.id;
+      lastText = text;
+      lastId = value.id;
+      // Remove old prototype chunks only after the complete replacement is committed.
+      await cleanup();
+      return value.id;
     },
   };
 }
 
-/** One write queue per native document; the manifest is always committed last. */
+/** One write queue per native document; each complete value is replaced atomically. */
 export function createDocumentPersistence(
   storage,
   { delay = 120, onError = () => {} } = {},
@@ -182,7 +227,7 @@ export function createDocumentPersistence(
         throw Error(
           "Surface storage is protected; import or reset the surface before replacing it",
         );
-      pending = structuredClone(project);
+      pending = structuredClone(prepareEmbeddedProject(project));
       clearTimeout(timer);
       timer = setTimeout(
         () =>
@@ -223,7 +268,7 @@ export function createDocumentPersistence(
     async changed() {
       if (loading) return false;
       const actual = await store.stamp();
-      return actual !== stamp && actual !== prepared;
+      return actual !== stamp && (prepared === null || actual !== prepared);
     },
     allowReplacement() {
       blocked = false;

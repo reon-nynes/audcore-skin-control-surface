@@ -2,11 +2,11 @@
 
 Continue Native in existing feature checkout, base68223f4. Spec: ../specs/2026-11-15-embedded-project-and-polish-design.md.
 
-User steering: defer final storage integration until the new audproject storage API document arrives. Task 2 proceeds independently. Task 1 remains provisional and Task 3 storage acceptance/final review remains open.
+User supplied the updated 网页皮肤开发.md and explicitly confirmed audcore.document.storage. Resume Task1/3 frome7175e1 after the completed topbar plan. The documented per-skin per-storage TOTAL limit is1MiB; replace the provisional chunk design with one atomic complete value and preflight UTF8 size, reserving4096 bytes for transport/key overhead. Keep legacy chunk reading for migration, remove chunks only after the replacement is committed, and preserve the prior saved value on rejection. The user-owned API document remains unstaged.
 
 ## Task 1: Native document storage and commands
 
-- [ ] RED→GREEN tests for chunked asset roundtrip, atomic failed writes, integrity errors, stale document contexts, native command sequence/cancellation and keyboard mappings.
+- [ ] RED→GREEN tests for bounded atomic value roundtrip, atomic failed writes, integrity errors, stale document contexts, native command sequence/cancellation and keyboard mappings.
 - [ ] Implement storage/session and integrate main lifecycle, Open/Save/shortcuts and legacy import. No surface/audio replay on native load.
 - [ ] Full unit tests and commit.
 
@@ -18,7 +18,7 @@ User steering: defer final storage integration until the new audproject storage 
 
 ## Task 3: Audcore4110 native acceptance
 
-- [ ] Package1.8.0, verify production archive. Migrate current legacy surface and verify native saved-file embed/reopen, shortcuts and actual resize/theme behavior; no user routing changes.
+- [ ] Package1.10.0, verify production archive. Migrate current legacy surface and verify native saved-file embed/reopen, shortcuts and actual resize/theme behavior; no user routing changes.
 - [ ] One fresh whole-change review, one RED→GREEN fix pass for Important/Critical; document evidence and limits, local commits.
 
-Review focus: project switching during pending writes; corrupt/missing manifests and assets; request size bounds; legacy import versus automatic cross-project recovery; shortcut repeats/text editing; native file action ordering; unbounded orphan data; all real versus virtual slots/scroll clipping; row hover and level editing; light contrast, fixed center and scale/DPI behavior.
+Review focus: project switching during pending writes; corrupt/missing manifests and assets; request size bounds; legacy import versus automatic cross-project recovery; shortcut repeats/text editing; native file action ordering; legacy chunk cleanup and quota failure; all real versus virtual slots/scroll clipping; row hover and level editing; light contrast, fixed center and scale/DPI behavior.

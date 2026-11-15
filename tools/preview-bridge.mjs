@@ -18,10 +18,21 @@ export async function bootPreview() {
   const documentStorage = {
     get: async (key) => structuredClone(documentData.get(key) ?? null),
     set: async (key, value) => {
+      const candidate = new Map(documentData);
+      candidate.set(key, value);
+      if (
+        new TextEncoder().encode(JSON.stringify(Object.fromEntries(candidate)))
+          .length >
+        1024 * 1024
+      )
+        throw Error("Native project storage limit exceeded");
       documentData.set(key, structuredClone(value));
       persistDocument();
     },
-    remove: async (key) => documentData.delete(key),
+    remove: async (key) => {
+      documentData.delete(key);
+      persistDocument();
+    },
     keys: async () => [...documentData.keys()],
   };
   const emit = (type, payload) =>
@@ -267,8 +278,7 @@ export async function bootPreview() {
       calls.push({ method: `menu.open${kind}`, args });
     };
   window.audcore = bridge;
-  // Development-only file dialog stand-in. Download solely transports QA artifacts
-  // to the existing headless verifiers; production uses the real OS save picker.
+  // Legacy export QA stand-in. Main project files always use native document commands.
   window.showSaveFilePicker = async (options) => ({
     name: options.suggestedName,
     createWritable: async () => {
@@ -293,6 +303,14 @@ export async function bootPreview() {
   });
   window.previewHost = {
     calls,
+    openDocument(entries, name = "Untitled") {
+      documentData.clear();
+      for (const [key, value] of entries)
+        documentData.set(key, structuredClone(value));
+      persistDocument();
+      raw.document = { name };
+      emit("snapshot", { state: structuredClone(raw) });
+    },
     notify(event) {
       for (const f of notifications) f(event);
     },

@@ -16,7 +16,7 @@ export function createProjectCommands({
         return Promise.reject(Error("Unknown project action"));
       onBusy(true);
       active = (async () => {
-        await flush();
+        await flush(kind);
         await document[kind]();
         if (kind !== "save") await load();
       })().finally(() => {

@@ -1,5 +1,10 @@
 // Host language owns interface copy. User names, button text and assets stay verbatim.
 const messages = {
+  "Surface data exceeds audcore's 1 MiB project storage limit. Use smaller or fewer icons.":
+    [
+      "控制面板数据超出声核工程存储的 1 MiB 上限。请缩小图标或减少图标数量。",
+      "サーフェスのデータがAudcoreの1 MiBの保存上限を超えています。アイコンを小さくするか数を減らしてください。",
+    ],
   "New project": ["新建工程", "新規プロジェクト"],
   Undo: ["撤销", "元に戻す"],
   Redo: ["重做", "やり直す"],
