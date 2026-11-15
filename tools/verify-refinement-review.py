@@ -15,7 +15,7 @@ with sync_playwright() as p:
   with page.expect_download() as dl:page.get_by_role('button',name='Export',exact=True).click()
   file=Path('.runtime/review-gaps.audctl');dl.value.save_as(file);project=json.loads(file.read_text());cid=page.evaluate('previewHost.getState().channels[0].chain_uuid');send=project['channels'][cid]['sendSlots'][0];project['channels'][cid]['sendSlots']=[send,None,None];file.write_text(json.dumps(project));page.locator('#toolbar input[type=file]').set_input_files(str(file.resolve()));frame()
   strip=page.locator(f'.channel-strip[data-channel="{cid}"]');assert strip.locator('.send-row ~ .send-empty').count()==2,'two saved empty slots after the send must remain drop targets'
-  assert strip.locator('.send-list').evaluate('e=>[...e.children].find(e=>e.classList.contains("add-send"))?.nextElementSibling?.classList.contains("send-row")'),'send+ must remain adjacent'
+  assert strip.locator('.send-list').evaluate('e=>[...e.children].find(e=>e.classList.contains("send-add-slot"))?.nextElementSibling?.classList.contains("send-row")'),'send+ must remain adjacent'
  def focus(page,frame):
   page.get_by_role('button',name='Add button',exact=True).click();page.get_by_role('button',name='Done',exact=True).click();frame();field=page.locator('.panel-columns');field.focus();page.evaluate('audcore.i18n.setLanguage("ja")');frame();field.evaluate('e=>e.blur()');frame();assert page.locator('.panel-columns').get_attribute('aria-label')=='1行の列数','panel must refresh after unchanged column field blur';assert page.locator('.key-state').inner_text()=='オフ'
  def clip(page,frame):

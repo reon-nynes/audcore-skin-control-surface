@@ -180,7 +180,8 @@ export function createMixerActions({
           epoch: initial.epoch,
           generation: getGeneration(),
         }),
-        before = new Set(source.sends.map((s) => s.discriminator));
+        before = new Set(source.sends.map((s) => s.discriminator)),
+        destinations = new Set(source.sends.map((s) => s.targetChannelId));
       check();
       await adapter.openMenu("AddSend", { target: channel, anchor });
       check();
@@ -198,6 +199,11 @@ export function createMixerActions({
           send: replacement.discriminator,
           destination: replacement.targetChannelId,
         };
+      if (destinations.has(replacement.targetChannelId)) {
+        await adapter.removeSend(target);
+        check();
+        return;
+      }
       for (const [field, property] of [
         ["level", "levelDb"],
         ["enabled", "enabled"],

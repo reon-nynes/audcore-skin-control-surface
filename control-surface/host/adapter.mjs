@@ -140,7 +140,16 @@ export function normalizeState(raw, revision, epoch) {
       else effectsByInstance.set(e.instance, e.effect_uuid);
     }
   for (const c of raw.channels) {
-    if (typeof c.chain_uuid !== "string" || channels.has(c.chain_uuid))
+    if (c.chain_uuid === null || c.chain_uuid === undefined) {
+      const error = Error("Waiting for new channel identity");
+      error.transient = true;
+      throw error;
+    }
+    if (
+      typeof c.chain_uuid !== "string" ||
+      !c.chain_uuid ||
+      channels.has(c.chain_uuid)
+    )
       throw Error("Ambiguous channel identity");
     const id = c.chain_uuid;
     channels.set(id, {
@@ -192,19 +201,36 @@ export function normalizeState(raw, revision, epoch) {
           s.dest.kind === "sidechain"
             ? effectsByInstance.get(s.dest.instance)
             : null;
+        const destination =
+            target ??
+            (s.dest.kind === "sidechain"
+              ? `sidechain:${effect || s.dest.instance}`
+              : s.dest.kind === "chain"
+                ? `channel-pending:${s.dest.id}`
+                : `output:${s.dest.pair ?? ""}`),
+          fallbackDiscriminator = `unkeyed:${destination}`,
+          duplicate =
+            c.sends.filter(
+              (other) => JSON.stringify(other.dest) === JSON.stringify(s.dest),
+            ).length > 1,
+          fallback = duplicate
+            ? `${fallbackDiscriminator}:index:${index}`
+            : fallbackDiscriminator;
         return {
           targetChannelId:
             target ??
             (s.dest.kind === "sidechain"
               ? `sidechain:${effect || "missing"}`
               : `output:${s.dest.pair ?? ""}`),
-          replayable: !!target || !!effect,
+          replayable:
+            typeof s.id === "string" && !!s.id && (!!target || !!effect),
           label: target
             ? null
             : s.dest.kind === "sidechain"
               ? raw.sidechainLabels?.[s.dest.instance] || "Missing sidechain"
               : raw.outputLabels?.[s.dest.pair]?.stereo || "Output",
-          discriminator: s.id,
+          discriminator: typeof s.id === "string" && s.id ? s.id : fallback,
+          fallbackDiscriminator,
           index,
           levelDb: s.level_db,
           enabled: s.enabled,
@@ -244,7 +270,9 @@ export function createHostAdapter(bridge) {
     },
     subscribeMeters: (f) => bridge.meters?.subscribe(f) || (() => {}),
     subscribeNotifications: (f) =>
-      bridge.notifications?.subscribe(f) || (() => {}),
+      bridge.notifications?.subscribe((event) =>
+        f({ ...event, type: event.type ?? event.level }),
+      ) || (() => {}),
     beginEdit: () => bridge.history.beginEdit(),
     endEdit: () => bridge.history.endEdit(),
     channelTarget(id) {

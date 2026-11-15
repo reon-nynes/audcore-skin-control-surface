@@ -41,6 +41,7 @@ const paths = {
     "M3 5h18v14H3zM6 9h1m3 0h1m3 0h1m3 0h1M6 13h1m3 0h1m3 0h1m3 0h1M7 16h10",
   record:
     "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8",
+  mute: "M12 4a8 8 0 1 0 0 16 8 8 0 0 0 0-16",
   volume: "M3 9v6h4l5 4V5L7 9zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14",
   play: "m8 4 12 8-12 8z",
   pause: "M8 5v14M16 5v14",
@@ -106,6 +107,19 @@ export function icon(name) {
   }
   path.setAttribute("d", paths[name] || paths.settings);
   svg.append(path);
+  if (name === "mute") {
+    const center = document.createElementNS(svg.namespaceURI, "circle");
+    for (const [key, value] of Object.entries({
+      class: "mute-center",
+      cx: 12,
+      cy: 12,
+      r: 4,
+      fill: "currentColor",
+      stroke: "none",
+    }))
+      center.setAttribute(key, value);
+    svg.append(center);
+  }
   return svg;
 }
 export function iconButton(name, label, handler, attributes = {}) {

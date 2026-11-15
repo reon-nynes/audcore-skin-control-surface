@@ -22,17 +22,34 @@ export function windowDragHandler(adapter, selector, onError) {
         sy = rect.height / Math.max(1, node.offsetHeight),
         scrollbar = getComputedStyle(node, "::-webkit-scrollbar"),
         right =
-          (node.offsetWidth - node.clientWidth ||
-            (node.scrollHeight > node.clientHeight &&
-            /auto|scroll/.test(style.overflowY)
-              ? parseFloat(scrollbar.width) || 7
-              : 0)) * sx,
+          (node.scrollHeight > node.clientHeight &&
+          /auto|scroll/.test(style.overflowY)
+            ? Math.max(
+                node.offsetWidth -
+                  node.clientWidth -
+                  parseFloat(style.borderLeftWidth) -
+                  parseFloat(style.borderRightWidth),
+                parseFloat(scrollbar.width) || 7,
+              )
+            : 0) * sx,
         bottom =
-          (node.offsetHeight - node.clientHeight ||
-            (node.scrollWidth > node.clientWidth &&
-            /auto|scroll/.test(style.overflowX)
-              ? parseFloat(scrollbar.height) || 7
-              : 0)) * sy;
+          (node.scrollWidth > node.clientWidth &&
+          /auto|scroll/.test(style.overflowX)
+            ? Math.max(
+                node.offsetHeight -
+                  node.clientHeight -
+                  parseFloat(style.borderTopWidth) -
+                  parseFloat(style.borderBottomWidth),
+                parseFloat(scrollbar.height) || 7,
+              )
+            : 0) * sy;
+      if (
+        event.clientX < rect.left ||
+        event.clientX >= rect.right ||
+        event.clientY < rect.top ||
+        event.clientY >= rect.bottom
+      )
+        continue;
       if (
         event.clientX >= rect.right - right ||
         event.clientY >= rect.bottom - bottom

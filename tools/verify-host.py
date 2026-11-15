@@ -28,11 +28,18 @@ with sync_playwright() as p:
     page.on('pageerror', lambda error: errors.append(str(error)))
     report['tracks'] = page.locator('.channel-strip').count()
     report['initial_status'] = page.locator('#status').inner_text()
-    # Playwright's default attached context handles exports; REA cancels them by design.
-    with page.expect_download() as download:
-        page.get_by_role('button', name=re.compile(r'^(Export|导出|エクスポート)$')).click()
+    # This verifier supplies a file handle; the separate native acceptance check
+    # exercises the actual OS dialog. No Chromium download path exists in the skin.
+    def export_to(path):
+        page.evaluate('''()=>{window.__qaOriginalPicker=window.showSaveFilePicker;window.__qaSavedText=null;window.showSaveFilePicker=async options=>({name:options.suggestedName,createWritable:async()=>({write:async text=>window.__qaSavedText=text,close:async()=>{}})})}''')
+        try:
+            page.get_by_role('button',name=re.compile(r'^(Export|导出|エクスポート)$')).click()
+            page.wait_for_function('typeof window.__qaSavedText==="string"')
+            path.write_text(page.evaluate('__qaSavedText'),encoding='utf-8')
+        finally:
+            page.evaluate('()=>{window.showSaveFilePicker=window.__qaOriginalPicker;delete window.__qaOriginalPicker}')
     exported = output / 'native-export.audctl'
-    download.value.save_as(exported)
+    export_to(exported)
     project = json.loads(exported.read_text(encoding='utf-8'))
     report['exported_buttons'] = [{'text': b['text'], 'on': b.get('on'), 'off': b.get('off')} for b in project['buttons']]
     if args.import_project:
@@ -56,10 +63,8 @@ with sync_playwright() as p:
         audio_calls='__qaCalls.filter(m=>/^(channel|effect|transport)\\.set/.test(m)).length'
         report['import_audio_calls'] = page.evaluate(audio_calls)
         report['import_icons'] = page.locator('.key-icon').count()
-        with page.expect_download() as download:
-            page.get_by_role('button', name=re.compile(r'^(Export|导出|エクスポート)$')).click()
         roundtrip = output / 'native-roundtrip.audctl'
-        download.value.save_as(roundtrip)
+        export_to(roundtrip)
         restored = json.loads(roundtrip.read_text(encoding='utf-8'))
         assert restored == expected, 'Native file round trip changed surface state or embedded assets'
         assert report['import_audio_calls'] == 0

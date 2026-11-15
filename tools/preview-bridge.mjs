@@ -46,6 +46,8 @@ export async function bootPreview() {
         return () => (listener = undefined);
       },
       async resync() {
+        for (const c of raw.channels)
+          if (c.chain_uuid === null) c.chain_uuid = crypto.randomUUID();
         emit("snapshot", { state: structuredClone(raw) });
       },
     },
@@ -92,7 +94,9 @@ export async function bootPreview() {
       },
       async minimize() {},
       async toggleMaximize() {},
-      async close() {},
+      async close() {
+        calls.push({ method: "window.close" });
+      },
       async getBounds() {
         return { width: innerWidth, height: innerHeight };
       },
@@ -208,6 +212,30 @@ export async function bootPreview() {
       calls.push({ method: `menu.open${kind}`, args });
     };
   window.audcore = bridge;
+  // Development-only file dialog stand-in. Download solely transports QA artifacts
+  // to the existing headless verifiers; production uses the real OS save picker.
+  window.showSaveFilePicker = async (options) => ({
+    name: options.suggestedName,
+    createWritable: async () => {
+      let text;
+      return {
+        write: async (value) => (text = value),
+        close: async () => {
+          const url = URL.createObjectURL(
+              new Blob([text], { type: "application/json" }),
+            ),
+            a = document.createElement("a");
+          a.href = url;
+          a.download = options.suggestedName;
+          document.body.append(a);
+          a.click();
+          a.remove();
+          setTimeout(() => URL.revokeObjectURL(url), 30000);
+        },
+        abort: async () => {},
+      };
+    },
+  });
   window.previewHost = {
     calls,
     notify(event) {

@@ -1,5 +1,10 @@
 // Host language owns interface copy. User names, button text and assets stay verbatim.
 const messages = {
+  "Hide audcore": ["隐藏声核窗口", "Audcoreを隠す"],
+  "Save dialog is not available in this browser": [
+    "当前浏览器不支持保存对话框",
+    "このブラウザーでは保存ダイアログを利用できません",
+  ],
   "Surface scale (%)": ["控制面板缩放 (%)", "サーフェスの拡大率 (%)"],
   "Add channel": ["添加轨道", "チャンネルを追加"],
   "Move spacer": ["移动间隔", "スペーサーを移動"],

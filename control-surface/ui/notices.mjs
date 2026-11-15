@@ -70,7 +70,7 @@ export function mountNotices(root, { adapter, onError }) {
       if (event.type === "recording_saved") model.show(event);
       if (
         event.type === "recording_expired" &&
-        model.get()?.token === event.token
+        (event.token === undefined || model.get()?.token === event.token)
       )
         model.dismiss();
     },

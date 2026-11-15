@@ -24,6 +24,19 @@ export function reconcileMixer(project, hostState) {
     );
     layout.sendSlots ??= [];
     for (const send of c.sends || []) {
+      if (
+        send.fallbackDiscriminator &&
+        send.discriminator !== send.fallbackDiscriminator
+      )
+        layout.sendSlots = layout.sendSlots.map((id) =>
+          id === send.fallbackDiscriminator
+            ? layout.sendSlots.includes(send.discriminator)
+              ? null
+              : send.discriminator
+            : id,
+        );
+    }
+    for (const send of c.sends || []) {
       if (layout.sendSlots.includes(send.discriminator)) continue;
       const gap = layout.sendSlots.indexOf(null);
       if (gap >= 0) layout.sendSlots[gap] = send.discriminator;

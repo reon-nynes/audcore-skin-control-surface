@@ -54,7 +54,7 @@ if (!host) {
   showError(t("Open this skin in audcore."));
 } else {
   const adapter = createHostAdapter(host),
-    store = createHostStore(adapter);
+    store = createHostStore(adapter, { onError: showError });
   adapter.currentState = () => store.getState();
   let shellView, noticeView;
   let project,
@@ -233,7 +233,16 @@ if (!host) {
           recovery?.allowReplacement();
           commitProject(replacement);
         };
-        const files = createFileActions({ getProject, replaceProject });
+        const files = createFileActions({
+          getProject,
+          replaceProject,
+          onSaved: (name, id) => {
+            if (project.id === id) {
+              sourceName = name;
+              persist();
+            }
+          },
+        });
         const onAddButton = () => {
           const button = createButton("toggle");
           editProject((p) => ({ ...p, buttons: [...p.buttons, button] }));
@@ -316,7 +325,7 @@ if (!host) {
         );
         await resources.add(
           store.subscribe(({ after, reason, error }) => {
-            if (reason === "gap")
+            if (reason === "gap" && !error?.transient)
               showError(error || Error("Waiting for audcore state"));
             if (after.ready) {
               const next = reconcileMixer(project, after);

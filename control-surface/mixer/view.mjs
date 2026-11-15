@@ -27,7 +27,7 @@ export function mountMixer(
   const controls = new Map();
   root.onpointerdown = windowDragHandler(
     adapter,
-    ".mixer,.channel-strip,.channel-routing,.fx-list,.fx-empty,.fx-delay,.send-list,.send-empty,.mixer-spacer",
+    ".mixer,.channel-strip,.channel-routing,.fx-list,.fx-empty,.fx-delay,.send-list,.send-empty,.send-add-slot,.mixer-spacer",
     onError,
   );
   let dragging = false;
@@ -525,12 +525,10 @@ export function mountMixer(
       for (let slot = 0; slot < sendSlots.length; slot++) {
         if (slot === plusSlot && sendSlots[slot] === null) {
           sends.append(
-            iconButton(
-              "plus",
-              t("Add send"),
-              (e) => menu("AddSend", c, e.currentTarget),
+            el(
+              "div",
               {
-                class: "add-send",
+                class: "send-add-slot",
                 "data-drop-kind": "send",
                 "data-channel": c.id,
                 "data-slot": slot,
@@ -539,6 +537,12 @@ export function mountMixer(
                   c.sends.map((s) => s.discriminator),
                 ),
               },
+              iconButton(
+                "plus",
+                t("Add send"),
+                (e) => menu("AddSend", c, e.currentTarget),
+                { class: "add-send" },
+              ),
             ),
           );
           continue;
@@ -760,7 +764,7 @@ export function mountMixer(
         ),
         record,
         iconButton(
-          "record",
+          "mute",
           t("{name} mute", { name: c.name }),
           () => send({ kind: "channel.mute", channel: c.id, value: !c.muted }),
           {

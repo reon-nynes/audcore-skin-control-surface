@@ -302,6 +302,10 @@ export function mountShell(
         popup = popup === "layout" ? null : "layout";
         renderPopover();
       }),
+      iconButton("tracks", t("Tracks"), () => {
+        popup = popup === "tracks" ? null : "tracks";
+        renderPopover();
+      }),
     );
     if (canUndo())
       root.append(iconButton("undo", t("Undo surface edit"), onUndo));
@@ -318,15 +322,8 @@ export function mountShell(
         () => safe(() => adapter.bridge.settings.open()),
         { class: "icon-button host-settings" },
       ),
-      iconButton(
-        [...state.channels.values()].some((c) => c.hidden)
-          ? "tracksHidden"
-          : "tracks",
-        t("Tracks"),
-        () => {
-          popup = popup === "tracks" ? null : "tracks";
-          renderPopover();
-        },
+      iconButton("tracksHidden", t("Hide audcore"), () =>
+        safe(() => adapter.window.close()),
       ),
     );
     root.onpointerdown = (e) => {

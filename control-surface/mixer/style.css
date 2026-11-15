@@ -384,7 +384,9 @@
 }
 .add-effect,
 .add-send {
-  width: 100%;
+  width: 32px;
+  margin-left: auto;
+  margin-right: auto;
   height: 24px;
   min-height: 24px;
   padding: 0;
@@ -403,6 +405,14 @@
 .send-empty {
   height: 24px;
   min-height: 24px;
+}
+.send-add-slot {
+  height: 24px;
+  min-height: 24px;
+  flex: none;
+}
+.mute-button.muted .mute-center {
+  display: none;
 }
 .send-list .add-send {
   flex: none;

@@ -1,6 +1,15 @@
 import { parseProject, serializeProject, LIMITS } from "../project/codec.mjs";
 import { createProject } from "../project/model.mjs";
-export function createFileActions({ getProject, replaceProject }) {
+export function createFileActions({
+  getProject,
+  replaceProject,
+  savePicker = (options) => {
+    if (typeof globalThis.showSaveFilePicker !== "function")
+      throw Error("Save dialog is not available in this browser");
+    return globalThis.showSaveFilePicker(options);
+  },
+  onSaved = () => {},
+}) {
   return {
     async importFile(file) {
       if (!file || file.size > LIMITS.file)
@@ -9,20 +18,35 @@ export function createFileActions({ getProject, replaceProject }) {
       await replaceProject(next, file.name);
       return next;
     },
-    exportProject() {
+    async exportProject() {
       const project = getProject(),
         text = serializeProject(project);
-      const url = URL.createObjectURL(
-        new Blob([text], { type: "application/json" }),
-      );
-      const a = document.createElement("a");
-      a.href = url;
-      a.download = `${project.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_") || "surface"}.audctl`;
-      document.body.append(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 30000);
-      return text;
+      let writable;
+      try {
+        const handle = await savePicker({
+          suggestedName: `${project.name.replace(/[<>:"/\\|?*\x00-\x1f]/g, "_") || "surface"}.audctl`,
+          types: [
+            {
+              description: "Audcore control surface",
+              accept: { "application/json": [".audctl"] },
+            },
+          ],
+        });
+        writable = await handle.createWritable();
+        await writable.write(text);
+        await writable.close();
+        writable = undefined;
+        onSaved(handle.name, project.id);
+        return text;
+      } catch (error) {
+        if (writable) {
+          try {
+            await writable.abort?.();
+          } catch {}
+        }
+        if (error.name === "AbortError") return null;
+        throw error;
+      }
     },
     newProject(hostState) {
       return replaceProject(createProject(hostState), "");

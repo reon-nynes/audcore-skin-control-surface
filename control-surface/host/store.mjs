@@ -23,7 +23,10 @@ export function createEpochGuard(store) {
     },
   };
 }
-export function createHostStore(adapter) {
+export function createHostStore(
+  adapter,
+  { onError = (error) => globalThis.reportError?.(error) } = {},
+) {
   let state = {
     ready: false,
     revision: 0,
@@ -41,8 +44,13 @@ export function createHostStore(adapter) {
   function publish(next, reason, error) {
     const before = state;
     state = next;
-    for (const listener of listeners)
-      listener({ before, after: state, reason, error });
+    for (const listener of listeners) {
+      try {
+        listener({ before, after: state, reason, error });
+      } catch (failure) {
+        onError(failure);
+      }
+    }
   }
   function suspend(error) {
     if (resyncing) return;

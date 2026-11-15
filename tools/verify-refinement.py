@@ -19,7 +19,7 @@ with sync_playwright() as p:
   assert page.locator('.mixer-drop-cue:visible').count()==1 and page.locator('.mixer-drag-ghost').count()==0
   assert strip.locator('.effect-row').evaluate_all('es=>es.map(e=>e.getBoundingClientRect().y)')==before
   page.mouse.up();frame();assert strip.locator('.effect-row').count()==3
-  sends=strip.locator('.send-list');assert sends.evaluate('e=>{const rows=[...e.children];const plus=rows.findIndex(e=>e.classList.contains("add-send"));return rows[plus+1]?.classList.contains("send-row")}')
+  sends=strip.locator('.send-list');assert sends.evaluate('e=>{const rows=[...e.children];const plus=rows.findIndex(e=>e.classList.contains("send-add-slot"));return rows[plus+1]?.classList.contains("send-row")}')
   print('PASS one non-layout drag cue, stable occupied insertion and adjacent send +')
   # Native track settings and true host visibility.
   page.locator('.channel-footer').first.click();assert page.evaluate('previewHost.calls.at(-1).method')=='menu.openChannelSettings'

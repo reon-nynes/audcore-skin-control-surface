@@ -63,3 +63,40 @@ test("selecting a different send replaces the old route, preserving absolute lev
   );
   actions.dispose();
 });
+test("current or existing destination leaves the old send untouched", async () => {
+  for (const duplicate of [false, true]) {
+    const host = state(),
+      c = [...host.channels.values()].find((c) => c.sends.length > 1),
+      old = c.sends[0],
+      existing = c.sends[duplicate ? 1 : 0];
+    let project = reconcileMixer(createProject(host), host),
+      writes = [];
+    const adapter = {
+      openMenu: async () => {
+        if (duplicate)
+          c.sends.push({
+            ...existing,
+            discriminator: "duplicate-new",
+            index: c.sends.length,
+          });
+      },
+      removeSend: async (t) => {
+        writes.push(["remove", t.send]);
+        c.sends = c.sends.filter((s) => s.discriminator !== t.send);
+      },
+      moveSend: async () => writes.push("move"),
+      setSendValue: async () => writes.push("set"),
+    };
+    const actions = createMixerActions({
+      store: { getState: () => host, subscribe: () => () => {} },
+      adapter,
+      getProject: () => project,
+      editProject: (f) => (project = f(structuredClone(project))),
+      getGeneration: () => 0,
+    });
+    await actions.selectSend({ channel: c.id, send: old.discriminator }, {});
+    assert.ok(c.sends.some((s) => s.discriminator === old.discriminator));
+    assert.deepEqual(writes, duplicate ? [["remove", "duplicate-new"]] : []);
+    actions.dispose();
+  }
+});
