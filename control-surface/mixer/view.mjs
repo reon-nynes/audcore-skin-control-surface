@@ -119,6 +119,45 @@ export function mountMixer(
     onKeyboard: actions.keyboard,
     canDrop: actions.canDrop,
   });
+  const removals = new Set();
+  function bindDelete(row, payload) {
+    row.addEventListener(
+      "pointerdown",
+      (e) => {
+        if (e.button === 0 && e.altKey) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      true,
+    );
+    row.addEventListener(
+      "dblclick",
+      (e) => {
+        if (e.altKey) {
+          e.preventDefault();
+          e.stopPropagation();
+        }
+      },
+      true,
+    );
+    row.addEventListener(
+      "click",
+      (e) => {
+        if (!e.altKey || e.button !== 0) return;
+        e.preventDefault();
+        e.stopPropagation();
+        const key = `${payload.kind}:${payload.channel}:${payload.id}`;
+        if (removals.has(key)) return;
+        removals.add(key);
+        safe(() => actions.remove(payload)).finally(() => {
+          removals.delete(key);
+          render();
+        });
+      },
+      true,
+    );
+  }
   function bindDivider(node, routing) {
     const save = (ratio) =>
       editProject((p) => ({ ...p, mixer: { ...p.mixer, fxRatio: ratio } }));
@@ -467,6 +506,13 @@ export function mountMixer(
               }),
             );
           row.append(dot, name);
+          bindDelete(row, {
+            kind: "effect",
+            channel: c.id,
+            id: instance,
+            epoch: state.epoch,
+            generation: getGeneration(),
+          });
           row.oncontextmenu = (e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -642,6 +688,13 @@ export function mountMixer(
         });
         bindSendLevel(level, c, s);
         row.append(enable, label, level);
+        bindDelete(row, {
+          kind: "send",
+          channel: c.id,
+          id: s.discriminator,
+          epoch: state.epoch,
+          generation: getGeneration(),
+        });
         const levelHover = (e) => {
           const bounds = row.getBoundingClientRect();
           row.classList.toggle(

@@ -347,6 +347,16 @@ export function createHostAdapter(bridge) {
         ]),
       );
     },
+    removeEffect({ channel, instance }) {
+      const c = this.channelTarget(channel),
+        e = c.effects.find((e) => e.instance === instance);
+      if (!e) throw Error("Effect is missing");
+      return bridge.effect.remove(
+        c.identity.id,
+        e.identity.instance,
+        e.identity,
+      );
+    },
     moveEffect({ channel, instance }, index) {
       const c = this.channelTarget(channel),
         e = c.effects.find((e) => e.instance === instance);

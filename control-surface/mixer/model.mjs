@@ -57,7 +57,7 @@ export function planSlotDrop(
   id,
   slot,
   order,
-  { copy = false, insert } = {},
+  { copy = false, insert, direction = 1 } = {},
 ) {
   if (!Number.isInteger(slot) || slot < 0 || slot > 127)
     throw Error("Invalid display slot");
@@ -65,21 +65,36 @@ export function planSlotDrop(
   while (next.length <= slot) next.push(null);
   const from = copy ? -1 : next.indexOf(id);
   if (!copy && from < 0) throw Error("Dragged item is missing");
-  if (insert && next[slot] !== null && from !== slot) {
-    let destination = slot + (insert === "after" ? 1 : 0);
-    if (from >= 0) {
-      next.splice(from, 1);
-      if (from < destination) destination--;
+  if (insert && next[slot] !== null) {
+    if (from === slot) return { slots: next, index: null };
+    let destination =
+      slot +
+      (direction === 1
+        ? insert === "after"
+          ? 1
+          : 0
+        : insert === "before"
+          ? -1
+          : 0);
+    if (from >= 0) next[from] = null;
+    let gap = destination;
+    while (gap >= 0 && gap < next.length && next[gap] !== null)
+      gap += direction;
+    if (gap < 0 || gap >= next.length) {
+      if (next.length >= 128 || destination >= 128)
+        throw Error("Too many display slots");
+      if (direction === -1) {
+        next.unshift(null);
+        destination++;
+        gap = 0;
+      } else {
+        while (next.length <= gap) next.push(null);
+      }
     }
-    next.splice(destination, 0, id);
-    if (copy) {
-      const gap = next.findIndex(
-        (value, index) => index > destination && value === null,
-      );
-      if (gap >= 0) next.splice(gap, 1);
-    }
-    while (next.length > 128 && next.at(-1) === null) next.pop();
     if (next.length > 128) throw Error("Too many display slots");
+    for (let pos = gap; pos !== destination; pos -= direction)
+      next[pos] = next[pos - direction];
+    next[destination] = id;
     const index = next.filter((x) => x === id || order.includes(x)).indexOf(id);
     return {
       slots: next,
@@ -102,6 +117,23 @@ export function planSlotDrop(
         ? next.filter((x) => x === id || known.has(x)).indexOf(id)
         : null,
   };
+}
+/** Close only the contiguous run adjoining a deleted item; gaps are boundaries. */
+export function removeDisplaySlot(slots, id, direction = 1) {
+  const next = [...slots];
+  let hole = next.indexOf(id);
+  if (hole < 0) return next;
+  next[hole] = null;
+  for (
+    let i = hole + direction;
+    i >= 0 && i < next.length && next[i] !== null;
+    i += direction
+  ) {
+    next[hole] = next[i];
+    next[i] = null;
+    hole = i;
+  }
+  return next;
 }
 export function reorderTracks(order, source, target, position) {
   const from = order.indexOf(source),

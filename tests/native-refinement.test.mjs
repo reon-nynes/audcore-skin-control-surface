@@ -13,16 +13,16 @@ import {
 import { createProject } from "../control-surface/project/model.mjs";
 import { validateProject } from "../control-surface/project/codec.mjs";
 import { state } from "./helpers/host.mjs";
-test("occupied insertion consumes the vacated cell without making extra rows or duplicates", () => {
+test("occupied insertion pushes only toward its next gap and keeps the vacated slot", () => {
   assert.deepEqual(
     planSlotDrop(["A", "B", "C"], "A", 1, ["A", "B", "C"], { insert: "after" }),
-    { slots: ["B", "A", "C"], index: 1 },
+    { slots: [null, "B", "A", "C"], index: 1 },
   );
   assert.deepEqual(
     planSlotDrop(["A", null, "B", "C"], "C", 0, ["A", "B", "C"], {
       insert: "before",
     }),
-    { slots: ["C", "A", null, "B"], index: 0 },
+    { slots: ["C", "A", "B", null], index: 0 },
   );
 });
 test("visibility follows host state on reconciliation and import, never saved overrides", () => {

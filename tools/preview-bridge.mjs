@@ -199,6 +199,14 @@ export async function bootPreview() {
   bridge.effect.openEditor = async () => {
     calls.push({ method: "effect.openEditor" });
   };
+  bridge.effect.remove = async (id, instance) => {
+    const c = channel(id),
+      index = c.rack.findIndex((e) => e.instance === instance);
+    if (index < 0) throw Error("Effect is missing");
+    c.rack.splice(index, 1);
+    calls.push({ method: "effect.remove", id, instance });
+    emit("patch", { changes: { channels: structuredClone(raw.channels) } });
+  };
   bridge.channel.removeSend = async (id, index) => {
     channel(id).sends.splice(index, 1);
     calls.push({ method: "channel.removeSend", id, index });

@@ -1,4 +1,4 @@
-import { planSlotDrop } from "./model.mjs";
+import { planSlotDrop, removeDisplaySlot } from "./model.mjs";
 import { createEpochGuard } from "../host/store.mjs";
 import { mixerItems, planMixerItemDrop } from "./presentation.mjs";
 const pluginKey = (e) =>
@@ -162,12 +162,46 @@ export function createMixerActions({
           payload.id,
           Number(node.dataset.slot),
           order,
-          { copy: id !== payload.channel, insert: node.dataset.insert },
+          {
+            copy: id !== payload.channel,
+            insert: node.dataset.insert,
+            direction: payload.kind === "send" ? -1 : 1,
+          },
         );
         return JSON.stringify(plan.slots) !== JSON.stringify(slots);
       } catch {
         return false;
       }
+    },
+    async remove(payload) {
+      const check = lease(payload);
+      check();
+      const channel = store.getState().channels.get(payload.channel);
+      if (!channel) throw Error("Channel is missing");
+      if (payload.kind === "effect")
+        await adapter.removeEffect({
+          channel: channel.id,
+          instance: payload.id,
+        });
+      else {
+        const send = channel.sends.find((s) => s.discriminator === payload.id);
+        if (!send) throw Error("Send is missing");
+        await adapter.removeSend({
+          channel: channel.id,
+          send: payload.id,
+          destination: send.targetChannelId,
+        });
+      }
+      check();
+      editProject((p) => {
+        const key = payload.kind === "effect" ? "fxSlots" : "sendSlots";
+        p.channels[channel.id][key] = removeDisplaySlot(
+          p.channels[channel.id][key] || [],
+          payload.id,
+          payload.kind === "send" ? -1 : 1,
+        );
+        return p;
+      });
     },
     async selectSend({ channel, send }, anchor) {
       const initial = store.getState(),
@@ -408,6 +442,7 @@ export function createMixerActions({
       const plan = planSlotDrop(slots, payload.id, slot, order, {
         copy,
         insert: node.dataset.insert,
+        direction: payload.kind === "send" ? -1 : 1,
       });
       if (copy) {
         const effect = source.effects.find((e) => e.instance === payload.id);
