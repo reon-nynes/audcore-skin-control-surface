@@ -12,9 +12,9 @@ User steering: defer final storage integration until the new audproject storage 
 
 ## Task 2: Visual and scroll corrections
 
-- [ ] Reproduce filler-induced scrollbars while splitting, full-width send text/right-half hover, row highlight, themes, icon/notice placement.
-- [ ] Fix actual/virtual content separation, live light theme, centered icons/notice and sidebar controls.
-- [ ] Browser workflows at narrow/normal, scales and both themes; commit.
+- [x] Reproduce filler-induced scrollbars while splitting, full-width send text/right-half hover, row highlight, themes, icon/notice placement.
+- [x] Fix actual/virtual content separation, live light theme, centered icons/notice and sidebar controls.
+- [x] Browser workflows at narrow/normal, scales and both themes; commit.
 
 ## Task 3: Audcore4110 native acceptance
 
