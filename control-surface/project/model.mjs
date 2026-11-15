@@ -17,6 +17,7 @@ export function createProject(
       ]),
     ),
     panel: {
+      scale: 1,
       mode: "docked",
       columns: 3,
       dockWidth: 360,

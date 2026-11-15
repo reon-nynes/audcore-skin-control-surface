@@ -109,6 +109,7 @@ export function validateProject(p) {
           key(s.beforeChannel)), "Invalid spacer configuration");
   }
   require(panel &&
+    number(panel.scale ?? 1, 0.5, 2) &&
     ["docked", "floating", "fullscreen"].includes(panel.mode) &&
     integer(panel.columns, 1, 32) &&
     number(panel.dockWidth, 120, 10000) &&

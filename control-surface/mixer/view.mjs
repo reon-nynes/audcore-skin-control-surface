@@ -1,4 +1,10 @@
-import { mixerItems, formatSendLevel, linkGroups } from "./presentation.mjs";
+import {
+  mixerItems,
+  formatSendLevel,
+  linkGroups,
+  fxDelay,
+} from "./presentation.mjs";
+import { windowDragHandler } from "../ui/window-drag.mjs";
 import { t } from "../ui/i18n.mjs";
 import { el, icon, iconButton, surfaceScale } from "../ui/dom.mjs";
 import { resolveOperation } from "../operations/catalog.mjs";
@@ -19,6 +25,11 @@ export function mountMixer(
   },
 ) {
   const controls = new Map();
+  root.onpointerdown = windowDragHandler(
+    adapter,
+    ".mixer,.channel-strip,.channel-routing,.fx-list,.fx-empty,.fx-delay,.send-list,.send-empty,.mixer-spacer",
+    onError,
+  );
   let dragging = false;
   const epochGuard = createEpochGuard(store);
   let levels = new Map(),
@@ -332,17 +343,27 @@ export function mountMixer(
         const gap = el("div", {
           class: "mixer-spacer",
           "data-spacer": item.spacer.id,
+          "data-mixer-item": `spacer:${item.spacer.id}`,
         });
         gap.style.width = `${item.width}px`;
         gap.style.flexBasis = `${item.width}px`;
-        gap.append(
-          iconButton(
-            "grip",
-            t("Configure spacer"),
-            () => onEditSpacer(item.spacer.id),
-            { class: "spacer-handle" },
-          ),
+        const handle = iconButton(
+          "grip",
+          t("Configure spacer"),
+          () => onEditSpacer(item.spacer.id),
+          {
+            class: "spacer-handle",
+            "aria-label": t("Move spacer"),
+            title: t("Move spacer"),
+          },
         );
+        drag.bind(handle, {
+          kind: "spacer",
+          id: item.spacer.id,
+          epoch: state.epoch,
+          generation: getGeneration(),
+        });
+        gap.append(handle);
         gap.oncontextmenu = (e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -355,6 +376,7 @@ export function mountMixer(
       const strip = el("section", {
         class: `channel-strip${c.alignRight ? " align-right" : ""}${c.muted ? " muted" : ""}`,
         "data-channel": c.id,
+        "data-mixer-item": `channel:${c.id}`,
         "aria-label": c.name,
       });
       strip.oncontextmenu = (e) => {
@@ -461,7 +483,7 @@ export function mountMixer(
             "data-slot": i,
             "data-order": JSON.stringify(c.effects.map((e) => e.instance)),
           });
-          if (i === Math.max(0, slots.findLastIndex((x) => x !== null) + 1))
+          if (i === Math.max(0, slots.findLastIndex((x) => x !== null) + 1)) {
             gap.append(
               iconButton(
                 "plus",
@@ -470,6 +492,18 @@ export function mountMixer(
                 { class: "add-effect" },
               ),
             );
+            const delay = fxDelay(c, state.raw);
+            if (delay) {
+              gap.classList.add("with-delay");
+              gap.append(
+                el("div", {
+                  class: `fx-delay${delay.high ? " high" : ""}`,
+                  text: delay.text,
+                  "aria-label": t("FX delay: {delay}", { delay: delay.text }),
+                }),
+              );
+            }
+          }
           fx.append(gap);
         }
       }

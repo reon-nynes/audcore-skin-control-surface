@@ -29,6 +29,8 @@ export function createMixerDrag(
   root,
   { onDrop, onKeyboard, onError, onActive, canDrop = () => true },
 ) {
+  const horizontal = (payload) =>
+    payload.kind === "track" || payload.kind === "spacer";
   const cue = document.createElement("div");
   cue.className = "mixer-drop-cue";
   cue.setAttribute("aria-hidden", "true");
@@ -51,15 +53,14 @@ export function createMixerDrag(
       node.draggable = false;
       node.setAttribute(
         "aria-keyshortcuts",
-        payload.kind === "track"
+        horizontal(payload)
           ? "Alt+ArrowLeft Alt+ArrowRight"
           : "Alt+ArrowUp Alt+ArrowDown",
       );
       node.onkeydown = (e) => {
-        const keys =
-          payload.kind === "track"
-            ? ["ArrowLeft", "ArrowRight"]
-            : ["ArrowUp", "ArrowDown"];
+        const keys = horizontal(payload)
+          ? ["ArrowLeft", "ArrowRight"]
+          : ["ArrowUp", "ArrowDown"];
         if (!e.altKey || !keys.includes(e.key)) return;
         e.preventDefault();
         e.stopPropagation();
@@ -97,20 +98,37 @@ export function createMixerDrag(
           }
           cue.hidden = true;
           drop = undefined;
-          const candidate = document
+          let candidate = document
             .elementFromPoint(ev.clientX, ev.clientY)
-            ?.closest(
-              payload.kind === "track" ? ".channel-strip" : "[data-drop-kind]",
-            );
+            ?.closest(horizontal(payload) ? ".mixer" : "[data-drop-kind]");
+          let boundary;
+          if (horizontal(payload) && candidate === root) {
+            const nodes = [...root.querySelectorAll("[data-mixer-item]")],
+              rects = nodes.map((n) => n.getBoundingClientRect());
+            let distance = Infinity;
+            for (let i = 0; i <= nodes.length; i++) {
+              const x =
+                i === 0
+                  ? rects[0]?.left
+                  : i === nodes.length
+                    ? rects.at(-1)?.right
+                    : (rects[i - 1].right + rects[i].left) / 2;
+              if (Math.abs(ev.clientX - x) < distance) {
+                distance = Math.abs(ev.clientX - x);
+                boundary = { x, beforeItem: nodes[i]?.dataset.mixerItem || "" };
+                candidate = nodes[Math.min(i, nodes.length - 1)];
+              }
+            }
+          }
           if (
             !candidate ||
             !root.contains(candidate) ||
-            (payload.kind !== "track" &&
+            (!horizontal(payload) &&
               candidate.dataset.dropKind !== payload.kind)
           )
             return;
           const rect = candidate.getBoundingClientRect(),
-            track = payload.kind === "track",
+            track = horizontal(payload),
             occupied = track || candidate.dataset.occupied === "true";
           const insert = occupied
             ? (
@@ -121,16 +139,16 @@ export function createMixerDrag(
               ? "after"
               : "before"
             : undefined;
-          const target = { dataset: { ...candidate.dataset, insert } };
+          const target = {
+            dataset: boundary
+              ? { beforeItem: boundary.beforeItem }
+              : { ...candidate.dataset, insert },
+          };
           if (!canDrop(payload, target)) return;
           drop = target;
           const bounds = visibleBounds(candidate),
             rootRect = root.getBoundingClientRect(),
-            left = track
-              ? insert === "after"
-                ? rect.right
-                : rect.left
-              : rect.left,
+            left = track ? boundary.x : rect.left,
             top = track
               ? rootRect.top
               : occupied && insert === "after"

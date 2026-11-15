@@ -36,7 +36,7 @@ with sync_playwright() as p:
   page.evaluate('previewHost.notify({type:"recording_saved",name:"Test recording.wav",token:"qa-recording"})')
   notice=page.locator('#notices');expect(notice).to_contain_text('Test recording.wav');page.get_by_role('button',name='Show folder',exact=True).click();assert page.evaluate('previewHost.calls.at(-1).method')=='recording.revealSaved';expect(notice).to_be_hidden(timeout=8000)
   print('PASS saved recording notice, native reveal and timed dismissal')
-  page.set_viewport_size({'width':320,'height':240});frame();assert page.locator('#toolbar').evaluate('e=>e.scrollHeight>e.clientHeight');page.locator('#toolbar').evaluate('e=>e.scrollTop=e.scrollHeight');expect(page.get_by_role('button',name='Close audcore window',exact=True)).to_be_visible()
+  page.set_viewport_size({'width':320,'height':240});frame();assert page.locator('#toolbar').evaluate('e=>e.scrollHeight>e.clientHeight');page.locator('#toolbar').evaluate('e=>e.scrollTop=e.scrollHeight');expect(page.get_by_role('button',name='Tracks',exact=True)).to_be_visible()
   assert page.locator('#status').inner_text()==''
   page.set_viewport_size({'width':1100,'height':750});frame();page.screenshot(path='.runtime/native-refinement.png')
   print('PASS compact sidebar controls remain reachable')

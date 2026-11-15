@@ -26,11 +26,17 @@ export function el(tag, attributes = {}, children = []) {
   return node;
 }
 const paths = {
+  tracks:
+    "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
+  tracksHidden:
+    "m2 2 20 20M9 5a12 12 0 0 1 3 0c6 0 10 7 10 7a19 19 0 0 1-4 4M6 6a24 24 0 0 0-4 6s4 7 10 7a12 12 0 0 0 5-1M9 9a4 4 0 0 0 6 6",
+  import: "M4 3h16v18H4V3M12 6v10m-4-4 4 4 4-4",
+  export: "M4 3h16v18H4V3M12 17V7m-4 4 4-4 4 4",
   recLabel:
     "M2 17V3H8Q13 3 13 7T8 11H2M8 11 14 17M27 3H18V17H27M18 10H25M39 4Q36 2 33 3Q29 5 29 10Q29 16 34 17Q37 18 39 15",
   link: "M10 14 14 10M8 16l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M16 8l1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0",
   settings:
-    "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1z",
+    "M9 2h6l.7 3 2.3 1.3 3-.8 3 5.2-2.2 2.1v2.4l2.2 2.1-3 5.2-3-.8-2.3 1.3-.7 3H9l-.7-3L6 21.7l-3 .8-3-5.2 2.2-2.1v-2.4L0 10.7l3-5.2 3 .8L8.3 5zM16 13a4 4 0 1 0-8 0 4 4 0 0 0 8 0",
   keyboard:
     "M3 5h18v14H3zM6 9h1m3 0h1m3 0h1m3 0h1M6 13h1m3 0h1m3 0h1m3 0h1M7 16h10",
   record:
@@ -51,7 +57,12 @@ const paths = {
 export function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   for (const [k, v] of Object.entries({
-    viewBox: name === "recLabel" ? "0 0 40 20" : "0 0 24 24",
+    viewBox:
+      name === "recLabel"
+        ? "0 0 40 20"
+        : name === "settings"
+          ? "-2 0 28 28"
+          : "0 0 24 24",
     width: 20,
     height: 20,
     fill: "none",
@@ -63,6 +74,36 @@ export function icon(name) {
   }))
     svg.setAttribute(k, v);
   const path = document.createElementNS(svg.namespaceURI, "path");
+  if (name === "mixer") {
+    for (const [x, y, color] of [
+      [4, 11, "#38b9ec"],
+      [12, 17, "#f3ad50"],
+      [20, 7, "#ef655e"],
+    ]) {
+      const line = document.createElementNS(svg.namespaceURI, "path");
+      line.setAttribute("d", `M${x} 2v20`);
+      line.setAttribute("stroke", color);
+      svg.append(line);
+      const knob = document.createElementNS(svg.namespaceURI, "circle");
+      knob.setAttribute("cx", x);
+      knob.setAttribute("cy", y);
+      knob.setAttribute("r", 2.3);
+      knob.setAttribute("fill", color);
+      knob.setAttribute("stroke", color);
+      svg.append(knob);
+    }
+    return svg;
+  }
+  if (name === "pause" || name === "play") {
+    path.setAttribute(
+      "d",
+      name === "pause" ? "M6 4h4v16H6zM14 4h4v16h-4z" : paths.play,
+    );
+    path.setAttribute("fill", "currentColor");
+    path.setAttribute("stroke", "none");
+    svg.append(path);
+    return svg;
+  }
   path.setAttribute("d", paths[name] || paths.settings);
   svg.append(path);
   return svg;

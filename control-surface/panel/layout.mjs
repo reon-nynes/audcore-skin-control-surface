@@ -1,3 +1,13 @@
+export function panelViewport(area, hostScale, scale = 1) {
+  const pixelScale = 0.75 * scale,
+    relativeScale = pixelScale / hostScale;
+  return {
+    width: area.width / relativeScale,
+    height: area.height / relativeScale,
+    relativeScale,
+    pixelScale,
+  };
+}
 export function packButtons(buttons, columns) {
   columns = Math.max(1, Math.floor(columns));
   const occupied = new Set(),

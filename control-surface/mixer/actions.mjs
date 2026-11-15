@@ -1,5 +1,6 @@
-import { planSlotDrop, reorderTracks } from "./model.mjs";
+import { planSlotDrop } from "./model.mjs";
 import { createEpochGuard } from "../host/store.mjs";
+import { mixerItems, planMixerItemDrop } from "./presentation.mjs";
 const pluginKey = (e) =>
   JSON.stringify([
     e?.identity.path,
@@ -73,6 +74,53 @@ export function createMixerActions({
       inspect();
     });
   }
+  const horizontal = (payload) =>
+    payload.kind === "track" || payload.kind === "spacer";
+  const keyForNode = (state, node) => {
+    if (Object.hasOwn(node.dataset, "beforeItem"))
+      return node.dataset.beforeItem || null;
+    const items = mixerItems(getProject(), state),
+      index = items.findIndex(
+        (i) => i.kind === "channel" && i.channel.id === node.dataset.channel,
+      ),
+      target = items[index + (node.dataset.insert === "after" ? 1 : 0)];
+    return target
+      ? `${target.kind}:${target.kind === "channel" ? target.channel.id : target.spacer.id}`
+      : null;
+  };
+  async function moveHorizontal(payload, beforeKey) {
+    const check = lease(payload);
+    check();
+    const state = store.getState(),
+      previous = getProject().mixer?.spacers || [],
+      plan = planMixerItemDrop(getProject(), state, payload, beforeKey);
+    if (
+      payload.kind === "track" &&
+      payload.order !== JSON.stringify([...state.channels.keys()])
+    )
+      throw Error("Track order changed");
+    if (
+      JSON.stringify(plan.order) !== JSON.stringify([...state.channels.keys()])
+    ) {
+      await adapter.reorderTracks(plan.order);
+      check();
+    }
+    if (JSON.stringify(plan.spacers) !== JSON.stringify(previous)) {
+      check();
+      editProject((p) => ({
+        ...p,
+        mixer: {
+          fxRatio: 0.72,
+          ...p.mixer,
+          spacers: plan.spacers.map((s) => ({
+            ...s,
+            ...p.mixer?.spacers?.find((current) => current.id === s.id),
+            beforeChannel: s.beforeChannel,
+          })),
+        },
+      }));
+    }
+  }
   return {
     canDrop(payload, node) {
       try {
@@ -84,17 +132,20 @@ export function createMixerActions({
           getGeneration() !== payload.generation
         )
           return false;
-        if (payload.kind === "track")
-          return (
-            JSON.stringify(
-              reorderTracks(
-                [...state.channels.keys()],
-                payload.channel,
-                id,
-                node.dataset.insert,
-              ),
-            ) !== JSON.stringify([...state.channels.keys()])
+        if (horizontal(payload)) {
+          const plan = planMixerItemDrop(
+            getProject(),
+            state,
+            payload,
+            keyForNode(state, node),
           );
+          return (
+            JSON.stringify(plan.order) !==
+              JSON.stringify([...state.channels.keys()]) ||
+            JSON.stringify(plan.spacers) !==
+              JSON.stringify(getProject().mixer?.spacers || [])
+          );
+        }
         if (payload.kind === "send" && id !== payload.channel) return false;
         const channel = state.channels.get(id),
           key = payload.kind === "effect" ? "fxSlots" : "sendSlots",
@@ -184,20 +235,32 @@ export function createMixerActions({
       });
     },
     async keyboard(payload, direction) {
+      if (horizontal(payload)) {
+        const keys = mixerItems(getProject(), store.getState()).map(
+            (i) =>
+              `${i.kind}:${i.kind === "channel" ? i.channel.id : i.spacer.id}`,
+          ),
+          key =
+            payload.kind === "track"
+              ? `channel:${payload.channel}`
+              : `spacer:${payload.id}`,
+          index = keys.indexOf(key);
+        if (
+          index < 0 ||
+          index + direction < 0 ||
+          index + direction >= keys.length
+        )
+          return;
+        return moveHorizontal(
+          payload,
+          keys[index + (direction > 0 ? 2 : -1)] || null,
+        );
+      }
       const check = lease(payload);
       check();
       const state = store.getState(),
         c = state.channels.get(payload.channel);
       if (!c) throw Error("Channel is missing");
-      if (payload.kind === "track") {
-        const order = [...state.channels.keys()],
-          target = order[order.indexOf(c.id) + direction];
-        if (target) {
-          await adapter.reorderTracks(reorderTracks(order, c.id, target));
-          check();
-        }
-        return;
-      }
       const key = payload.kind === "effect" ? "fxSlots" : "sendSlots",
         order =
           payload.kind === "effect"
@@ -228,22 +291,8 @@ export function createMixerActions({
       check();
       const state = store.getState(),
         targetId = node.dataset.channel;
-      if (payload.kind === "track") {
-        if (payload.order !== JSON.stringify([...state.channels.keys()]))
-          throw Error("Track order changed");
-        if (payload.channel !== targetId) {
-          await adapter.reorderTracks(
-            reorderTracks(
-              [...state.channels.keys()],
-              payload.channel,
-              targetId,
-              node.dataset.insert,
-            ),
-          );
-          check();
-        }
-        return;
-      }
+      if (horizontal(payload))
+        return moveHorizontal(payload, keyForNode(state, node));
       const source = state.channels.get(payload.channel),
         target = state.channels.get(targetId),
         slot = Number(node.dataset.slot);

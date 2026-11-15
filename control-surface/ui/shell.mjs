@@ -88,6 +88,22 @@ export function mountShell(
         safe(() => editProject((p) => ({ ...p, name: e.target.value }))),
     });
     body.append(field(t("Name"), name));
+    const scale = el("input", {
+      type: "number",
+      min: 50,
+      max: 200,
+      step: 5,
+      value: Math.round((p.panel.scale ?? 1) * 100),
+      "aria-label": t("Surface scale (%)"),
+    });
+    scale.onchange = () =>
+      safe(() =>
+        editProject((p) => ({
+          ...p,
+          panel: { ...p.panel, scale: Number(scale.value) / 100 },
+        })),
+      );
+    body.append(field(t("Surface scale (%)"), scale));
     for (const [key, label, min, max] of [
       ["rowHeight", "Cell height", 32, 1000],
       ["dockWidth", "Dock width", 120, 10000],
@@ -230,9 +246,16 @@ export function mountShell(
       if (input.files[0]) safe(() => fileActions.importFile(input.files[0]));
     };
     root.append(
-      iconButton("settings", t("Audcore menu"), (e) =>
+      iconButton("mixer", t("Audcore menu"), (e) =>
         safe(() =>
           adapter.openMenu("System", {
+            anchor: e.currentTarget.getBoundingClientRect(),
+          }),
+        ),
+      ),
+      iconButton("plus", t("Add channel"), (e) =>
+        safe(() =>
+          adapter.openMenu("AddChannel", {
             anchor: e.currentTarget.getBoundingClientRect(),
           }),
         ),
@@ -259,15 +282,22 @@ export function mountShell(
           "aria-label": t("Sample rate: {rate} kHz", { rate: rateText }),
           "data-rate": audio.sampleRate,
         },
-        [el("strong", { text: rateText }), el("span", { text: "kHz" })],
+        [
+          el("span", { class: "audio-rate", text: `${rateText}kHz` }),
+          el("span", {
+            class: "audio-buffer",
+            text: Number.isFinite(audio.bufferFrames)
+              ? `${audio.bufferFrames}f`
+              : "—f",
+          }),
+          el("span", {
+            class: "audio-latency",
+            text: Number.isFinite(audio.latencyMs)
+              ? `${Number(audio.latencyMs.toFixed(1))}ms`
+              : "—ms",
+          }),
+        ],
       ),
-      el("button", {
-        text: t("Tracks"),
-        onClick: () => {
-          popup = popup === "tracks" ? null : "tracks";
-          renderPopover();
-        },
-      }),
       iconButton("dock", t("Layout settings"), () => {
         popup = popup === "layout" ? null : "layout";
         renderPopover();
@@ -276,11 +306,10 @@ export function mountShell(
     if (canUndo())
       root.append(iconButton("undo", t("Undo surface edit"), onUndo));
     root.append(
-      el("button", { text: t("Import"), onClick: () => input.click() }),
-      el("button", {
-        text: t("Export"),
-        onClick: () => safe(() => fileActions.exportProject()),
-      }),
+      iconButton("import", t("Import"), () => input.click()),
+      iconButton("export", t("Export"), () =>
+        safe(() => fileActions.exportProject()),
+      ),
       input,
       el("span", { class: "toolbar-space" }),
       iconButton(
@@ -289,19 +318,16 @@ export function mountShell(
         () => safe(() => adapter.bridge.settings.open()),
         { class: "icon-button host-settings" },
       ),
-      el("div", { class: "window-controls" }, [
-        el("button", {
-          text: "−",
-          "aria-label": t("Minimize"),
-          onClick: () => safe(() => adapter.window.minimize()),
-        }),
-        iconButton("full", t("Maximize or restore"), () =>
-          safe(() => adapter.window.toggleMaximize()),
-        ),
-        iconButton("close", t("Close audcore window"), () =>
-          safe(() => adapter.window.close()),
-        ),
-      ]),
+      iconButton(
+        [...state.channels.values()].some((c) => c.hidden)
+          ? "tracksHidden"
+          : "tracks",
+        t("Tracks"),
+        () => {
+          popup = popup === "tracks" ? null : "tracks";
+          renderPopover();
+        },
+      ),
     );
     root.onpointerdown = (e) => {
       if (

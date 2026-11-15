@@ -1,5 +1,9 @@
 // Host language owns interface copy. User names, button text and assets stay verbatim.
 const messages = {
+  "Surface scale (%)": ["控制面板缩放 (%)", "サーフェスの拡大率 (%)"],
+  "Add channel": ["添加轨道", "チャンネルを追加"],
+  "Move spacer": ["移动间隔", "スペーサーを移動"],
+  "FX delay: {delay}": ["效果器延迟：{delay}", "FXレイテンシー：{delay}"],
   "Configure spacer": ["配置间隔", "スペーサーを設定"],
   "Spacer width": ["间隔宽度", "スペーサーの幅"],
   "Before track": ["放在轨道之前", "このトラックの前"],

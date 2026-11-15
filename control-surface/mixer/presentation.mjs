@@ -1,4 +1,81 @@
 export const SPACER_WIDTHS = [1 / 6, 1 / 4, 1 / 3, 1 / 2, 1];
+export function fxDelay(channel, raw) {
+  const rate = raw.audio?.sampleRate;
+  if (channel.fxBypass || !(rate > 0)) return null;
+  const samples = channel.effects.reduce((sum, e) => {
+    const value = raw.effectInfo?.[e.identity.instance]?.latencySamples;
+    return (
+      sum +
+      (!e.bypass && !e.offline && Number.isFinite(value) && value > 0
+        ? value
+        : 0)
+    );
+  }, 0);
+  if (!samples) return null;
+  const milliseconds = (samples * 1000) / rate;
+  return {
+    milliseconds,
+    text: `${Number(milliseconds.toFixed(1)) || "<0.1"}ms`,
+    high: milliseconds >= 10,
+  };
+}
+const itemKey = (item) =>
+  item.kind === "channel"
+    ? `channel:${item.channel.id}`
+    : `spacer:${item.spacer.id}`;
+export function planMixerItemDrop(project, state, payload, beforeKey) {
+  const items = mixerItems(project, state),
+    keys = items.map(itemKey),
+    source =
+      payload.kind === "track"
+        ? `channel:${payload.channel}`
+        : `spacer:${payload.id}`;
+  if (!keys.includes(source) || (beforeKey && !keys.includes(beforeKey)))
+    throw Error("Mixer item is missing");
+  const next = [...keys];
+  if (beforeKey !== source) {
+    next.splice(next.indexOf(source), 1);
+    next.splice(beforeKey ? next.indexOf(beforeKey) : next.length, 0, source);
+  }
+  if (JSON.stringify(keys) === JSON.stringify(next))
+    return {
+      order: [...state.channels.keys()],
+      spacers: structuredClone(project.mixer?.spacers || []),
+    };
+  const followingChannel = (list, key) =>
+    list
+      .slice(list.indexOf(key) + 1)
+      .find((k) => k.startsWith("channel:"))
+      ?.slice(8) || null;
+  let order = [...state.channels.keys()];
+  if (
+    payload.kind === "track" &&
+    JSON.stringify(keys) !== JSON.stringify(next)
+  ) {
+    const following = followingChannel(next, source);
+    order = order.filter((id) => id !== payload.channel);
+    order.splice(
+      following ? order.indexOf(following) : order.length,
+      0,
+      payload.channel,
+    );
+  }
+  const spacers = next
+    .filter((k) => k.startsWith("spacer:"))
+    .map((key) => {
+      const spacer = project.mixer.spacers.find(
+          (s) => `spacer:${s.id}` === key,
+        ),
+        after = followingChannel(next, key),
+        before = followingChannel(keys, key);
+      return {
+        ...spacer,
+        beforeChannel:
+          source === key || after !== before ? after : spacer.beforeChannel,
+      };
+    });
+  return { order, spacers };
+}
 export function formatSendLevel(value) {
   if (!Number.isFinite(value)) throw Error("Invalid send level");
   const text = value.toFixed(1);

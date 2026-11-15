@@ -1,6 +1,13 @@
 import { t } from "../ui/i18n.mjs";
 import { el, icon, iconButton, surfaceScale } from "../ui/dom.mjs";
-import { packButtons, fitPanel, fitGrid, snapButtonSpan } from "./layout.mjs";
+import {
+  packButtons,
+  fitPanel,
+  fitGrid,
+  snapButtonSpan,
+  panelViewport,
+} from "./layout.mjs";
+import { windowDragHandler } from "../ui/window-drag.mjs";
 export function mountPanel(
   root,
   {
@@ -26,6 +33,17 @@ export function mountPanel(
     cellHeight = 88;
   const keyNodes = new Map();
   const area = root.parentElement;
+  root.onpointerdown = windowDragHandler(
+    adapter,
+    ".surface-panel,.panel-body,.button-grid",
+    onError,
+  );
+  const viewport = () =>
+    panelViewport(
+      { width: area.clientWidth, height: area.clientHeight },
+      surfaceScale(area),
+      getProject().panel.scale ?? 1,
+    );
   function changePanel(update) {
     editProject((p) => ({ ...p, panel: { ...p.panel, ...update } }));
   }
@@ -36,10 +54,8 @@ export function mountPanel(
     e.preventDefault();
     const p = getProject(),
       panel = { ...p.panel, mode: getMode() },
-      rect = fitPanel(panel, {
-        width: area.clientWidth,
-        height: area.clientHeight,
-      }),
+      view = viewport(),
+      rect = fitPanel(panel, view),
       start = { x: e.clientX, y: e.clientY };
     gesture = { kind, rect, button, start };
     const target = e.currentTarget;
@@ -50,29 +66,26 @@ export function mountPanel(
         dy = (ev.clientY - start.y) / scale;
       if (kind === "dock") {
         result = {
-          dockWidth: Math.max(120, Math.min(area.clientWidth, rect.width - dx)),
+          dockWidth: Math.max(120, Math.min(view.width, rect.width - dx)),
         };
         root.style.width = `${result.dockWidth}px`;
-        root.style.left = `${area.clientWidth - result.dockWidth}px`;
-        area.style.setProperty("--dock-width", `${result.dockWidth}px`);
+        root.style.left = `${(view.width - result.dockWidth) * view.relativeScale}px`;
+        area.style.setProperty(
+          "--dock-width",
+          `${result.dockWidth * view.relativeScale}px`,
+        );
       }
       if (kind === "move") {
         result = {
           floating: {
             ...p.panel.floating,
             ...rect,
-            x: Math.max(
-              0,
-              Math.min(area.clientWidth - rect.width, rect.x + dx),
-            ),
-            y: Math.max(
-              0,
-              Math.min(area.clientHeight - rect.height, rect.y + dy),
-            ),
+            x: Math.max(0, Math.min(view.width - rect.width, rect.x + dx)),
+            y: Math.max(0, Math.min(view.height - rect.height, rect.y + dy)),
           },
         };
-        root.style.left = `${result.floating.x}px`;
-        root.style.top = `${result.floating.y}px`;
+        root.style.left = `${result.floating.x * view.relativeScale}px`;
+        root.style.top = `${result.floating.y * view.relativeScale}px`;
       }
       if (kind === "panel") {
         result = {
@@ -81,11 +94,11 @@ export function mountPanel(
             ...rect,
             width: Math.max(
               120,
-              Math.min(area.clientWidth - rect.x, rect.width + dx),
+              Math.min(view.width - rect.x, rect.width + dx),
             ),
             height: Math.max(
               100,
-              Math.min(area.clientHeight - rect.y, rect.height + dy),
+              Math.min(view.height - rect.y, rect.height + dy),
             ),
           },
         };
@@ -179,19 +192,23 @@ export function mountPanel(
     const p = getProject(),
       mode = getMode(),
       panel = { ...p.panel, mode },
-      rect = fitPanel(panel, {
-        width: area.clientWidth,
-        height: area.clientHeight,
-      });
+      view = viewport(),
+      rect = fitPanel(panel, view);
     area.dataset.panelMode = mode;
-    area.style.setProperty("--dock-width", `${rect.width}px`);
+    area.style.setProperty(
+      "--dock-width",
+      `${rect.width * view.relativeScale}px`,
+    );
     root.className = `surface-panel ${mode}`;
     Object.assign(root.style, {
-      left: `${rect.x}px`,
-      top: `${rect.y}px`,
+      left: `${rect.x * view.relativeScale}px`,
+      top: `${rect.y * view.relativeScale}px`,
       width: `${rect.width}px`,
       height: `${rect.height}px`,
+      transform: `scale(${view.relativeScale})`,
+      transformOrigin: "0 0",
     });
+    root.style.setProperty("--ui-scale", String(view.pixelScale));
     root.replaceChildren();
     const header = el("header", { class: "panel-header" });
     header.append(
@@ -382,7 +399,7 @@ export function mountPanel(
         "aria-label": t("Panel width"),
         "aria-orientation": "vertical",
         "aria-valuemin": 120,
-        "aria-valuemax": area.clientWidth,
+        "aria-valuemax": view.width,
         "aria-valuenow": Math.round(rect.width),
       });
       divider.onpointerdown = (e) => move(e, "dock");
@@ -393,7 +410,7 @@ export function mountPanel(
             dockWidth: Math.max(
               120,
               Math.min(
-                area.clientWidth,
+                view.width,
                 p.panel.dockWidth + (e.key === "ArrowLeft" ? 10 : -10),
               ),
             ),
@@ -414,37 +431,6 @@ export function mountPanel(
       handle.onpointerdown = (e) => move(e, "panel");
       root.append(handle);
     }
-    body.onpointerdown = (e) => {
-      const bounds = body.getBoundingClientRect();
-      const scrollbar = getComputedStyle(body, "::-webkit-scrollbar");
-      const scale = surfaceScale(body);
-      const rightGutter =
-        Math.max(
-          body.offsetWidth - body.clientWidth,
-          body.scrollHeight > body.clientHeight
-            ? parseFloat(scrollbar.width) || 7
-            : 0,
-        ) * scale;
-      const bottomGutter =
-        Math.max(
-          body.offsetHeight - body.clientHeight,
-          body.scrollWidth > body.clientWidth
-            ? parseFloat(scrollbar.height) || 7
-            : 0,
-        ) * scale;
-      const inContent =
-        e.clientX >= bounds.left &&
-        e.clientX < bounds.right - rightGutter &&
-        e.clientY >= bounds.top &&
-        e.clientY < bounds.bottom - bottomGutter;
-      if (
-        inContent &&
-        mode === "fullscreen" &&
-        e.button === 0 &&
-        (e.target === body || e.target === grid)
-      )
-        Promise.resolve(adapter.window.startDrag?.()).catch(onError);
-    };
     layoutGrid();
   }
   const observer = new ResizeObserver(() => {
