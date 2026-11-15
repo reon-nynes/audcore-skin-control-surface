@@ -13,11 +13,13 @@ Saved-recording events display the filename and native Show folder action for si
 Evidence:
 
 - 74 Node tests passed, including stable insertion, visibility authority, spacer validation, decimal formatting, notice replacement/expiry and paired visibility recording/replay.
-- 24 browser workflow groups passed: six refinement, seven mixer, six feedback and five prior panel/scale/language checks. Browser fixture calls are simulated and excluded from the archive.
+- 28 browser workflow groups passed: six refinement, seven mixer, six feedback, five prior panel/scale/language checks and four review regressions. Browser fixture calls are simulated and excluded from the archive.
 - Actual native check: nine equal82.5 CSS-pixel channels at100%, live44.1 kHz rate, actual A1/A3 link codes, nine REC glyphs, native hide/show through the retained track list. All native channel values exactly matched the captured state after restoration. No status/page errors. See [native report](refinement-native.json).
 - Import of deliberately stale cached visibility and reload recovery emitted0/0 audio or visibility setters, retained six icons and seven buttons, and restored the user's current surface afterward. See [file report](refinement-files.json).
 - Design drift: updated the earlier horizontal-toolbar/fullscreen wording to the explicitly requested sidebar; documented shared visibility and saved notices. Runtime tokens remain CSS-owned. Strict UI audit has0 findings. See [audit](refinement-audit.json).
 
-Run `node --test`; start `node tools/serve-preview.mjs`, then run `tools/verify-refinement.py`, `tools/verify-mixer.py`, `tools/verify-mixer-feedback.py`, and `tools/verify-preview.py --case all` with Python Playwright and installed Edge. Native file QA uses `tools/verify-host.py` against the disposable WebView2 debugger.
+Run `node --test`; start `node tools/serve-preview.mjs`, then run `tools/verify-refinement.py`, `tools/verify-mixer.py`, `tools/verify-mixer-feedback.py`, `tools/verify-refinement-review.py`, and `tools/verify-preview.py --case all` with Python Playwright and installed Edge. Native file QA uses `tools/verify-host.py` against the disposable WebView2 debugger.
 
 ![Mixer in the actual test copy](assets/native-mixer-1.5.png)
+
+The single fresh review found three Important issues and one Minor. The Important issues were reproduced failing, fixed in one pass, and verified with the full suite: saved trailing send gaps, stale panel after column-field blur, and cue clipping inside scaled scrollports. A fourth failing regression exposed an unreachable first send in a long saved gap list; auto margins now keep overflow scrollable. Deferred minor: at the128-slot limit with no leading cell available, Add send can be absent; a separate capacity affordance remains.

@@ -477,7 +477,6 @@ export function mountMixer(
       const stored = [
         ...(p.channels[c.id].sendSlots || c.sends.map((s) => s.discriminator)),
       ];
-      while (stored.length && stored.at(-1) === null) stored.pop();
       const rows = Math.max(
         1,
         Math.floor((routingBudget * (1 - ratio) - 5) / 24),

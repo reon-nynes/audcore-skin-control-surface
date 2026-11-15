@@ -1,3 +1,29 @@
+// Fixed overlays need the same clipping as the rows they describe, including
+// nested FX/send scrollports, mixer scrollbars and the scaled app viewport.
+function visibleBounds(element) {
+  const bounds = { left: 0, top: 0, right: innerWidth, bottom: innerHeight };
+  for (let node = element.parentElement; node; node = node.parentElement) {
+    const style = getComputedStyle(node),
+      rect = node.getBoundingClientRect(),
+      sx = rect.width / Math.max(1, node.offsetWidth),
+      sy = rect.height / Math.max(1, node.offsetHeight);
+    if (style.overflowX !== "visible") {
+      bounds.left = Math.max(bounds.left, rect.left + node.clientLeft * sx);
+      bounds.right = Math.min(
+        bounds.right,
+        rect.left + (node.clientLeft + node.clientWidth) * sx,
+      );
+    }
+    if (style.overflowY !== "visible") {
+      bounds.top = Math.max(bounds.top, rect.top + node.clientTop * sy);
+      bounds.bottom = Math.min(
+        bounds.bottom,
+        rect.top + (node.clientTop + node.clientHeight) * sy,
+      );
+    }
+  }
+  return bounds;
+}
 /** One fixed cue. Hovering never inserts or clones mixer content. */
 export function createMixerDrag(
   root,
@@ -98,23 +124,38 @@ export function createMixerDrag(
           const target = { dataset: { ...candidate.dataset, insert } };
           if (!canDrop(payload, target)) return;
           drop = target;
-          const bounds = root.getBoundingClientRect();
+          const bounds = visibleBounds(candidate),
+            rootRect = root.getBoundingClientRect(),
+            left = track
+              ? insert === "after"
+                ? rect.right
+                : rect.left
+              : rect.left,
+            top = track
+              ? rootRect.top
+              : occupied && insert === "after"
+                ? rect.bottom - 2
+                : rect.top,
+            right = left + (track ? 2 : rect.width),
+            bottom = track
+              ? rootRect.bottom
+              : top + (occupied ? 2 : rect.height),
+            clipped = {
+              left: Math.max(left, bounds.left),
+              top: Math.max(top, bounds.top),
+              right: Math.min(right, bounds.right),
+              bottom: Math.min(bottom, bounds.bottom),
+            };
+          if (clipped.right <= clipped.left || clipped.bottom <= clipped.top)
+            return;
           cue.className = `mixer-drop-cue ${track ? "track" : occupied ? "insert" : "slot"}`;
           cue.dataset.kind = track ? "track" : occupied ? "insert" : "slot";
-          if (track)
-            Object.assign(cue.style, {
-              left: `${insert === "after" ? rect.right : rect.left}px`,
-              top: `${bounds.top}px`,
-              width: "2px",
-              height: `${Math.max(0, bounds.height - (root.offsetHeight - root.clientHeight) * (bounds.width / Math.max(1, root.offsetWidth)))}px`,
-            });
-          else
-            Object.assign(cue.style, {
-              left: `${Math.max(bounds.left, rect.left)}px`,
-              top: `${occupied ? (insert === "after" ? rect.bottom - 2 : rect.top) : rect.top}px`,
-              width: `${Math.max(0, Math.min(bounds.right, rect.right) - Math.max(bounds.left, rect.left))}px`,
-              height: `${occupied ? 2 : rect.height}px`,
-            });
+          Object.assign(cue.style, {
+            left: `${clipped.left}px`,
+            top: `${clipped.top}px`,
+            width: `${clipped.right - clipped.left}px`,
+            height: `${clipped.bottom - clipped.top}px`,
+          });
           cue.hidden = false;
         };
         const finish = (ev) => {

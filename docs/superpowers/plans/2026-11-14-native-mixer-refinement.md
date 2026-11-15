@@ -13,17 +13,17 @@ Import/recovery sends no audio/visibility setters. No structural actions in scen
 
 ## Task 1: Stable models and drag feedback
 
-- [ ] Add tests that fail for same-track insertion row growth, host visibility authority, spacer widths/anchors/validation, decimal formatting and notification replacement/expiry.
-- [ ] Fix insertion plans and implement presentation/notice helpers; replace clone/pseudo drag cues with one fixed overlay, with no-op cues hidden. Render send+ adjacent to first populated send and preserve its drop target.
-- [ ] Run focused and full tests, browser hover geometry/cue tests; commit.
+- [x] Add tests that fail for same-track insertion row growth, host visibility authority, spacer widths/anchors/validation, decimal formatting and notification replacement/expiry.
+- [x] Fix insertion plans and implement presentation/notice helpers; replace clone/pseudo drag cues with one fixed overlay, with no-op cues hidden. Render send+ adjacent to first populated send and preserve its drop target.
+- [x] Run focused and full tests, browser hover geometry/cue tests; commit.
 
 ## Task 2: Native controls, sidebar and panel
 
-- [ ] Test sidebar, sample rate, direct settings, group/REC presentation, dot hover colors, tile-only editing/columns/state lamps, synced track list and saved notice expiry in the browser.
-- [ ] Implement shell/panel/mixer/main/adapter/localization/CSS changes, spacer configuration and backward-compatible project fields.
-- [ ] Run full unit/browser checks at narrow/normal dimensions, scales and languages; commit.
+- [x] Test sidebar, sample rate, direct settings, group/REC presentation, dot hover colors, tile-only editing/columns/state lamps, synced track list and saved notice expiry in the browser.
+- [x] Implement shell/panel/mixer/main/adapter/localization/CSS changes, spacer configuration and backward-compatible project fields.
+- [x] Run full unit/browser checks at narrow/normal dimensions, scales and languages; commit.
 
 ## Task 3: Native verification and delivery
 
-- [ ] Package1.5.0, verify production-only archive and imports. Install/update disposable copy; inspect actual controls, native state/group/recording deltas, saved notice listener and file recovery without audio writes. Do not overwrite current user surface or routing.
-- [ ] One fresh whole-change review, one regression-tested fix pass for Important/Critical findings, then finalize report, package digest and local commit. Native recording itself is not triggered automatically.
+- [x] Package1.5.0, verify production-only archive and imports. Install/update disposable copy; inspect actual controls, native state/group/recording deltas, saved notice listener and file recovery without audio writes. Do not overwrite current user surface or routing.
+- [x] One fresh whole-change review, one regression-tested fix pass for Important/Critical findings, then finalize report, package digest and local commit. Native recording itself is not triggered automatically.

@@ -578,10 +578,13 @@
   opacity: 0.45;
 }
 .send-list {
-  justify-content: flex-end;
+  justify-content: flex-start;
 }
 .send-list .add-send {
   margin-top: 0;
+}
+.send-list > :first-child {
+  margin-top: auto;
 }
 .effect-dot {
   --dot-color: var(--track-color);

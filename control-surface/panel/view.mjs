@@ -232,6 +232,10 @@ export function mountPanel(
         columns.blur();
       }
     };
+    columns.onblur = () => {
+      cancelAnimationFrame(frame);
+      frame = requestAnimationFrame(render);
+    };
     header.append(
       iconButton("edit", t("Edit surface"), () => setEditing(!isEditing()), {
         class: `icon-button panel-edit${isEditing() ? " selected" : ""}`,
