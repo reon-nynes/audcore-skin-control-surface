@@ -7,6 +7,23 @@ export async function bootPreview() {
     meterListener;
   const calls = [],
     notifications = new Set();
+  const documentData = new Map(
+    JSON.parse(sessionStorage.getItem("preview.document.storage") || "[]"),
+  );
+  const persistDocument = () =>
+    sessionStorage.setItem(
+      "preview.document.storage",
+      JSON.stringify([...documentData]),
+    );
+  const documentStorage = {
+    get: async (key) => structuredClone(documentData.get(key) ?? null),
+    set: async (key, value) => {
+      documentData.set(key, structuredClone(value));
+      persistDocument();
+    },
+    remove: async (key) => documentData.delete(key),
+    keys: async () => [...documentData.keys()],
+  };
   const emit = (type, payload) =>
     listener?.({ type, revision: ++revision, ...payload });
   const channel = (id) => {
@@ -65,7 +82,37 @@ export async function bootPreview() {
     },
     channel: {},
     effect: {},
-    history: { async beginEdit() {}, async endEdit() {} },
+    history: {
+      async beginEdit() {},
+      async endEdit() {},
+      async undo() {
+        calls.push({ method: "history.undo" });
+      },
+      async redo() {
+        calls.push({ method: "history.redo" });
+      },
+    },
+    document: {
+      storage: documentStorage,
+      async save() {
+        calls.push({ method: "document.save" });
+      },
+      async open() {
+        calls.push({ method: "document.open" });
+      },
+      async new() {
+        documentData.clear();
+        persistDocument();
+        raw.document = { name: "Untitled" };
+        calls.push({ method: "document.new" });
+        emit("snapshot", { state: structuredClone(raw) });
+      },
+    },
+    performance: {
+      async open() {
+        calls.push({ method: "performance.open" });
+      },
+    },
     notifications: {
       subscribe: (f) => (notifications.add(f), () => notifications.delete(f)),
     },

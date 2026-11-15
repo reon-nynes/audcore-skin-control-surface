@@ -27,7 +27,7 @@ export function mountMixer(
   const controls = new Map();
   root.onpointerdown = windowDragHandler(
     adapter,
-    ".mixer,.channel-strip,.channel-routing,.fx-list,.fx-empty,.fx-delay,.send-list,.send-empty,.send-add-slot,.mixer-spacer",
+    ".mixer,.channel-strip,.channel-routing,.fx-list,.fx-content,.fx-virtual,.fx-empty,.fx-delay,.send-list,.send-content,.send-virtual,.send-empty,.send-add-slot,.mixer-spacer",
     onError,
   );
   let dragging = false;
@@ -404,14 +404,20 @@ export function mountMixer(
         menu("InputContext", c, input);
       };
       const fx = el("div", { class: "fx-list" });
-      const slots = p.channels[c.id].fxSlots;
+      const fxContent = el("div", { class: "fx-content" }),
+        fxVirtual = el("div", { class: "fx-virtual" });
+      fx.append(fxContent, fxVirtual);
+      const slots = p.channels[c.id].fxSlots,
+        plusFxSlot = Math.max(0, slots.findLastIndex((x) => x !== null) + 1),
+        requiredFx = Math.max(slots.length, plusFxSlot + 1);
       const routingBudget = Math.max(64, root.clientHeight - 326),
         ratio = p.mixer?.fxRatio ?? 0.72;
       const fxCount = Math.min(
         128,
-        Math.max(maxSlots + 2, Math.floor((routingBudget * ratio) / 32)),
+        Math.max(requiredFx, Math.ceil(routingBudget / 32) + 2),
       );
       for (let i = 0; i < fxCount; i++) {
+        const container = i < requiredFx ? fxContent : fxVirtual;
         const instance = slots[i],
           effect = c.effects.find((e) => e.instance === instance);
         if (effect) {
@@ -466,9 +472,9 @@ export function mountMixer(
             e.stopPropagation();
             menu("Effect", { channel: c.id, instance }, row);
           };
-          fx.append(row);
+          container.append(row);
         } else if (instance)
-          fx.append(
+          container.append(
             el("div", {
               class: "effect-row missing",
               text: t("Missing effect"),
@@ -483,7 +489,7 @@ export function mountMixer(
             "data-slot": i,
             "data-order": JSON.stringify(c.effects.map((e) => e.instance)),
           });
-          if (i === Math.max(0, slots.findLastIndex((x) => x !== null) + 1)) {
+          if (i === plusFxSlot) {
             gap.append(
               iconButton(
                 "plus",
@@ -504,17 +510,18 @@ export function mountMixer(
               );
             }
           }
-          fx.append(gap);
+          container.append(gap);
         }
       }
-      const sends = el("div", { class: "send-list" });
+      const sends = el("div", { class: "send-list" }),
+        sendVirtual = el("div", { class: "send-virtual" }),
+        sendContent = el("div", { class: "send-content" });
+      sends.append(sendVirtual, sendContent);
       const stored = [
         ...(p.channels[c.id].sendSlots || c.sends.map((s) => s.discriminator)),
       ];
-      const rows = Math.max(
-        1,
-        Math.floor((routingBudget * (1 - ratio) - 5) / 24),
-      );
+      while (stored[0] === null) stored.shift();
+      const rows = Math.max(1, Math.ceil(routingBudget / 24));
       const leading = Math.min(
         Math.max(0, 128 - stored.length),
         Math.max(stored[0] === null ? 0 : 1, rows - stored.length),
@@ -522,9 +529,12 @@ export function mountMixer(
       const sendSlots = [...Array(leading).fill(null), ...stored];
       const first = sendSlots.findIndex((id) => id !== null),
         plusSlot = Math.max(0, (first < 0 ? sendSlots.length : first) - 1);
+      const requiredSendStart = Math.min(leading, plusSlot);
       for (let slot = 0; slot < sendSlots.length; slot++) {
+        const sendContainer =
+          slot < requiredSendStart ? sendVirtual : sendContent;
         if (slot === plusSlot && sendSlots[slot] === null) {
-          sends.append(
+          sendContainer.append(
             el(
               "div",
               {
@@ -551,7 +561,7 @@ export function mountMixer(
           s = c.sends.find((s) => s.discriminator === id);
         if (!s) {
           if (id) {
-            sends.append(
+            sendContainer.append(
               el("div", {
                 class: "send-row missing",
                 text: t("Missing send"),
@@ -560,7 +570,7 @@ export function mountMixer(
             );
             continue;
           }
-          sends.append(
+          sendContainer.append(
             el("div", {
               class: "send-empty",
               "data-drop-kind": "send",
@@ -632,12 +642,24 @@ export function mountMixer(
         });
         bindSendLevel(level, c, s);
         row.append(enable, label, level);
+        const levelHover = (e) => {
+          const bounds = row.getBoundingClientRect();
+          row.classList.toggle(
+            "level-hover",
+            e.clientX >= bounds.left + bounds.width / 2,
+          );
+        };
+        row.addEventListener("pointermove", levelHover);
+        row.addEventListener("pointerenter", levelHover);
+        row.addEventListener("pointerleave", () =>
+          row.classList.remove("level-hover"),
+        );
         row.oncontextmenu = (e) => {
           e.preventDefault();
           e.stopPropagation();
           menu("Send", { channel: c.id, send: s.discriminator }, row);
         };
-        sends.append(row);
+        sendContainer.append(row);
       }
       const routing = el("div", { class: "channel-routing" });
       const divider = el("div", {
@@ -819,6 +841,10 @@ export function mountMixer(
         }),
       });
   };
+  const sizeObserver = new ResizeObserver(() => {
+    if (!gesture && !dragging) render();
+  });
+  sizeObserver.observe(root);
   window.addEventListener("pagehide", hide);
   return {
     render,
@@ -826,6 +852,7 @@ export function mountMixer(
     dispose() {
       disposed = true;
       epochGuard.dispose();
+      sizeObserver.disconnect();
       drag.dispose();
       actions.dispose();
       cancelAnimationFrame(meterFrame);

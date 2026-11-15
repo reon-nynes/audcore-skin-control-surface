@@ -1,3 +1,4 @@
+from qa_surface import save_surface
 """Mixer regressions against explicit development bridge, never packaged."""
 import json
 from pathlib import Path
@@ -32,7 +33,7 @@ with sync_playwright() as p:
   print('PASS muted/offline presentation and distinct RMS/peak data')
   source=strips.nth(1).locator('.effect-name').first
   # Move first FX across another effect into empty slot; pointer drag has no HTML ghost/text selection.
-  target=strips.nth(1).locator('[data-drop-kind=effect]').last
+  target=strips.nth(1).locator('[data-drop-kind=effect][data-slot="5"]')
   before=page.evaluate('previewHost.calls.filter(c=>c.method==="effect.move").length')
   a=source.bounding_box();z=target.bounding_box()
   page.mouse.move(a['x']+20,a['y']+8);page.mouse.down();page.mouse.move(z['x']+20,z['y']+8,steps=10);page.mouse.up()
@@ -59,8 +60,7 @@ with sync_playwright() as p:
   # Divider persisted through export; resize all channel boundaries together.
   page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
   a=page.locator('.routing-divider').first.bounding_box();page.mouse.move(a['x']+20,a['y']+2);page.mouse.down();page.mouse.move(a['x']+20,a['y']-30,steps=5);page.mouse.up()
-  with page.expect_download() as dl:page.get_by_role('button',name='Export',exact=True).click()
-  out=Path('.runtime/mixer-preview.audctl');dl.value.save_as(out);saved=json.loads(out.read_text())
+  out=Path('.runtime/mixer-preview.audctl');saved=save_surface(page,out)
   assert saved['mixer']['fxRatio']!=.72
   # Track footer drag changes host order, including hidden channel order guards.
   a=strips.nth(1).locator('.channel-footer').bounding_box();z=strips.first.locator('.channel-footer').bounding_box()

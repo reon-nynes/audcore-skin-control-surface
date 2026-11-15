@@ -1,3 +1,4 @@
+from qa_surface import save_surface
 """Exercise an already-running disposable audcore WebView, without owning its process.
 
 Requires Python Playwright; no browser install is needed. Captures only the skin.
@@ -10,7 +11,7 @@ from pathlib import Path
 from playwright.sync_api import sync_playwright, expect
 
 parser = argparse.ArgumentParser()
-parser.add_argument('--endpoint', default='http://127.0.0.1:9337')
+parser.add_argument('--endpoint', default='http://127.0.0.1:9341')
 parser.add_argument('--output', default='.runtime/native-qa')
 parser.add_argument('--import-project')
 args = parser.parse_args()
@@ -29,16 +30,8 @@ with sync_playwright() as p:
     page.on('pageerror', lambda error: errors.append(str(error)))
     report['tracks'] = page.locator('.channel-strip').count()
     report['initial_status'] = page.locator('#status').inner_text()
-    # This verifier supplies a file handle; the separate native acceptance check
-    # exercises the actual OS dialog. No Chromium download path exists in the skin.
     def export_to(path):
-        page.evaluate('''()=>{window.__qaOriginalPicker=window.showSaveFilePicker;window.__qaSavedText=null;window.showSaveFilePicker=async options=>({name:options.suggestedName,createWritable:async()=>({write:async text=>window.__qaSavedText=text,close:async()=>{}})})}''')
-        try:
-            page.get_by_role('button',name=re.compile(r'^(Export|导出|エクスポート)$')).click()
-            page.wait_for_function('typeof window.__qaSavedText==="string"')
-            path.write_text(page.evaluate('__qaSavedText'),encoding='utf-8')
-        finally:
-            page.evaluate('()=>{window.showSaveFilePicker=window.__qaOriginalPicker;delete window.__qaOriginalPicker}')
+        return save_surface(page,path)
     exported = output / 'native-export.audctl'
     export_to(exported)
     project = json.loads(exported.read_text(encoding='utf-8'))

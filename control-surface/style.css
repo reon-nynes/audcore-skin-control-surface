@@ -21,6 +21,21 @@
   scrollbar-color: #64686b var(--surface);
   scrollbar-width: thin;
 }
+:root[data-theme="light"] {
+  color-scheme: light;
+  --background: #e7e9ec;
+  --surface: #f4f5f6;
+  --raised: #e0e4e8;
+  --border: #b4bdc5;
+  --text: #20262c;
+  --muted: #5d6872;
+  --accent: #007ea8;
+  --warning: #8a5900;
+  --danger: #b62f35;
+  --hover: #cfd7de;
+  --meter: #d7e0e7;
+  --fader: #ecf4f8;
+}
 * {
   box-sizing: border-box;
 }
@@ -401,9 +416,13 @@ button[aria-pressed="true"].selected {
 .recording-notice {
   position: absolute;
   z-index: 70;
-  left: 72px;
+  left: 50%;
+  transform: translateX(-50%);
+  width: max-content;
   top: 8px;
-  max-width: calc(100% - 80px);
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 16px);
+  overflow: auto;
   display: flex;
   align-items: center;
   gap: 8px;

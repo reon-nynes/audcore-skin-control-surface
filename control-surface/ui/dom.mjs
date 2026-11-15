@@ -26,6 +26,8 @@ export function el(tag, attributes = {}, children = []) {
   return node;
 }
 const paths = {
+  open: "M2 8V4h7l3 3h8v3M2 8h7l3 3h10l-4 10H2z",
+  save: "M3 3h14l4 4v14H3zM7 3v7h10V3M7 21v-8h10v8M14 5v3",
   tracks:
     "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
   tracksHidden:
@@ -36,7 +38,11 @@ const paths = {
     "M2 17V3H8Q13 3 13 7T8 11H2M8 11 14 17M27 3H18V17H27M18 10H25M39 4Q36 2 33 3Q29 5 29 10Q29 16 34 17Q37 18 39 15",
   link: "M10 14 14 10M8 16l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M16 8l1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0",
   settings:
-    "M9 2h6l.7 3 2.3 1.3 3-.8 3 5.2-2.2 2.1v2.4l2.2 2.1-3 5.2-3-.8-2.3 1.3-.7 3H9l-.7-3L6 21.7l-3 .8-3-5.2 2.2-2.1v-2.4L0 10.7l3-5.2 3 .8L8.3 5zM16 13a4 4 0 1 0-8 0 4 4 0 0 0 8 0",
+    Array.from({ length: 32 }, (_, i) => {
+      const a = -Math.PI / 2 + (i * Math.PI) / 16,
+        r = i % 4 === 1 || i % 4 === 2 ? 10 : 8;
+      return `${i ? "L" : "M"}${(12 + Math.cos(a) * r).toFixed(3)} ${(12 + Math.sin(a) * r).toFixed(3)}`;
+    }).join(" ") + " Z M15.5 12a3.5 3.5 0 1 0-7 0 3.5 3.5 0 0 0 7 0",
   keyboard:
     "M3 5h18v14H3zM6 9h1m3 0h1m3 0h1m3 0h1M6 13h1m3 0h1m3 0h1m3 0h1M7 16h10",
   record:
@@ -58,12 +64,7 @@ const paths = {
 export function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   for (const [k, v] of Object.entries({
-    viewBox:
-      name === "recLabel"
-        ? "0 0 40 20"
-        : name === "settings"
-          ? "-2 0 28 28"
-          : "0 0 24 24",
+    viewBox: name === "recLabel" ? "0 0 40 20" : "0 0 24 24",
     width: 20,
     height: 20,
     fill: "none",

@@ -60,7 +60,10 @@ test("send slots and divider extend version1 projects without losing saved gaps"
   next.channels[c.id].sendSlots = [null, ...next.channels[c.id].sendSlots];
   next.mixer = { fxRatio: 0.7 };
   assert.doesNotThrow(() => validateProject(next));
-  assert.equal(reconcileMixer(next, host).channels[c.id].sendSlots[0], null);
+  assert.equal(
+    reconcileMixer(next, host).channels[c.id].sendSlots[0],
+    c.sends[0].discriminator,
+  );
   next.channels[c.id].sendSlots.push(next.channels[c.id].sendSlots[1]);
   assert.throws(() => validateProject(next), /send/i);
 });

@@ -457,7 +457,18 @@ export function createMixerActions({
         ...p,
         channels: {
           ...p.channels,
-          [targetId]: { ...p.channels[targetId], [property]: plan.slots },
+          [targetId]: {
+            ...p.channels[targetId],
+            [property]:
+              property === "sendSlots"
+                ? plan.slots.slice(
+                    Math.max(
+                      0,
+                      plan.slots.findIndex((id) => id !== null),
+                    ),
+                  )
+                : plan.slots,
+          },
         },
       }));
     },

@@ -1,3 +1,4 @@
+from qa_surface import save_surface
 """Original sidebar, canonical mixer boundaries, empty-area gestures and independent surface scale."""
 import json
 from pathlib import Path
@@ -11,15 +12,14 @@ with sync_playwright() as p:
   except Exception as e:errors.append(name+': '+str(e));print('FAIL '+name+': '+str(e))
   finally:page.close()
  def export(page):
-  with page.expect_download() as dl:page.get_by_role('button',name='Export',exact=True).click()
-  file=Path('.runtime/sidebar-export.audctl');dl.value.save_as(file);return json.loads(file.read_text())
+  file=Path('.runtime/sidebar-export.audctl');return save_surface(page,file)
  def drag(page,source,x,y):
   a=source.bounding_box();page.mouse.move(a['x']+a['width']/2,a['y']+a['height']/2);page.mouse.down();page.mouse.move(x,y,steps=8)
  def sidebar(page,frame):
   assert page.locator('#toolbar [aria-label="Audcore menu"] circle').count()==3
   assert page.locator('#toolbar [aria-label="Add channel"] svg').count()==1
   assert page.locator('.audio-buffer').inner_text().endswith('f');assert page.locator('.audio-latency').inner_text().endswith('ms')
-  for label in ['Tracks','Import','Export']:assert page.get_by_role('button',name=label,exact=True).locator('svg').count()==1
+  for label in ['Tracks','Open project','Save project']:assert page.get_by_role('button',name=label,exact=True).locator('svg').count()==1
   assert page.locator('.sample-rate').inner_text().splitlines()[0].endswith('kHz')
   a=page.get_by_role('button',name='Audcore settings',exact=True).locator('svg').bounding_box();z=page.locator('.panel-header .icon-button svg').first.bounding_box();assert abs(a['width']-z['width'])<.2
  def latency(page,frame):
@@ -28,7 +28,7 @@ with sync_playwright() as p:
  def blank(page,frame):
   page.locator('.fx-empty:not(:has(button))').first.click(position={'x':3,'y':4});frame();n=page.evaluate('previewHost.calls.filter(c=>c.method==="window.startDrag").length');assert n==1,'empty FX cell should drag window'
   page.locator('.panel-body').click(position={'x':10,'y':100});frame();assert page.evaluate('previewHost.calls.filter(c=>c.method==="window.startDrag").length')==n+1,'docked panel background should drag window'
-  page.locator('.send-empty').first.click(position={'x':2,'y':4});frame();assert page.evaluate('previewHost.calls.filter(c=>c.method==="window.startDrag").length')==n+2
+  page.locator('.send-virtual').first.click(position={'x':2,'y':4});frame();assert page.evaluate('previewHost.calls.filter(c=>c.method==="window.startDrag").length')==n+2
   edge=page.locator('.channel-strip').first.bounding_box();page.mouse.click(edge['x']+edge['width']-.4,edge['y']+200);frame();assert page.evaluate('previewHost.calls.filter(c=>c.method==="window.startDrag").length')==n+3,'track border/gap should move window'
  def boundary(page,frame):
   page.locator('#mixer').evaluate('e=>e.style.columnGap="320px"');frame();source=page.locator('.channel-footer').nth(2);first=page.locator('.channel-strip').nth(0).bounding_box();second=page.locator('.channel-strip').nth(1).bounding_box();drag(page,source,first['x']+first['width']-3,first['y']+100);a=page.locator('.mixer-drop-cue:visible').bounding_box();source.dispatch_event('pointercancel');page.mouse.up();frame();source=page.locator('.channel-footer').nth(2);drag(page,source,second['x']+3,second['y']+100);z=page.locator('.mixer-drop-cue:visible').bounding_box();assert abs(a['x']-z['x'])<.2,'right of first and left of second must resolve to identical boundary';page.mouse.up();frame()

@@ -1,5 +1,12 @@
 // Host language owns interface copy. User names, button text and assets stay verbatim.
 const messages = {
+  "Open project": ["打开工程", "プロジェクトを開く"],
+  "Save project": ["保存工程", "プロジェクトを保存"],
+  "Import legacy .audctl": ["导入旧版 .audctl", "旧 .audctl を読み込む"],
+  "This skin requires audcore 4110 or newer": [
+    "此皮肤需要声核 4110 或更新版本",
+    "このスキンにはAudcore 4110以降が必要です",
+  ],
   "Hide audcore": ["隐藏声核窗口", "Audcoreを隠す"],
   "Save dialog is not available in this browser": [
     "当前浏览器不支持保存对话框",

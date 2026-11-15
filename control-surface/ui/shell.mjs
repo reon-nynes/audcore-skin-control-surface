@@ -5,6 +5,7 @@ export function mountShell(
   root,
   {
     fileActions,
+    projectCommands,
     getProject,
     editProject,
     store,
@@ -217,6 +218,10 @@ export function mountShell(
         text: t("New surface"),
         onClick: () => safe(() => fileActions.newProject(store.getState())),
       }),
+      el("button", {
+        text: t("Import legacy .audctl"),
+        onClick: () => root.querySelector("input[type=file]").click(),
+      }),
     );
     if (selectedSpacer) {
       body
@@ -310,9 +315,14 @@ export function mountShell(
     if (canUndo())
       root.append(iconButton("undo", t("Undo surface edit"), onUndo));
     root.append(
-      iconButton("import", t("Import"), () => input.click()),
-      iconButton("export", t("Export"), () =>
-        safe(() => fileActions.exportProject()),
+      iconButton("open", t("Open project"), () =>
+        safe(() => projectCommands.run("open")),
+      ),
+      iconButton("save", t("Save project"), () =>
+        safe(() => {
+          document.activeElement?.blur();
+          return projectCommands.run("save");
+        }),
       ),
       input,
       el("span", { class: "toolbar-space" }),
@@ -322,8 +332,11 @@ export function mountShell(
         () => safe(() => adapter.bridge.settings.open()),
         { class: "icon-button host-settings" },
       ),
-      iconButton("tracksHidden", t("Hide audcore"), () =>
-        safe(() => adapter.window.close()),
+      iconButton("close", t("Hide audcore"), () =>
+        safe(async () => {
+          await projectCommands.flush();
+          await adapter.window.close();
+        }),
       ),
     );
     root.onpointerdown = (e) => {

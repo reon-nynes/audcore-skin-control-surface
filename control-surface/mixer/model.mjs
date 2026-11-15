@@ -48,6 +48,7 @@ export function reconcileMixer(project, hostState) {
     layout.sendSlots = layout.sendSlots.map((id) =>
       sends.has(id) ? sendOrder[sendPosition++] : id,
     );
+    while (layout.sendSlots[0] === null) layout.sendSlots.shift();
   }
   return next;
 }

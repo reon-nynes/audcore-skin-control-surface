@@ -6,11 +6,6 @@ import {
   createButton,
   updateProject,
 } from "./project/model.mjs";
-import {
-  createRecoveryStore,
-  createBrowserDatabase,
-  createRecoveryGate,
-} from "./project/storage.mjs";
 import { createExecutor } from "./operations/executor.mjs";
 import { createRecorder } from "./operations/recorder.mjs";
 import { getOperationDefinitions } from "./operations/catalog.mjs";
@@ -25,6 +20,9 @@ import { createFileActions } from "./ui/files.mjs";
 import { el, iconButton } from "./ui/dom.mjs";
 import { setLanguage, getLanguage, t } from "./ui/i18n.mjs";
 import { uiScale } from "./ui/scale.mjs";
+import { createDocumentPersistence } from "./project/embedded.mjs";
+import { createProjectCommands } from "./project/commands.mjs";
+import { mountShortcuts } from "./ui/shortcuts.mjs";
 
 const host = window.audcore,
   status = document.querySelector("#status"),
@@ -56,14 +54,20 @@ if (!host) {
   const adapter = createHostAdapter(host),
     store = createHostStore(adapter, { onError: showError });
   adapter.currentState = () => store.getState();
-  let shellView, noticeView;
+  let shellView,
+    noticeView,
+    documentPersistence,
+    commands,
+    documentLoading = false,
+    storageBlocked = false,
+    checking = false,
+    checkAgain = false;
   let project,
     sourceName = "",
     editing = false,
     transientMode = null,
     frame,
     closed = false,
-    recovery,
     executor,
     recorder,
     editorModel,
@@ -79,6 +83,8 @@ if (!host) {
       store.getState().raw?.i18n?.language || host.i18n?.getLanguage(),
     );
     document.documentElement.lang = getLanguage();
+    document.documentElement.dataset.theme =
+      store.getState().raw?.appearance?.theme === "light" ? "light" : "dark";
     if (previousLanguage !== getLanguage() && !status.hidden && lastError)
       showError(lastError);
     document.title = t("Audcore Control Surface");
@@ -94,7 +100,12 @@ if (!host) {
       .querySelector("#app")
       .style.setProperty("--ui-scale", String(uiScale(scale)));
     for (const view of views) view.render();
-    workspace.classList.toggle("waiting", !store.getState().ready);
+    workspace.classList.toggle(
+      "waiting",
+      !store.getState().ready || documentLoading,
+    );
+    document.querySelector("#panel").inert =
+      documentLoading || storageBlocked || !!commands?.busy;
   };
   const schedule = () => {
     if (closed) return;
@@ -102,19 +113,78 @@ if (!host) {
     frame = requestAnimationFrame(render);
   };
   const persist = () => {
-    if (!recovery) return;
+    if (!documentPersistence || documentLoading) return;
     try {
-      recovery.save(project, sourceName).catch((e) =>
-        showError(
-          Error(
-            t("Recovery could not save: {detail}. Export your surface.", {
-              detail: e.message,
-            }),
-          ),
-        ),
+      documentPersistence.save(project);
+    } catch (error) {
+      if (!error.cancelled) showError(error);
+    }
+  };
+  const loadNativeSurface = async () => {
+    documentLoading = true;
+    storageBlocked = false;
+    surfaceGeneration++;
+    recorder?.stop();
+    editorModel?.close();
+    executor?.cancel("Native project changed");
+    editing = false;
+    history.length = 0;
+    schedule();
+    try {
+      const saved = await documentPersistence.load();
+      if (saved === undefined) return;
+      project = reconcileMixer(
+        saved ||
+          createProject(store.getState(), {
+            name: store.getState().raw?.document?.name || t("Untitled"),
+          }),
+        store.getState(),
       );
-    } catch (e) {
-      showError(e);
+    } catch (error) {
+      if (error.cancelled) return;
+      storageBlocked = true;
+      documentPersistence.protect();
+      project ??= createProject(store.getState());
+      showError(error);
+    } finally {
+      documentLoading = false;
+      schedule();
+    }
+    if (!storageBlocked) persist();
+  };
+  const reconcileCurrent = () => {
+    const next = reconcileMixer(project, store.getState());
+    if (JSON.stringify(next.channels) !== JSON.stringify(project.channels))
+      commitProject(next);
+    schedule();
+  };
+  const syncEmbeddedDocument = async () => {
+    if (commands?.busy || checking) {
+      checkAgain = true;
+      return;
+    }
+    checking = true;
+    try {
+      do {
+        checkAgain = false;
+        if (!store.getState().ready) break;
+        try {
+          if (await documentPersistence.changed()) await loadNativeSurface();
+          else {
+            reconcileCurrent();
+            persist();
+          }
+        } catch (error) {
+          if (!error.cancelled) {
+            storageBlocked = true;
+            documentPersistence.protect();
+            showError(error);
+          }
+        }
+      } while (checkAgain);
+    } finally {
+      checking = false;
+      schedule();
     }
   };
   const commitProject = (next) => {
@@ -148,7 +218,7 @@ if (!host) {
     executor?.dispose();
     resources.dispose();
     for (const view of views) view.dispose();
-    recovery?.flush().catch(() => {});
+    documentPersistence?.flush().catch(() => {});
     stopStarted?.();
     store.stop();
     document.removeEventListener("contextmenu", blockContextMenu);
@@ -162,31 +232,28 @@ if (!host) {
         setLanguage(
           store.getState().raw?.i18n?.language || host.i18n?.getLanguage(),
         );
-        try {
-          recovery = createRecoveryGate(
-            createRecoveryStore({
-              metadataStorage: localStorage,
-              projectDatabase: createBrowserDatabase(indexedDB),
-            }),
-          );
-          const saved = await recovery.loadActive();
-          if (saved) {
-            project = saved.project;
-            sourceName = saved.sourceName || "";
-          }
-        } catch (e) {
-          showError(
-            Error(
-              t("Recovery unavailable: {detail}. Import your .audctl file.", {
-                detail: e.message,
-              }),
-            ),
-          );
-        }
-        project = reconcileMixer(
-          project || createProject(store.getState()),
-          store.getState(),
-        );
+        if (!host.document?.storage)
+          throw Error("This skin requires audcore 4110 or newer");
+        documentPersistence = createDocumentPersistence(host.document.storage, {
+          onError: showError,
+        });
+        await loadNativeSurface();
+        commands = createProjectCommands({
+          document: host.document,
+          flush: () => {
+            persist();
+            return documentPersistence.flush();
+          },
+          load: loadNativeSurface,
+          onBusy: (value) => {
+            document
+              .querySelector("#toolbar")
+              .setAttribute("aria-busy", String(value));
+            schedule();
+            if (checkAgain)
+              queueMicrotask(() => syncEmbeddedDocument().catch(showError));
+          },
+        });
         executor = createExecutor({
           adapter,
           store,
@@ -230,19 +297,11 @@ if (!host) {
           executor.cancel("Surface replaced");
           history.push(structuredClone(project));
           sourceName = name || "";
-          recovery?.allowReplacement();
+          storageBlocked = false;
+          documentPersistence.allowReplacement();
           commitProject(replacement);
         };
-        const files = createFileActions({
-          getProject,
-          replaceProject,
-          onSaved: (name, id) => {
-            if (project.id === id) {
-              sourceName = name;
-              persist();
-            }
-          },
-        });
+        const files = createFileActions({ getProject, replaceProject });
         const onAddButton = () => {
           const button = createButton("toggle");
           editProject((p) => ({ ...p, buttons: [...p.buttons, button] }));
@@ -306,6 +365,7 @@ if (!host) {
         views.push(
           (shellView = mountShell(document.querySelector("#toolbar"), {
             fileActions: files,
+            projectCommands: commands,
             getProject,
             editProject,
             store,
@@ -324,16 +384,26 @@ if (!host) {
           })),
         );
         await resources.add(
-          store.subscribe(({ after, reason, error }) => {
+          mountShortcuts(document, { commands, adapter, onError: showError }),
+        );
+        await resources.add(
+          store.subscribe(({ before, after, reason, error }) => {
             if (reason === "gap" && !error?.transient)
               showError(error || Error("Waiting for audcore state"));
+            if (reason === "gap") {
+              documentPersistence.rebind();
+              schedule();
+              return;
+            }
             if (after.ready) {
-              const next = reconcileMixer(project, after);
-              if (
-                JSON.stringify(next.channels) !==
-                JSON.stringify(project.channels)
-              )
-                commitProject(next);
+              const changedName =
+                before.raw?.document?.name !== after.raw?.document?.name;
+              if (commands.busy) {
+                checkAgain = true;
+              } else if (reason === "snapshot" || changedName) {
+                documentPersistence.rebind();
+                syncEmbeddedDocument().catch(showError);
+              } else if (!checking && !documentLoading) reconcileCurrent();
             }
             schedule();
           }),
