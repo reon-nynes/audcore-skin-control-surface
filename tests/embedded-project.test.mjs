@@ -203,3 +203,17 @@ test("an empty newly opened namespace differs from a previously committed docume
   assert.equal(await persistence.changed(), true);
   persistence.dispose();
 });
+
+test("a rebound document is not writable before its namespace has loaded", async () => {
+  const storage = nativeMemory(),
+    p = createProject({ channels: new Map() });
+  const persistence = embedded.createDocumentPersistence(storage);
+  await persistence.load();
+  persistence.rebind();
+  assert.throws(() => persistence.save(p), /Waiting|protected/);
+  await assert.rejects(persistence.flush(), /Waiting|protected/);
+  await persistence.load();
+  persistence.save(p);
+  await persistence.flush();
+  persistence.dispose();
+});

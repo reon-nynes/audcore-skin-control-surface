@@ -179,6 +179,7 @@ export function createDocumentPersistence(
     blocked = false,
     loading = false,
     pending,
+    writing,
     timer,
     tail = Promise.resolve();
   const makeStore = () => {
@@ -191,11 +192,14 @@ export function createDocumentPersistence(
   store = makeStore();
   const api = {
     rebind() {
+      const interrupted = pending || writing;
       context++;
       clearTimeout(timer);
       pending = undefined;
-      loading = false;
+      blocked = true;
+      loading = true;
       store = makeStore();
+      return interrupted ? structuredClone(interrupted) : null;
     },
     protect() {
       blocked = true;
@@ -222,7 +226,7 @@ export function createDocumentPersistence(
       }
     },
     save(project) {
-      if (loading) return;
+      if (loading) throw Error("Waiting for project storage");
       if (blocked)
         throw Error(
           "Surface storage is protected; import or reset the surface before replacing it",
@@ -248,11 +252,14 @@ export function createDocumentPersistence(
         while (pending && ticket === context) {
           const p = pending;
           pending = undefined;
+          writing = p;
           try {
             stamp = await store.save(p);
           } catch (error) {
             if (ticket === context && !pending) pending = p;
             throw error;
+          } finally {
+            if (writing === p) writing = undefined;
           }
           prepared = null;
         }
@@ -272,6 +279,7 @@ export function createDocumentPersistence(
     },
     allowReplacement() {
       blocked = false;
+      loading = false;
     },
     dispose() {
       context++;

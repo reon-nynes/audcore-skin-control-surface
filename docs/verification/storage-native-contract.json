@@ -1,0 +1,9 @@
+{
+  "native_json_envelope_roundtrip": true,
+  "native_project_file_contains_storage_value": true,
+  "oversized_request_rejected_without_replacing_value": true,
+  "temporary_key_removed_from_saved_file": true,
+  "buttons_preserved": true,
+  "current_button_count": 1,
+  "status": ""
+}

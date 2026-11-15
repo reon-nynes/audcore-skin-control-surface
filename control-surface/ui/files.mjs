@@ -3,6 +3,7 @@ import { createProject } from "../project/model.mjs";
 export function createFileActions({
   getProject,
   replaceProject,
+  getGeneration = () => 0,
   savePicker = (options) => {
     if (typeof globalThis.showSaveFilePicker !== "function")
       throw Error("Save dialog is not available in this browser");
@@ -12,9 +13,15 @@ export function createFileActions({
 }) {
   return {
     async importFile(file) {
+      const generation = getGeneration();
       if (!file || file.size > LIMITS.file)
         throw Error("Project file is too large (maximum 32 MiB)");
-      const next = parseProject(await file.text());
+      const text = await file.text();
+      if (generation !== getGeneration())
+        throw Error(
+          "Project changed while the file was loading; choose it again",
+        );
+      const next = parseProject(text);
       await replaceProject(next, file.name);
       return next;
     },

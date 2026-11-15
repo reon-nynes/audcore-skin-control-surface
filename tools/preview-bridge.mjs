@@ -303,12 +303,13 @@ export async function bootPreview() {
   });
   window.previewHost = {
     calls,
-    openDocument(entries, name = "Untitled") {
+    openDocument(entries, name = "Untitled", channels) {
       documentData.clear();
       for (const [key, value] of entries)
         documentData.set(key, structuredClone(value));
       persistDocument();
       raw.document = { name };
+      if (channels) raw.channels = structuredClone(channels);
       emit("snapshot", { state: structuredClone(raw) });
     },
     notify(event) {

@@ -157,6 +157,20 @@ button[aria-pressed="true"].selected {
   pointer-events: none;
   flex-shrink: 0;
 }
+.icon-button.has-recovery {
+  position: relative;
+}
+.icon-button.has-recovery::after {
+  content: "";
+  position: absolute;
+  right: 4px;
+  top: 4px;
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--warning);
+  pointer-events: none;
+}
 .window-controls {
   display: flex;
   align-items: center;

@@ -76,6 +76,7 @@ if (!host) {
     surfaceGeneration = 0;
   const views = [],
     history = [],
+    recoveries = [],
     resources = createResourceScope(showError);
   const getProject = () => project;
   const render = () => {
@@ -101,13 +102,16 @@ if (!host) {
     document
       .querySelector("#app")
       .style.setProperty("--ui-scale", String(uiScale(scale)));
+    const locked = documentLoading || storageBlocked || !!commands?.busy;
+    for (const id of ["panel", "editor", "mixer"])
+      document.getElementById(id).inert = locked;
+    for (const popup of document.querySelectorAll(".shell-popover"))
+      popup.inert = locked;
     for (const view of views) view.render();
     workspace.classList.toggle(
       "waiting",
       !store.getState().ready || documentLoading,
     );
-    document.querySelector("#panel").inert =
-      documentLoading || storageBlocked || !!commands?.busy;
   };
   const schedule = () => {
     if (closed) return;
@@ -118,9 +122,37 @@ if (!host) {
     if (!documentPersistence || documentLoading) return;
     try {
       documentPersistence.save(project);
+      documentPersistence.flush().catch((error) => {
+        if (!error.cancelled) showError(error);
+      });
     } catch (error) {
       if (!error.cancelled) showError(error);
     }
+  };
+  const beginDocumentTransition = () => {
+    documentLoading = true;
+    surfaceGeneration++;
+    recorder?.stop();
+    editorModel?.close();
+    executor?.cancel("Native project changed");
+    const draft = documentPersistence.rebind();
+    if (draft) {
+      const text = JSON.stringify(draft);
+      if (!recoveries.some((item) => item.text === text))
+        recoveries.unshift({
+          id: crypto.randomUUID(),
+          name: draft.name,
+          project: draft,
+          text,
+        });
+      recoveries.length = Math.min(5, recoveries.length);
+    }
+    workspace.classList.add("waiting");
+    for (const id of ["panel", "editor", "mixer"])
+      document.getElementById(id).inert = true;
+    for (const popup of document.querySelectorAll(".shell-popover"))
+      popup.inert = true;
+    schedule();
   };
   const loadNativeSurface = async () => {
     documentLoading = true;
@@ -135,6 +167,10 @@ if (!host) {
     try {
       const saved = await documentPersistence.load();
       if (saved === undefined || generation !== surfaceGeneration) return;
+      if (saved)
+        for (let i = recoveries.length - 1; i >= 0; i--)
+          if (recoveries[i].text === JSON.stringify(saved))
+            recoveries.splice(i, 1);
       project = prepareEmbeddedProject(
         reconcileMixer(
           saved ||
@@ -147,11 +183,12 @@ if (!host) {
       lastError = undefined;
       status.hidden = true;
       status.replaceChildren();
+      checkAgain = false;
     } catch (error) {
       if (error.cancelled || generation !== surfaceGeneration) return;
       storageBlocked = true;
       documentPersistence.protect();
-      project ??= createProject(store.getState());
+      project = createProject(store.getState());
       showError(error);
     } finally {
       if (generation === surfaceGeneration) {
@@ -163,6 +200,11 @@ if (!host) {
   };
   const reconcileCurrent = () => {
     const next = reconcileMixer(project, store.getState());
+    if (storageBlocked) {
+      project = next;
+      schedule();
+      return;
+    }
     if (JSON.stringify(next.channels) !== JSON.stringify(project.channels))
       commitProject(next);
     schedule();
@@ -178,11 +220,7 @@ if (!host) {
         checkAgain = false;
         if (!store.getState().ready) break;
         try {
-          if (await documentPersistence.changed()) await loadNativeSurface();
-          else {
-            reconcileCurrent();
-            persist();
-          }
+          await loadNativeSurface();
         } catch (error) {
           if (!error.cancelled) {
             storageBlocked = true;
@@ -197,6 +235,8 @@ if (!host) {
     }
   };
   const commitProject = (next) => {
+    if (documentLoading || commands?.busy || storageBlocked)
+      throw Error("Waiting for project storage");
     if (next === project) return;
     updateProject(next, (p) => p);
     project = prepareEmbeddedProject(next);
@@ -251,13 +291,25 @@ if (!host) {
         commands = createProjectCommands({
           document: host.document,
           flush: (kind) => {
-            if (storageBlocked && ["new", "open"].includes(kind))
+            if (storageBlocked && ["new", "open", "save"].includes(kind))
               return Promise.resolve();
             persist();
             return documentPersistence.flush();
           },
           load: loadNativeSurface,
-          onBusy: (value) => {
+          onBusy: (value, kind) => {
+            if (value) {
+              for (const id of ["panel", "editor", "mixer"])
+                document.getElementById(id).inert = true;
+              for (const popup of document.querySelectorAll(".shell-popover"))
+                popup.inert = true;
+            }
+            if (value && kind !== "save") {
+              surfaceGeneration++;
+              recorder?.stop();
+              editorModel?.close();
+              executor?.cancel("Native project action");
+            }
             document
               .querySelector("#toolbar")
               .setAttribute("aria-busy", String(value));
@@ -299,6 +351,8 @@ if (!host) {
           },
         });
         const replaceProject = (next) => {
+          if (documentLoading || commands?.busy)
+            throw Error("Waiting for project storage");
           const replacement = prepareEmbeddedProject(
             updateProject(reconcileMixer(next, store.getState()), (p) => p),
           );
@@ -310,10 +364,15 @@ if (!host) {
           documentLoading = false;
           documentPersistence.rebind();
           storageBlocked = false;
+          // Explicit import/reset is a successful binding to the current document.
           documentPersistence.allowReplacement();
           commitProject(replacement);
         };
-        const files = createFileActions({ getProject, replaceProject });
+        const files = createFileActions({
+          getProject,
+          replaceProject,
+          getGeneration: () => surfaceGeneration,
+        });
         const onAddButton = () => {
           const button = createButton("toggle");
           editProject((p) => ({ ...p, buttons: [...p.buttons, button] }));
@@ -394,6 +453,14 @@ if (!host) {
             },
             canUndo: () => history.length > 0,
             onError: showError,
+            getRecoveries: () => recoveries,
+            onRecover: (id) => {
+              const item = recoveries.find((item) => item.id === id);
+              if (!item) return;
+              replaceProject(item.project);
+              recoveries.splice(recoveries.indexOf(item), 1);
+              schedule();
+            },
           })),
         );
         await resources.add(
@@ -404,17 +471,17 @@ if (!host) {
             if (reason === "gap" && !error?.transient)
               showError(error || Error("Waiting for audcore state"));
             if (reason === "gap") {
-              documentPersistence.rebind();
-              schedule();
+              beginDocumentTransition();
               return;
             }
             if (after.ready) {
               const changedName =
                 before.raw?.document?.name !== after.raw?.document?.name;
+              if (reason === "snapshot" || changedName)
+                beginDocumentTransition();
               if (commands.busy) {
                 checkAgain = true;
               } else if (reason === "snapshot" || changedName) {
-                documentPersistence.rebind();
                 syncEmbeddedDocument().catch(showError);
               } else if (!checking && !documentLoading) reconcileCurrent();
             }

@@ -1,5 +1,21 @@
 // Host language owns interface copy. User names, button text and assets stay verbatim.
 const messages = {
+  "Recovery available in Layout": [
+    "可在布局设置中恢复未完成的编辑",
+    "レイアウトから中断された編集を復元できます",
+  ],
+  "Waiting for project storage": [
+    "正在加载工程控制面板",
+    "プロジェクトのサーフェスを読み込み中です",
+  ],
+  "Recover surface: {name}": [
+    "恢复控制面板：{name}",
+    "サーフェスを復元：{name}",
+  ],
+  "Project changed while the file was loading; choose it again": [
+    "读取文件期间工程已切换，请重新选择文件",
+    "ファイルの読み込み中にプロジェクトが変わりました。もう一度選択してください",
+  ],
   "Surface data exceeds audcore's 1 MiB project storage limit. Use smaller or fewer icons.":
     [
       "控制面板数据超出声核工程存储的 1 MiB 上限。请缩小图标或减少图标数量。",

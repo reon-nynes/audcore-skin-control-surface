@@ -13,6 +13,8 @@ export function mountShell(
     onUndo,
     canUndo,
     onError,
+    getRecoveries = () => [],
+    onRecover = () => {},
   },
 ) {
   let popup, selectedSpacer;
@@ -103,6 +105,14 @@ export function mountShell(
         safe(() => editProject((p) => ({ ...p, name: e.target.value }))),
     });
     body.append(field(t("Name"), name));
+    for (const item of getRecoveries())
+      body.append(
+        el("button", {
+          "data-recovery": item.id,
+          text: t("Recover surface: {name}", { name: item.name }),
+          onClick: () => safe(() => onRecover(item.id)),
+        }),
+      );
     if (canUndo())
       body.append(
         el("button", {
@@ -285,7 +295,13 @@ export function mountShell(
             ...p,
             panel: { ...p.panel, visible: p.panel.visible === false },
           })),
-        { "aria-pressed": getProject().panel.visible !== false },
+        {
+          "aria-pressed": getProject().panel.visible !== false,
+          class: `icon-button${getRecoveries().length ? " has-recovery" : ""}`,
+          "aria-description": getRecoveries().length
+            ? t("Recovery available in Layout")
+            : undefined,
+        },
       ),
       iconButton(
         "tracks",
@@ -346,6 +362,15 @@ export function mountShell(
       input,
     );
     actions.scrollLeft = scrollLeft;
+    const layout = document.querySelector(".panel-layout");
+    if (layout) {
+      layout.classList.toggle("has-recovery", getRecoveries().length > 0);
+      layout.title =
+        t("Layout settings") +
+        (getRecoveries().length
+          ? ` · ${t("Recovery available in Layout")}`
+          : "");
+    }
     root.onpointerdown = (e) => {
       if (
         e.button === 0 &&

@@ -87,9 +87,13 @@ export function validateProject(p) {
   for (const c of Object.values(p.channels)) {
     for (const name of ["fxSlotsRemoved", "sendSlotsRemoved"])
       if (c[name] !== undefined)
-        require(Array.isArray(c[name]) && c[name].length <= 128 &&
-          c[name].every(entry => entry && key(entry.id) && integer(entry.slot, 0, 127)) &&
-          new Set(c[name].map(entry => entry.id)).size === c[name].length, "Invalid removed slot history");
+        require(Array.isArray(c[name]) &&
+          c[name].length <= 128 &&
+          c[name].every(
+            (entry) => entry && key(entry.id) && integer(entry.slot, 0, 127),
+          ) &&
+          new Set(c[name].map((entry) => entry.id)).size ===
+            c[name].length, "Invalid removed slot history");
     if (c.sendSlots !== undefined)
       require(Array.isArray(c.sendSlots) &&
         c.sendSlots.length <= 128 &&
