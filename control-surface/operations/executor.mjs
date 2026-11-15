@@ -4,6 +4,7 @@ export function createExecutor({
   store,
   getProject,
   commitProject,
+  actionHistory,
   onError = () => {},
 }) {
   let tail = Promise.resolve(),
@@ -40,7 +41,9 @@ export function createExecutor({
       const run = async () => {
         let applied = 0,
           total = 0,
-          unknown = 0;
+          unknown = 0,
+          opened = false,
+          bundle;
         try {
           check();
           if (!button) throw Error("Button is missing");
@@ -63,6 +66,9 @@ export function createExecutor({
               throw Error(`Operation unavailable in this host: ${op.kind}`);
             resolveOperation(op, store.getState());
           }
+          bundle = actionHistory?.beginBundle(current, ops);
+          await adapter.beginEdit?.();
+          opened = true;
           for (const op of ops) {
             check();
             const target = resolveOperation(op, store.getState());
@@ -93,6 +99,15 @@ export function createExecutor({
           });
           onError(error);
           throw error;
+        } finally {
+          try {
+            if (opened) await adapter.endEdit?.();
+          } catch (error) {
+            onError(error);
+            throw error;
+          } finally {
+            if (bundle) actionHistory.endBundle(bundle);
+          }
         }
       };
       const result = tail.catch(() => {}).then(run);
@@ -100,6 +115,7 @@ export function createExecutor({
       return result;
     },
     cancel,
+    idle: () => tail.catch(() => {}),
     dispose() {
       disposed = true;
       cancel("Surface closed");

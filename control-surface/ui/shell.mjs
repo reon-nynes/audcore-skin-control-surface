@@ -10,6 +10,7 @@ export function mountShell(
     editProject,
     store,
     adapter,
+    actionHistory = adapter.bridge.history,
     onUndo,
     canUndo,
     onError,
@@ -17,7 +18,7 @@ export function mountShell(
     onRecover = () => {},
   },
 ) {
-  let popup, selectedSpacer;
+  let popup, selectedSpacer, popupAnchor;
   const safe = (action) => {
     try {
       Promise.resolve(action()).catch(onError);
@@ -56,8 +57,10 @@ export function mountShell(
       const anchor =
         popup === "layout"
           ? document.querySelector(".panel-layout")
-          : root.querySelector("[data-track-list]");
-      const rect = anchor?.getBoundingClientRect(),
+          : root.querySelector(
+              popup === "tracks" ? "[data-track-list]" : "[data-add-spacer]",
+            );
+      const rect = popupAnchor || anchor?.getBoundingClientRect(),
         app = root.parentElement,
         bounds = app.getBoundingClientRect(),
         scale = bounds.width / app.offsetWidth;
@@ -70,11 +73,25 @@ export function mountShell(
     const p = getProject();
     popover.setAttribute(
       "aria-label",
-      t(popup === "tracks" ? "Tracks" : "Layout"),
+      t(
+        popup === "tracks"
+          ? "Tracks"
+          : popup.startsWith("spacer")
+            ? "Spacer"
+            : "Layout",
+      ),
     );
     popover.append(
       el("header", { class: "popover-header" }, [
-        el("strong", { text: t(popup === "tracks" ? "Tracks" : "Layout") }),
+        el("strong", {
+          text: t(
+            popup === "tracks"
+              ? "Tracks"
+              : popup.startsWith("spacer")
+                ? "Spacer"
+                : "Layout",
+          ),
+        }),
         iconButton("close", t("Close settings"), () => {
           popup = null;
           renderPopover();
@@ -98,13 +115,106 @@ export function mountShell(
         );
       return;
     }
-    const name = el("input", {
-      value: p.name,
-      "aria-label": t("Surface name"),
-      onChange: (e) =>
-        safe(() => editProject((p) => ({ ...p, name: e.target.value }))),
-    });
-    body.append(field(t("Name"), name));
+    if (popup === "spacer-add" || popup === "spacer") {
+      const spacer = p.mixer?.spacers?.find((s) => s.id === selectedSpacer);
+      const update = (patch) =>
+        editMixer((m) => ({
+          spacers: (m.spacers || []).map((s) =>
+            s.id === selectedSpacer ? { ...s, ...patch } : s,
+          ),
+        }));
+      if (popup === "spacer") {
+        if (!spacer) {
+          popup = null;
+          popover.hidden = true;
+          return;
+        }
+        body.append(
+          el("button", {
+            text: t("Delete spacer"),
+            onClick: () =>
+              safe(() => {
+                editMixer((m) => ({
+                  spacers: m.spacers.filter((s) => s.id !== spacer.id),
+                }));
+                popup = null;
+                renderPopover();
+              }),
+          }),
+        );
+        for (const [right, label] of [
+          [false, "Align left"],
+          [true, "Align right"],
+        ])
+          body.append(
+            el("button", {
+              text: t(label),
+              "aria-pressed": !!spacer.alignRight === right,
+              onClick: () =>
+                safe(() => {
+                  update({ alignRight: right, beforeChannel: null });
+                  renderPopover();
+                }),
+            }),
+          );
+      }
+      for (const [i, fraction] of SPACER_WIDTHS.entries())
+        body.append(
+          el("button", {
+            text: ["1/6", "1/5", "1/4", "1/3", "1/2", "1"][i],
+            "aria-label":
+              t("Spacer width") +
+              " " +
+              ["1/6", "1/5", "1/4", "1/3", "1/2", "1"][i],
+            "aria-pressed": spacer?.fraction === fraction,
+            onClick: () =>
+              safe(() => {
+                if (spacer) update({ fraction });
+                else
+                  editMixer((m) => ({
+                    spacers: [
+                      ...(m.spacers || []),
+                      {
+                        id: crypto.randomUUID(),
+                        fraction,
+                        beforeChannel: null,
+                        alignRight: false,
+                      },
+                    ],
+                  }));
+                popup = null;
+                renderPopover();
+              }),
+          }),
+        );
+      return;
+    }
+    for (const [key, label, options] of [
+      [
+        "scale",
+        "Surface scale (%)",
+        [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, p.panel.scale ?? 1]
+          .filter((v, i, a) => a.indexOf(v) === i)
+          .sort((a, b) => a - b)
+          .map((v) => [String(v), Math.round(v * 100) + "%"]),
+      ],
+      [
+        "columns",
+        "Columns per row",
+        Array.from({ length: 32 }, (_, i) => [String(i + 1), String(i + 1)]),
+      ],
+    ])
+      body.append(
+        field(
+          t(label),
+          select(label, options, String(p.panel[key] ?? 1), (v) =>
+            editProject((p) => ({
+              ...p,
+              panel: { ...p.panel, [key]: Number(v) },
+            })),
+          ),
+        ),
+      );
     for (const item of getRecoveries())
       body.append(
         el("button", {
@@ -113,137 +223,6 @@ export function mountShell(
           onClick: () => safe(() => onRecover(item.id)),
         }),
       );
-    if (canUndo())
-      body.append(
-        el("button", {
-          text: t("Undo surface edit"),
-          onClick: () => safe(onUndo),
-        }),
-      );
-    for (const [key, label, min, max] of [
-      ["rowHeight", "Cell height", 32, 1000],
-      ["dockWidth", "Dock width", 120, 10000],
-    ]) {
-      const input = el("input", {
-        type: "number",
-        value: p.panel[key],
-        min,
-        max,
-        "aria-label": t(label),
-      });
-      input.onchange = () =>
-        safe(() =>
-          editProject((p) => ({
-            ...p,
-            panel: { ...p.panel, [key]: Number(input.value) },
-          })),
-        );
-      body.append(field(t(label), input));
-    }
-    for (const [key, label, min] of [
-      ["width", "Floating width", 120],
-      ["height", "Floating height", 100],
-      ["x", "Floating X", 0],
-      ["y", "Floating Y", 0],
-    ]) {
-      const input = el("input", {
-        type: "number",
-        value: p.panel.floating[key],
-        min,
-        max: 10000,
-        "aria-label": t(label),
-      });
-      input.onchange = () =>
-        safe(() =>
-          editProject((p) => ({
-            ...p,
-            panel: {
-              ...p.panel,
-              floating: { ...p.panel.floating, [key]: Number(input.value) },
-            },
-          })),
-        );
-      body.append(field(t(label), input));
-    }
-    const labels = ["1/6", "1/4", "1/3", "1/2", "1"];
-    for (const spacer of p.mixer?.spacers || []) {
-      const row = el("div", {
-        class: "spacer-settings",
-        "data-spacer-id": spacer.id,
-      });
-      const update = (patch) =>
-        editMixer((m) => ({
-          spacers: m.spacers.map((s) =>
-            s.id === spacer.id ? { ...s, ...patch } : s,
-          ),
-        }));
-      row.append(
-        field(
-          t("Spacer width"),
-          select(
-            "Spacer width",
-            SPACER_WIDTHS.map((f, i) => [String(f), labels[i]]),
-            String(spacer.fraction),
-            (v) => update({ fraction: Number(v) }),
-          ),
-        ),
-      );
-      const options = [
-        ["", t("At end")],
-        ...[...store.getState().channels.values()].map((c) => [c.id, c.name]),
-      ];
-      if (
-        spacer.beforeChannel &&
-        !store.getState().channels.has(spacer.beforeChannel)
-      )
-        options.push([spacer.beforeChannel, t("Missing channel")]);
-      row.append(
-        field(
-          t("Before track"),
-          select("Before track", options, spacer.beforeChannel || "", (v) =>
-            update({ beforeChannel: v || null }),
-          ),
-        ),
-        el("button", {
-          text: t("Remove spacer"),
-          onClick: () =>
-            safe(() =>
-              editMixer((m) => ({
-                spacers: m.spacers.filter((s) => s.id !== spacer.id),
-              })),
-            ),
-        }),
-      );
-      body.append(row);
-    }
-    body.append(
-      el("button", {
-        text: t("Add spacer"),
-        onClick: () =>
-          safe(() =>
-            editMixer((m) => ({
-              spacers: [
-                ...(m.spacers || []),
-                { id: crypto.randomUUID(), fraction: 0.5, beforeChannel: null },
-              ],
-            })),
-          ),
-      }),
-      el("button", {
-        text: t("New surface"),
-        onClick: () => safe(() => fileActions.newProject(store.getState())),
-      }),
-      el("button", {
-        text: t("Import legacy .audctl"),
-        onClick: () => root.querySelector("input[type=file]").click(),
-      }),
-    );
-    if (selectedSpacer) {
-      body
-        .querySelector(`[data-spacer-id="${CSS.escape(selectedSpacer)}"]`)
-        ?.scrollIntoView({ block: "nearest" });
-      selectedSpacer = undefined;
-    }
   }
   function render() {
     const scrollLeft = root.querySelector(".toolbar-actions")?.scrollLeft || 0;
@@ -273,14 +252,24 @@ export function mountShell(
         document.activeElement?.blur();
         return projectCommands.run("save");
       }),
-      command("undo", "Undo", () => adapter.bridge.history.undo()),
-      command("redo", "Redo", () => adapter.bridge.history.redo()),
+      command("undo", "Undo", () => actionHistory.undo()),
+      command("redo", "Redo", () => actionHistory.redo()),
       iconButton("plus", t("Add channel"), (e) =>
         safe(() =>
           adapter.openMenu("AddChannel", {
             anchor: e.currentTarget.getBoundingClientRect(),
           }),
         ),
+      ),
+      iconButton(
+        "spacer",
+        t("Add spacer"),
+        () => {
+          popupAnchor = undefined;
+          popup = popup === "spacer-add" ? null : "spacer-add";
+          renderPopover();
+        },
+        { "data-add-spacer": "" },
       ),
       command(
         state.playing ? "pause" : "play",
@@ -307,6 +296,7 @@ export function mountShell(
         "tracks",
         t("Tracks"),
         () => {
+          popupAnchor = undefined;
           popup = popup === "tracks" ? null : "tracks";
           renderPopover();
         },
@@ -393,13 +383,15 @@ export function mountShell(
   return {
     render,
     toggleLayout() {
+      popupAnchor = undefined;
       popup = popup === "layout" ? null : "layout";
       document.activeElement?.blur();
       renderPopover();
     },
-    openLayout(id) {
+    openSpacer(id, anchor) {
       selectedSpacer = id;
-      popup = "layout";
+      popupAnchor = anchor;
+      popup = "spacer";
       document.activeElement?.blur();
       renderPopover();
     },

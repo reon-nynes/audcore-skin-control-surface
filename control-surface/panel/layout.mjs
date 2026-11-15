@@ -8,17 +8,28 @@ export function panelViewport(area, hostScale, scale = 1) {
     pixelScale,
   };
 }
-export function packButtons(buttons, columns) {
+export function packButtons(buttons, columns, priority) {
   columns = Math.max(1, Math.floor(columns));
   const occupied = new Set(),
     placements = [];
-  for (const button of buttons) {
+  const ordered = [...buttons].sort(
+    (a, b) =>
+      Number(b.id === priority) - Number(a.id === priority) ||
+      Number(b.row !== undefined) - Number(a.row !== undefined),
+  );
+  for (const button of ordered) {
     const width = Math.min(columns, button.columnSpan),
       height = button.rowSpan;
-    let row = 0,
-      column = 0;
+    let row = button.row ?? 0,
+      column = Math.min(button.column ?? 0, columns - width);
+    const fixed = button.row !== undefined;
     search: for (; ; row++)
-      for (column = 0; column <= columns - width; column++) {
+      for (
+        let x0 = fixed ? column : 0;
+        x0 <= (fixed ? column : columns - width);
+        x0++
+      ) {
+        column = x0;
         let free = true;
         cells: for (let y = row; y < row + height; y++)
           for (let x = column; x < column + width; x++)
@@ -39,9 +50,19 @@ export function packButtons(buttons, columns) {
     });
   }
   return {
-    placements,
+    placements: buttons.map((b) => placements.find((p) => p.id === b.id)),
     rowCount: Math.max(0, ...placements.map((p) => p.row + p.rowSpan)),
   };
+}
+export function positionButtons(buttons, columns, id, patch) {
+  const current = packButtons(buttons, columns).placements;
+  const desired = buttons.map((b) => ({
+    ...b,
+    ...current.find((p) => p.id === b.id),
+    ...(b.id === id ? patch : {}),
+  }));
+  const fitted = packButtons(desired, columns, id).placements;
+  return buttons.map((b) => ({ ...b, ...fitted.find((p) => p.id === b.id) }));
 }
 export function clampFloating(desiredRect, clientRect) {
   const width = Math.max(0, Math.min(desiredRect.width, clientRect.width)),

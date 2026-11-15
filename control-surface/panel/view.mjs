@@ -6,6 +6,7 @@ import {
   fitGrid,
   snapButtonSpan,
   panelViewport,
+  positionButtons,
 } from "./layout.mjs";
 import { windowDragHandler } from "../ui/window-drag.mjs";
 export function mountPanel(
@@ -23,6 +24,7 @@ export function mountPanel(
     isEditing = () => false,
     setEditing = () => {},
     getMode = () => getProject().panel.mode,
+    getGeneration = () => 0,
   },
 ) {
   let body,
@@ -58,6 +60,7 @@ export function mountPanel(
     e.stopPropagation();
     e.preventDefault();
     const p = getProject(),
+      generation = getGeneration(),
       panel = { ...p.panel, mode: getMode() },
       view = viewport(),
       rect = fitPanel(panel, view),
@@ -120,31 +123,54 @@ export function mountPanel(
             columns: p.panel.columns,
           },
         );
-        result = { buttonId: button.id, ...size };
-        layoutGrid(
-          p.buttons.map((b) => (b.id === button.id ? { ...b, ...size } : b)),
-        );
+        result = {
+          buttons: positionButtons(p.buttons, p.panel.columns, button.id, size),
+        };
+        layoutGrid(result.buttons, true);
       }
-      if (kind !== "button") layoutGrid();
+      if (kind === "tile") {
+        if (Math.hypot(dx, dy) < 4 && !result) return;
+        result = {
+          buttons: positionButtons(p.buttons, p.panel.columns, button.id, {
+            column: Math.max(
+              0,
+              Math.min(
+                p.panel.columns - button.columnSpan,
+                button.column + Math.round(dx / (initialCell.cellWidth + 6)),
+              ),
+            ),
+            row: Math.max(
+              0,
+              Math.min(
+                4095,
+                button.row +
+                  Math.round(
+                    (dy + (body.scrollTop - button.scrollTop)) /
+                      (initialCell.cellHeight + 6),
+                  ),
+              ),
+            ),
+          }),
+        };
+        layoutGrid(result.buttons, true);
+      }
+      if (kind !== "button" && kind !== "tile") layoutGrid();
     };
     const end = (event) => {
       target.removeEventListener("pointermove", moving);
       target.removeEventListener("pointerup", end);
       target.removeEventListener("pointercancel", end);
       gesture = undefined;
-      if (result && event.type !== "pointercancel") {
-        if (kind === "button")
+      if (
+        result &&
+        event.type !== "pointercancel" &&
+        generation === getGeneration() &&
+        p.id === getProject().id
+      ) {
+        if (kind === "button" || kind === "tile")
           editProject((p) => ({
             ...p,
-            buttons: p.buttons.map((b) =>
-              b.id === result.buttonId
-                ? {
-                    ...b,
-                    columnSpan: result.columnSpan,
-                    rowSpan: result.rowSpan,
-                  }
-                : b,
-            ),
+            buttons: result.buttons,
           }));
         else changePanel(result);
       }
@@ -154,7 +180,7 @@ export function mountPanel(
     target.addEventListener("pointerup", end, { once: true });
     target.addEventListener("pointercancel", end, { once: true });
   }
-  function layoutGrid(buttons = getProject().buttons) {
+  function layoutGrid(buttons = getProject().buttons, keepCellHeight = false) {
     if (!body || !grid) return;
     const p = getProject(),
       { placements } = packButtons(buttons, p.panel.columns);
@@ -191,9 +217,12 @@ export function mountPanel(
       editing: isEditing(),
       preferredHeight: p.panel.rowHeight || 88,
     });
-    cellHeight = fit.cellHeight;
+    if (!keepCellHeight) cellHeight = fit.cellHeight;
     grid.style.gridTemplateColumns = `repeat(${p.panel.columns},minmax(0,1fr))`;
     grid.style.gridAutoRows = `${cellHeight}px`;
+    grid.style.setProperty("--grid-cell-width", `${cellWidth + 6}px`);
+    grid.style.setProperty("--grid-cell-height", `${cellHeight + 6}px`);
+    grid.classList.toggle("editing", isEditing());
     grid.classList.toggle("hide-icons", fit.hideIcons);
     grid.classList.toggle("has-overflow", fit.overflow);
   }
@@ -229,9 +258,6 @@ export function mountPanel(
     const header = el("header", { class: "panel-header" }),
       headerControls = el("div", { class: "panel-controls" });
     header.append(headerControls);
-    headerControls.append(
-      el("span", { class: "panel-title", text: p.name, title: p.name }),
-    );
     for (const [m, name, label] of [
       ["floating", "float", t("Float panel")],
       ["docked", "dock", t("Dock right")],
@@ -329,6 +355,61 @@ export function mountPanel(
           onEditButton(b.id);
         },
       });
+      if (isEditing()) {
+        key.onpointerdown = (e) => {
+          if (e.button !== 0) return;
+          move(e, "tile", { ...place, scrollTop: body.scrollTop });
+          const swallow = (event) => {
+            if (gesture?.kind === "tile") return;
+            event.preventDefault();
+            event.stopImmediatePropagation();
+          };
+          // A genuine drag must not also open the editor on release.
+          const sx = e.clientX,
+            sy = e.clientY;
+          key.addEventListener(
+            "pointerup",
+            (ev) => {
+              if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > 4)
+                key.addEventListener("click", swallow, {
+                  once: true,
+                  capture: true,
+                });
+            },
+            { once: true },
+          );
+        };
+        key.onkeydown = (e) => {
+          if (
+            !e.altKey ||
+            !["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown"].includes(e.key)
+          )
+            return;
+          e.preventDefault();
+          editProject((p) => ({
+            ...p,
+            buttons: positionButtons(p.buttons, p.panel.columns, b.id, {
+              row: Math.max(
+                0,
+                place.row +
+                  (e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0),
+              ),
+              column: Math.max(
+                0,
+                Math.min(
+                  p.panel.columns - place.columnSpan,
+                  place.column +
+                    (e.key === "ArrowRight"
+                      ? 1
+                      : e.key === "ArrowLeft"
+                        ? -1
+                        : 0),
+                ),
+              ),
+            }),
+          }));
+        };
+      }
       if (b.icon && p.assets[b.icon] && b.display !== "text")
         key.append(
           el("img", {
@@ -385,37 +466,28 @@ export function mountPanel(
           e.preventDefault();
           editProject((p) => ({
             ...p,
-            buttons: p.buttons.map((x) =>
-              x.id !== b.id
-                ? x
-                : {
-                    ...x,
-                    columnSpan: Math.max(
-                      1,
-                      Math.min(
-                        p.panel.columns,
-                        b.columnSpan +
-                          (e.key === "ArrowRight"
-                            ? 1
-                            : e.key === "ArrowLeft"
-                              ? -1
-                              : 0),
-                      ),
-                    ),
-                    rowSpan: Math.max(
-                      1,
-                      Math.min(
-                        32,
-                        b.rowSpan +
-                          (e.key === "ArrowDown"
-                            ? 1
-                            : e.key === "ArrowUp"
-                              ? -1
-                              : 0),
-                      ),
-                    ),
-                  },
-            ),
+            buttons: positionButtons(p.buttons, p.panel.columns, b.id, {
+              columnSpan: Math.max(
+                1,
+                Math.min(
+                  p.panel.columns,
+                  b.columnSpan +
+                    (e.key === "ArrowRight"
+                      ? 1
+                      : e.key === "ArrowLeft"
+                        ? -1
+                        : 0),
+                ),
+              ),
+              rowSpan: Math.max(
+                1,
+                Math.min(
+                  32,
+                  b.rowSpan +
+                    (e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0),
+                ),
+              ),
+            }),
           }));
         };
         wrap.append(resize);

@@ -5,7 +5,43 @@ import {
   fitPanel,
   snapButtonSpan,
   fitGrid,
+  positionButtons,
 } from "../control-surface/panel/layout.mjs";
+test("explicit grid coordinates retain empty cells and move pushes only colliding tiles", () => {
+  const buttons = [
+    { id: "a", row: 0, column: 0, columnSpan: 1, rowSpan: 1 },
+    { id: "b", row: 0, column: 2, columnSpan: 1, rowSpan: 1 },
+    { id: "c", row: 3, column: 1, columnSpan: 1, rowSpan: 1 },
+  ];
+  assert.deepEqual(
+    packButtons(buttons, 3).placements.map((p) => [p.row, p.column]),
+    [
+      [0, 0],
+      [0, 2],
+      [3, 1],
+    ],
+  );
+  const moved = positionButtons(buttons, 3, "a", { row: 0, column: 2 });
+  assert.deepEqual(
+    moved.map((b) => [b.row, b.column]),
+    [
+      [0, 2],
+      [1, 2],
+      [3, 1],
+    ],
+  );
+  const resized = positionButtons(moved, 3, "a", { columnSpan: 3, rowSpan: 2 });
+  assert.deepEqual(
+    resized.map((b) => [b.row, b.column]),
+    [
+      [0, 0],
+      [2, 2],
+      [3, 1],
+    ],
+  );
+  assert.equal(packButtons(buttons, 1).placements[1].column, 0);
+  assert.equal(buttons[1].column, 2);
+});
 test("packing preserves desired spans while fitting narrow columns without collisions", () => {
   const buttons = [
     { id: "a", columnSpan: 3, rowSpan: 2 },

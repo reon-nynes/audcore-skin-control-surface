@@ -225,7 +225,6 @@ test("every mixed-item boundary realizes its cue across hidden, missing and shar
       const payload = source.startsWith("channel:")
           ? { kind: "track", channel: source.slice(8) }
           : { kind: "spacer", id: source.slice(7) },
-        plan = presentation.planMixerItemDrop(p, host, payload, target),
         expected = [...original];
       if (target !== source) {
         expected.splice(expected.indexOf(source), 1);
@@ -235,6 +234,29 @@ test("every mixed-item boundary realizes its cue across hidden, missing and shar
           source,
         );
       }
+      const items = presentation.mixerItems(p, host),
+        groups = new Map(
+          items.map((i) => [
+            i.kind === "channel"
+              ? `channel:${i.channel.id}`
+              : `spacer:${i.spacer.id}`,
+            i.alignRight,
+          ]),
+        );
+      let hasRight = false,
+        invalid = false;
+      for (const key of expected) {
+        if (groups.get(key)) hasRight = true;
+        else if (hasRight) invalid = true;
+      }
+      if (payload.kind === "track" && invalid) {
+        assert.throws(
+          () => presentation.planMixerItemDrop(p, host, payload, target),
+          /alignment/,
+        );
+        continue;
+      }
+      const plan = presentation.planMixerItemDrop(p, host, payload, target);
       const project = structuredClone(p);
       project.mixer.spacers = plan.spacers;
       const nextHost = {

@@ -120,6 +120,26 @@ export function mountMixer(
     canDrop: actions.canDrop,
   });
   const removals = new Set();
+  function bindInsert(row, payload) {
+    const add = iconButton(
+      "plus",
+      t(payload.kind === "effect" ? "Insert effect here" : "Insert send here"),
+      () => {},
+      {
+        class: `slot-insert ${payload.kind === "effect" ? "above" : "below"}`,
+      },
+    );
+    add.onpointerdown = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+    };
+    add.onclick = (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      safe(() => actions.insert(payload, row.getBoundingClientRect()));
+    };
+    row.append(add);
+  }
   function bindDelete(row, payload) {
     row.addEventListener(
       "pointerdown",
@@ -380,22 +400,17 @@ export function mountMixer(
     for (const item of items) {
       if (item.kind === "spacer") {
         const gap = el("div", {
-          class: "mixer-spacer",
+          class: `mixer-spacer${item.alignRight ? " align-right" : ""}`,
           "data-spacer": item.spacer.id,
           "data-mixer-item": `spacer:${item.spacer.id}`,
         });
         gap.style.width = `${item.width}px`;
         gap.style.flexBasis = `${item.width}px`;
-        const handle = iconButton(
-          "grip",
-          t("Configure spacer"),
-          () => onEditSpacer(item.spacer.id),
-          {
-            class: "spacer-handle",
-            "aria-label": t("Move spacer"),
-            title: t("Move spacer"),
-          },
-        );
+        const handle = iconButton("grip", t("Configure spacer"), () => {}, {
+          class: "spacer-handle",
+          "aria-label": t("Move spacer"),
+          title: t("Move spacer"),
+        });
         drag.bind(handle, {
           kind: "spacer",
           id: item.spacer.id,
@@ -406,7 +421,14 @@ export function mountMixer(
         gap.oncontextmenu = (e) => {
           e.preventDefault();
           e.stopPropagation();
-          onEditSpacer(item.spacer.id);
+          onEditSpacer(item.spacer.id, {
+            x: e.clientX,
+            y: e.clientY,
+            width: 1,
+            height: 1,
+            right: e.clientX,
+            bottom: e.clientY,
+          });
         };
         root.append(gap);
         continue;
@@ -506,6 +528,15 @@ export function mountMixer(
               }),
             );
           row.append(dot, name);
+          if (i > 0 && slots[i - 1])
+            bindInsert(row, {
+              kind: "effect",
+              channel: c.id,
+              slot: i,
+              order: JSON.stringify(c.effects.map((e) => e.instance)),
+              epoch: state.epoch,
+              generation: getGeneration(),
+            });
           bindDelete(row, {
             kind: "effect",
             channel: c.id,
@@ -688,6 +719,16 @@ export function mountMixer(
         });
         bindSendLevel(level, c, s);
         row.append(enable, label, level);
+        if (sendSlots[slot + 1])
+          bindInsert(row, {
+            kind: "send",
+            channel: c.id,
+            slot,
+            leading,
+            order: JSON.stringify(c.sends.map((s) => s.discriminator)),
+            epoch: state.epoch,
+            generation: getGeneration(),
+          });
         bindDelete(row, {
           kind: "send",
           channel: c.id,

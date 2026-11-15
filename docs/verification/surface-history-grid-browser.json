@@ -1,0 +1,9 @@
+{
+  "bundled_toggle_history": true,
+  "sparse_keyboard_move": true,
+  "tile_pointer_move_pushes": true,
+  "minimal_layout": true,
+  "spacer_width_align_drag": true,
+  "fx_seam_insertion": true,
+  "send_seam_insertion": true
+}

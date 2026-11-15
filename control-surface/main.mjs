@@ -7,6 +7,7 @@ import {
   updateProject,
 } from "./project/model.mjs";
 import { createExecutor } from "./operations/executor.mjs";
+import { createActionHistory } from "./operations/history.mjs";
 import { createRecorder } from "./operations/recorder.mjs";
 import { getOperationDefinitions } from "./operations/catalog.mjs";
 import { reconcileMixer } from "./mixer/model.mjs";
@@ -71,6 +72,7 @@ if (!host) {
     frame,
     closed = false,
     executor,
+    actionHistory,
     recorder,
     editorModel,
     surfaceGeneration = 0;
@@ -135,6 +137,7 @@ if (!host) {
     recorder?.stop();
     editorModel?.close();
     executor?.cancel("Native project changed");
+    actionHistory?.clear();
     const draft = documentPersistence.rebind();
     if (draft) {
       const text = JSON.stringify(draft);
@@ -155,6 +158,7 @@ if (!host) {
     schedule();
   };
   const loadNativeSurface = async () => {
+    actionHistory?.clear();
     documentLoading = true;
     storageBlocked = false;
     const generation = ++surfaceGeneration;
@@ -266,6 +270,7 @@ if (!host) {
     cancelAnimationFrame(frame);
     recorder?.dispose();
     executor?.dispose();
+    actionHistory?.dispose();
     resources.dispose();
     for (const view of views) view.dispose();
     documentPersistence?.flush().catch(() => {});
@@ -318,11 +323,20 @@ if (!host) {
               queueMicrotask(() => syncEmbeddedDocument().catch(showError));
           },
         });
+        actionHistory = createActionHistory({
+          adapter,
+          store,
+          getProject,
+          commitProject,
+          onError: showError,
+          idle: () => executor?.idle(),
+        });
         executor = createExecutor({
           adapter,
           store,
           getProject,
           commitProject,
+          actionHistory,
           onError: showError,
         });
         recorder = createRecorder({
@@ -360,6 +374,7 @@ if (!host) {
           editorModel.close();
           editing = false;
           executor.cancel("Surface replaced");
+          actionHistory.clear();
           history.push(structuredClone(project));
           documentLoading = false;
           documentPersistence.rebind();
@@ -390,7 +405,7 @@ if (!host) {
           editProject,
           adapter,
           onError: showError,
-          onEditSpacer: (id) => shellView?.openLayout(id),
+          onEditSpacer: (id, anchor) => shellView?.openSpacer(id, anchor),
           getGeneration: () => surfaceGeneration,
         });
         views.push(mixer);
@@ -408,6 +423,7 @@ if (!host) {
             isEditing: () => editing && !recorder.isRecording(),
             setEditing,
             getMode: () => transientMode || project.panel.mode,
+            getGeneration: () => surfaceGeneration,
           }),
         );
         views.push(
@@ -442,6 +458,7 @@ if (!host) {
             editProject,
             store,
             adapter,
+            actionHistory,
             onUndo: () => {
               const previous = history.pop();
               if (previous) {
@@ -464,7 +481,12 @@ if (!host) {
           })),
         );
         await resources.add(
-          mountShortcuts(document, { commands, adapter, onError: showError }),
+          mountShortcuts(document, {
+            commands,
+            adapter,
+            actionHistory,
+            onError: showError,
+          }),
         );
         await resources.add(
           store.subscribe(({ before, after, reason, error }) => {

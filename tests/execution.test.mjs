@@ -11,7 +11,8 @@ function setup(type = "normal") {
     project = createProject(host),
     listener;
   const calls = [],
-    errors = [];
+    errors = [],
+    groups = [];
   const b = createButton(type);
   const c = [...host.channels.values()][1];
   const op = { id: "x", kind: "channel.mute", channel: c.id, value: true };
@@ -23,7 +24,12 @@ function setup(type = "normal") {
   let execute = async (op, target) =>
     calls.push([op.value, target.channel?.identity.id]);
   const executor = createExecutor({
-    adapter: { capabilities: {}, execute: (...args) => execute(...args) },
+    adapter: {
+      capabilities: {},
+      execute: (...args) => execute(...args),
+      beginEdit: async () => groups.push("begin"),
+      endEdit: async () => groups.push("end"),
+    },
     store: {
       getState: () => host,
       subscribe: (f) => ((listener = f), () => {}),
@@ -37,6 +43,7 @@ function setup(type = "normal") {
     b,
     c,
     calls,
+    groups,
     errors,
     project: () => project,
     host,
@@ -62,6 +69,17 @@ test("repeated normal presses all run and toggles alternate in queue order", asy
     [false, 1],
   ]);
   assert.equal(t.project().buttons[0].state, false);
+});
+test("press bundles all operations and closes native group even after failure", async () => {
+  const s = setup("toggle");
+  s.b.on.push({ ...s.b.on[0], id: "second", value: false });
+  await s.executor.press(s.b.id);
+  assert.deepEqual(s.groups, ["begin", "end"]);
+  s.execute(async () => {
+    throw Error("rejected");
+  });
+  await assert.rejects(s.executor.press(s.b.id));
+  assert.deepEqual(s.groups, ["begin", "end", "begin", "end"]);
 });
 test("missing later target fails preflight before any operation", async () => {
   const s = setup();

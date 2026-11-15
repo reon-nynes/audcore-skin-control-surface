@@ -113,7 +113,8 @@ export function validateProject(p) {
     for (const s of spacers)
       require(s &&
         key(s.id) &&
-        [1 / 6, 1 / 4, 1 / 3, 1 / 2, 1].includes(s.fraction) &&
+        [1 / 6, 1 / 5, 1 / 4, 1 / 3, 1 / 2, 1].includes(s.fraction) &&
+        (s.alignRight === undefined || typeof s.alignRight === "boolean") &&
         (s.beforeChannel === null ||
           key(s.beforeChannel)), "Invalid spacer configuration");
   }
@@ -156,6 +157,9 @@ export function validateProject(p) {
   const ids = new Set();
   let count = 0;
   for (const b of p.buttons) {
+    require((b.row === undefined && b.column === undefined) ||
+      (integer(b.row, 0, 65535) &&
+        integer(b.column, 0, 31)), "Invalid button position");
     require(key(b.id) && !ids.has(b.id), "Duplicate button ID");
     ids.add(b.id);
     require(text(b.text) &&

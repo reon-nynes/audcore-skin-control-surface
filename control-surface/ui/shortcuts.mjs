@@ -1,4 +1,7 @@
-export function mountShortcuts(root, { commands, adapter, onError }) {
+export function mountShortcuts(
+  root,
+  { commands, adapter, actionHistory = adapter.bridge.history, onError },
+) {
   const keydown = (e) => {
     if (e.repeat || e.isComposing || e.defaultPrevented || e.altKey) return;
     const key = e.key.toLowerCase(),
@@ -13,9 +16,9 @@ export function mountShortcuts(root, { commands, adapter, onError }) {
         return commands.run({ s: "save", o: "open", n: "new" }[key]);
       };
     } else if (!typing && mod && key === "z")
-      action = () => adapter.bridge.history[e.shiftKey ? "redo" : "undo"]();
+      action = () => actionHistory[e.shiftKey ? "redo" : "undo"]();
     else if (!typing && mod && key === "y" && !e.shiftKey)
-      action = () => adapter.bridge.history.redo();
+      action = () => actionHistory.redo();
     else if (!typing && mod && key === "p" && !e.shiftKey)
       action = () => adapter.bridge.performance.open();
     else if (mod && key === "w" && !e.shiftKey)

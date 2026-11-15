@@ -1,5 +1,23 @@
 // Host language owns interface copy. User names, button text and assets stay verbatim.
 const messages = {
+  Spacer: ["间隔", "スペーサー"],
+  "Delete spacer": ["删除间隔", "スペーサーを削除"],
+  "Align left": ["左对齐", "左寄せ"],
+  "Align right": ["右对齐", "右寄せ"],
+  "Insert effect here": ["在此插入效果器", "ここにエフェクトを挿入"],
+  "Insert send here": ["在此插入发送", "ここにセンドを挿入"],
+  "History state was not confirmed": [
+    "未能确认撤销或重做的状态",
+    "履歴の状態を確認できませんでした",
+  ],
+  "Another history edit is in progress": [
+    "另一项历史编辑正在进行",
+    "別の履歴編集が進行中です",
+  ],
+  "Choose a position in the same alignment group": [
+    "请选择相同对齐组内的位置",
+    "同じ配置グループ内の位置を選択してください",
+  ],
   "Recovery available in Layout": [
     "可在布局设置中恢复未完成的编辑",
     "レイアウトから中断された編集を復元できます",

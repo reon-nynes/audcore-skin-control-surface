@@ -17,10 +17,10 @@
   background: var(--surface);
   position: relative;
 }
-.channel-strip.align-right {
+.mixer > .align-right {
   margin-left: 0;
 }
-.channel-strip.align-right:not(.align-right + .align-right) {
+.mixer > .align-right:not(.align-right + .align-right) {
   margin-left: auto;
 }
 .channel-input {
@@ -675,6 +675,49 @@
   flex-grow: 0;
   flex-shrink: 0;
   position: relative;
+  background: transparent;
+}
+.mixer-spacer:hover {
+  background: color-mix(in srgb, var(--muted) 5%, transparent);
+}
+.effect-row,
+.send-row {
+  overflow: visible;
+}
+.slot-insert {
+  position: absolute;
+  inset-inline: 0;
+  width: 100%;
+  height: 8px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  z-index: 4;
+  opacity: 0;
+  background: transparent;
+  color: var(--accent);
+  display: grid;
+  place-items: center;
+}
+.slot-insert.above {
+  top: -4px;
+}
+.slot-insert.below {
+  bottom: -4px;
+}
+.slot-insert:hover,
+.slot-insert:focus-visible {
+  opacity: 1;
+  background: var(--surface);
+}
+.slot-insert svg {
+  width: 12px;
+  height: 12px;
+  pointer-events: none;
+}
+.mixer[data-dragging] .slot-insert {
+  pointer-events: none;
 }
 .spacer-handle {
   position: absolute;

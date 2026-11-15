@@ -26,6 +26,7 @@ export function el(tag, attributes = {}, children = []) {
   return node;
 }
 const paths = {
+  spacer: "M4 3v18M20 3v18M7 12h10m-7-3-3 3 3 3m4-6 3 3-3 3",
   new: "M4 3h11l5 5v13H4zM14 3v6h6M8 15h8M12 11v8",
   redo: "M15 5l6 6-6 6M21 11H10a6 6 0 0 0-6 6",
   open: "M2 8V4h7l3 3h8v3M2 8h7l3 3h10l-4 10H2z",

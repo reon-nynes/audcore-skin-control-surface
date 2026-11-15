@@ -41,12 +41,12 @@ export function createHostStore(
     stopped = false,
     resyncing = false;
   const listeners = new Set();
-  function publish(next, reason, error) {
+  function publish(next, reason, error, hostEvent) {
     const before = state;
     state = next;
     for (const listener of listeners) {
       try {
-        listener({ before, after: state, reason, error });
+        listener({ before, after: state, reason, error, hostEvent });
       } catch (failure) {
         onError(failure);
       }
@@ -84,7 +84,7 @@ export function createHostStore(
         state.epoch + (snapshot ? 1 : 0),
       );
       resyncing = false;
-      publish(next, snapshot ? "snapshot" : "change");
+      publish(next, snapshot ? "snapshot" : "change", undefined, event);
     } catch (error) {
       if (error.transient && raw) {
         const firstPending = !state.identityPending;

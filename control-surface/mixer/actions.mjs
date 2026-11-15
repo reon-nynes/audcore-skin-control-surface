@@ -121,12 +121,98 @@ export function createMixerActions({
             ...s,
             ...p.mixer?.spacers?.find((current) => current.id === s.id),
             beforeChannel: s.beforeChannel,
+            alignRight: s.alignRight,
           })),
         },
       }));
     }
   }
   return {
+    async insert(payload, anchor) {
+      const check = lease(payload);
+      check();
+      const source = store.getState().channels.get(payload.channel);
+      if (!source) throw Error("Channel is missing");
+      const effect = payload.kind === "effect",
+        key = effect ? "fxSlots" : "sendSlots",
+        originalProject = structuredClone(getProject()),
+        ids = (c) =>
+          effect
+            ? c.effects.map((e) => e.instance)
+            : c.sends.map((s) => s.discriminator),
+        before = ids(source),
+        original = [
+          ...Array(payload.leading || 0).fill(null),
+          ...(getProject().channels[source.id][key] || []),
+        ];
+      if (JSON.stringify(before) !== payload.order)
+        throw Error("Track order changed");
+      if (effect) await adapter.addEffect(source.id);
+      else await adapter.openMenu("AddSend", { target: source.id, anchor });
+      check();
+      const current = store.getState().channels.get(source.id),
+        fresh = ids(current),
+        added = fresh.filter((id) => !before.includes(id));
+      if (!added.length) return;
+      if (
+        added.length !== 1 ||
+        JSON.stringify(fresh.filter((id) => before.includes(id))) !==
+          JSON.stringify(before)
+      )
+        throw Error("Track order changed");
+      const currentSlots = getProject().channels[source.id][key] || [];
+      if (
+        JSON.stringify(currentSlots) !==
+        JSON.stringify(
+          reconcileMixer(originalProject, store.getState()).channels[source.id][
+            key
+          ],
+        )
+      )
+        throw Error("Track order changed");
+      const beforeMove = structuredClone(getProject());
+      const plan = planSlotDrop(original, added[0], payload.slot, before, {
+        copy: true,
+        insert: effect ? "before" : "after",
+        direction: effect ? 1 : -1,
+      });
+      if (plan.index !== fresh.indexOf(added[0])) {
+        if (effect)
+          await adapter.moveEffect(
+            { channel: source.id, instance: added[0] },
+            plan.index,
+          );
+        else
+          await adapter.moveSend(
+            { channel: source.id, send: added[0] },
+            plan.index,
+          );
+        check();
+      }
+      editProject((p) => {
+        const live = ids(store.getState().channels.get(source.id));
+        if (live.length !== before.length + 1 || !live.includes(added[0]))
+          throw Error("Track order changed");
+        if (
+          JSON.stringify(p.channels[source.id][key]) !==
+          JSON.stringify(
+            reconcileMixer(beforeMove, store.getState()).channels[source.id][
+              key
+            ],
+          )
+        )
+          throw Error("Track order changed");
+        p.channels[source.id][key] = effect
+          ? plan.slots
+          : plan.slots.slice(
+              Math.max(
+                0,
+                plan.slots.findIndex((id) => id !== null),
+              ),
+            );
+        return reconcileMixer(p, store.getState());
+      });
+    },
     canDrop(payload, node) {
       try {
         const state = store.getState(),

@@ -1,4 +1,4 @@
-export const SPACER_WIDTHS = [1 / 6, 1 / 4, 1 / 3, 1 / 2, 1];
+export const SPACER_WIDTHS = [1 / 6, 1 / 5, 1 / 4, 1 / 3, 1 / 2, 1];
 export function fxDelay(channel, raw) {
   const rate = raw.audio?.sampleRate;
   if (channel.fxBypass || !(rate > 0)) return null;
@@ -42,6 +42,15 @@ export function planMixerItemDrop(project, state, payload, beforeKey) {
       order: [...state.channels.keys()],
       spacers: structuredClone(project.mixer?.spacers || []),
     };
+  if (payload.kind === "track") {
+    let right = false;
+    for (const key of next) {
+      const item = items.find((i) => itemKey(i) === key);
+      if (item.alignRight) right = true;
+      else if (right)
+        throw Error("Choose a position in the same alignment group");
+    }
+  }
   const followingChannel = (list, key) =>
     list
       .slice(list.indexOf(key) + 1)
@@ -71,6 +80,14 @@ export function planMixerItemDrop(project, state, payload, beforeKey) {
         before = followingChannel(keys, key);
       return {
         ...spacer,
+        alignRight: items.find((i) => itemKey(i) === key).alignRight,
+        ...(source === key
+          ? {
+              alignRight: !!(
+                items.find((i) => itemKey(i) === beforeKey) || items.at(-1)
+              )?.alignRight,
+            }
+          : {}),
         beforeChannel:
           source === key
             ? beforeKey?.startsWith("spacer:")
@@ -104,6 +121,11 @@ export function planMixerItemDrop(project, state, payload, beforeKey) {
     if (clipped !== rank) spacer.beforeChannel = order[clipped] || null;
     ceiling = clipped;
   }
+  for (const spacer of spacers) {
+    const anchor = state.channels.get(spacer.beforeChannel);
+    if (anchor && !!anchor.alignRight !== spacer.alignRight)
+      spacer.beforeChannel = null;
+  }
   return { order, spacers };
 }
 export function formatSendLevel(value) {
@@ -121,17 +143,35 @@ export function linkGroups(channel) {
   ];
 }
 export function mixerItems(project, state) {
-  const result = [],
-    pending = new Map((project.mixer?.spacers || []).map((s) => [s.id, s]));
-  for (const channel of state.channels.values()) {
-    for (const [id, spacer] of pending)
-      if (spacer.beforeChannel === channel.id) {
-        result.push({ kind: "spacer", spacer, width: 110 * spacer.fraction });
-        pending.delete(id);
-      }
-    if (!channel.hidden) result.push({ kind: "channel", channel });
+  const result = [];
+  for (const alignRight of [false, true]) {
+    const pending = new Map(
+      (project.mixer?.spacers || [])
+        .filter(
+          (s) =>
+            (s.alignRight ??
+              !!state.channels.get(s.beforeChannel)?.alignRight) === alignRight,
+        )
+        .map((s) => [s.id, s]),
+    );
+    const append = (spacer) =>
+      result.push({
+        kind: "spacer",
+        spacer,
+        width: 110 * spacer.fraction,
+        alignRight,
+      });
+    for (const channel of state.channels.values()) {
+      if (!!channel.alignRight !== alignRight) continue;
+      for (const [id, spacer] of pending)
+        if (spacer.beforeChannel === channel.id) {
+          append(spacer);
+          pending.delete(id);
+        }
+      if (!channel.hidden)
+        result.push({ kind: "channel", channel, alignRight });
+    }
+    for (const spacer of pending.values()) append(spacer);
   }
-  for (const spacer of pending.values())
-    result.push({ kind: "spacer", spacer, width: 110 * spacer.fraction });
   return result;
 }

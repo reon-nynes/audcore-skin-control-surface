@@ -7,6 +7,22 @@ export async function bootPreview() {
     meterListener;
   const calls = [],
     notifications = new Set();
+  let past = [],
+    future = [],
+    editStart,
+    editDepth = 0;
+  const historyState = () =>
+    structuredClone({
+      channels: raw.channels,
+      graph: raw.graph,
+      primary: raw.primary,
+    });
+  const checkpoint = () => {
+    if (!editDepth) {
+      past.push(historyState());
+      future = [];
+    }
+  };
   const documentData = new Map(
     JSON.parse(sessionStorage.getItem("preview.document.storage") || "[]"),
   );
@@ -49,6 +65,7 @@ export async function bootPreview() {
       if (expected.chain_uuid !== c.chain_uuid)
         throw Error("Channel identity changed");
       calls.push({ method, id, value });
+      if (c[field] !== value) checkpoint();
       c[field] = value;
       c[graphField] = value;
       emit("channel", { id, field, graphField, value });
@@ -94,13 +111,38 @@ export async function bootPreview() {
     channel: {},
     effect: {},
     history: {
-      async beginEdit() {},
-      async endEdit() {},
+      async beginEdit() {
+        calls.push({ method: "history.beginEdit" });
+        if (!editDepth++) editStart = historyState();
+      },
+      async endEdit() {
+        calls.push({ method: "history.endEdit" });
+        if (
+          editDepth &&
+          !--editDepth &&
+          JSON.stringify(editStart) !== JSON.stringify(historyState())
+        ) {
+          past.push(editStart);
+          future = [];
+        }
+      },
       async undo() {
         calls.push({ method: "history.undo" });
+        if (past.length) {
+          future.push(historyState());
+          const changes = past.pop();
+          Object.assign(raw, structuredClone(changes));
+          emit("patch", { changes });
+        }
       },
       async redo() {
         calls.push({ method: "history.redo" });
+        if (future.length) {
+          past.push(historyState());
+          const changes = future.pop();
+          Object.assign(raw, structuredClone(changes));
+          emit("patch", { changes });
+        }
       },
     },
     document: {
@@ -182,6 +224,7 @@ export async function bootPreview() {
       const c = channel(id),
         s = c.sends[index];
       if (s.id !== expected.id) throw Error("Send identity changed");
+      if (s[field] !== value) checkpoint();
       s[field] = value;
       calls.push({ method: `channel.${method}`, id, index, value });
       emit("channel", {
@@ -203,6 +246,7 @@ export async function bootPreview() {
         c.chain_uuid !== expected.channel.chain_uuid
       )
         throw Error("Effect identity changed");
+      if (e[field] !== value) checkpoint();
       e[field] = value;
       calls.push({ method: `effect.${method}`, id, instance, value });
       emit("patch", { changes: { channels: structuredClone(raw.channels) } });
@@ -214,11 +258,13 @@ export async function bootPreview() {
     const c = channel(id),
       index = c.rack.findIndex((e) => e.instance === instance);
     if (index < 0) throw Error("Effect is missing");
+    checkpoint();
     c.rack.splice(index, 1);
     calls.push({ method: "effect.remove", id, instance });
     emit("patch", { changes: { channels: structuredClone(raw.channels) } });
   };
   bridge.channel.removeSend = async (id, index) => {
+    checkpoint();
     channel(id).sends.splice(index, 1);
     calls.push({ method: "channel.removeSend", id, index });
     emit("patch", { changes: { channels: structuredClone(raw.channels) } });
@@ -227,17 +273,20 @@ export async function bootPreview() {
     calls.push({ method: "effect.openBrowser", id });
   };
   bridge.channel.setOrder = async (ids, expected) => {
+    checkpoint();
     calls.push({ method: "channel.setOrder", ids, expected });
     raw.channels = ids.map((id) => channel(id));
     emit("patch", { changes: { channels: structuredClone(raw.channels) } });
   };
   bridge.channel.moveSend = async (id, from, to) => {
+    checkpoint();
     const c = channel(id);
     c.sends.splice(to, 0, c.sends.splice(from, 1)[0]);
     calls.push({ method: "channel.moveSend", id, from, to });
     emit("patch", { changes: { channels: structuredClone(raw.channels) } });
   };
   bridge.effect.move = async (id, instance, index) => {
+    checkpoint();
     const c = channel(id),
       from = c.rack.findIndex((e) => e.instance === instance);
     c.rack.splice(index, 0, c.rack.splice(from, 1)[0]);
@@ -245,6 +294,7 @@ export async function bootPreview() {
     emit("patch", { changes: { channels: structuredClone(raw.channels) } });
   };
   bridge.effect.copyTo = async (id, instance, target, index) => {
+    checkpoint();
     const e = structuredClone(
       channel(id).rack.find((e) => e.instance === instance),
     );
