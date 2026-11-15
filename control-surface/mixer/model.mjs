@@ -15,6 +15,7 @@ export function reconcileMixer(project, hostState) {
         else slots.push(effect.instance);
       }
     const layout = next.channels[id];
+    layout.visible = !c.hidden;
     const liveOrder = c.effects.map((e) => e.instance),
       live = new Set(liveOrder);
     let position = 0;
@@ -51,8 +52,18 @@ export function planSlotDrop(
   const from = copy ? -1 : next.indexOf(id);
   if (!copy && from < 0) throw Error("Dragged item is missing");
   if (insert && next[slot] !== null && from !== slot) {
-    if (from >= 0) next[from] = null;
-    next.splice(slot + (insert === "after" ? 1 : 0), 0, id);
+    let destination = slot + (insert === "after" ? 1 : 0);
+    if (from >= 0) {
+      next.splice(from, 1);
+      if (from < destination) destination--;
+    }
+    next.splice(destination, 0, id);
+    if (copy) {
+      const gap = next.findIndex(
+        (value, index) => index > destination && value === null,
+      );
+      if (gap >= 0) next.splice(gap, 1);
+    }
     while (next.length > 128 && next.at(-1) === null) next.pop();
     if (next.length > 128) throw Error("Too many display slots");
     const index = next.filter((x) => x === id || order.includes(x)).indexOf(id);

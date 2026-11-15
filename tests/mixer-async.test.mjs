@@ -138,7 +138,7 @@ test("two indistinguishable new copies are rejected rather than guessed", async 
 test("occupied FX rows use insertion semantics and tracks use explicit edges", () => {
   assert.deepEqual(
     planSlotDrop(["A", "B"], "A", 1, ["A", "B"], { insert: "after" }),
-    { slots: [null, "B", "A"], index: 1 },
+    { slots: ["B", "A"], index: 1 },
   );
   assert.deepEqual(reorderTracks(["A", "B", "C"], "A", "B", "before"), [
     "A",

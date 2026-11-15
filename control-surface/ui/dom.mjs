@@ -26,6 +26,8 @@ export function el(tag, attributes = {}, children = []) {
   return node;
 }
 const paths = {
+  recLabel:
+    "M2 17V3H8Q13 3 13 7T8 11H2M8 11 14 17M27 3H18V17H27M18 10H25M39 4Q36 2 33 3Q29 5 29 10Q29 16 34 17Q37 18 39 15",
   link: "M10 14 14 10M8 16l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M16 8l1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0",
   settings:
     "M12 8a4 4 0 1 0 0 8 4 4 0 0 0 0-8M9 3h6l1 3 3 1 2 5-2 5-3 1-1 3H9l-1-3-3-1-2-5 2-5 3-1z",
@@ -49,7 +51,7 @@ const paths = {
 export function icon(name) {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   for (const [k, v] of Object.entries({
-    viewBox: "0 0 24 24",
+    viewBox: name === "recLabel" ? "0 0 40 20" : "0 0 24 24",
     width: 20,
     height: 20,
     fill: "none",

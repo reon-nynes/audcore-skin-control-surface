@@ -274,3 +274,117 @@ button[aria-pressed="true"].selected {
     outline-color: Highlight;
   }
 }
+
+/* Original-style application controls stay in one left sidebar. */
+#app {
+  flex-direction: row;
+}
+.toolbar {
+  flex: 0 0 64px;
+  width: 64px;
+  min-width: 64px;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  align-items: stretch;
+  gap: 5px;
+  padding: 6px 4px;
+  overflow-x: hidden;
+  overflow-y: auto;
+  border-bottom: 0;
+  border-right: 1px solid var(--background);
+}
+.toolbar > button {
+  flex-shrink: 0;
+  padding: 3px 2px;
+  font-size: 11px;
+  min-height: 28px;
+}
+.toolbar > .icon-button {
+  width: 100%;
+  height: 30px;
+}
+.toolbar-space {
+  flex: 1 0 8px;
+  min-width: 0;
+  min-height: 8px;
+}
+.toolbar .host-settings {
+  display: inline-flex;
+  width: 100%;
+}
+.toolbar .window-controls {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex-shrink: 0;
+}
+.toolbar .window-controls button {
+  width: 100%;
+  height: 26px;
+  min-height: 26px;
+}
+.sample-rate {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  min-height: 44px;
+  color: var(--muted);
+  line-height: 1.2;
+  font-variant-numeric: tabular-nums;
+}
+.sample-rate strong {
+  font-size: 15px;
+  font-weight: 400;
+  color: var(--text);
+}
+.sample-rate span {
+  font-size: 10px;
+}
+.sample-rate.offline strong {
+  color: var(--muted);
+}
+.workspace {
+  height: 100%;
+}
+.shell-popover {
+  left: 68px;
+  right: auto;
+  top: 6px;
+  max-width: calc(100% - 76px);
+  max-height: calc(100% - 12px);
+}
+.spacer-settings {
+  padding: 8px 0;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-top: 1px solid var(--border);
+}
+.status {
+  left: 72px;
+}
+.recording-notice {
+  position: absolute;
+  z-index: 70;
+  left: 72px;
+  top: 8px;
+  max-width: calc(100% - 80px);
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  background: var(--surface);
+  box-shadow: 0 5px 16px #0006;
+  font-size: 12px;
+}
+.recording-notice > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.recording-notice > button {
+  flex-shrink: 0;
+}

@@ -56,6 +56,11 @@ export async function bootPreview() {
         emit("change", { key: "transport", value: { playing: value } });
       },
     },
+    recording: {
+      async revealSaved(token) {
+        calls.push({ method: "recording.revealSaved", token });
+      },
+    },
     channel: {},
     effect: {},
     history: { async beginEdit() {}, async endEdit() {} },
@@ -96,6 +101,7 @@ export async function bootPreview() {
   };
   for (const [method, field, graph] of [
     ["setMute", "muted", "mute"],
+    ["setHidden", "hidden", "hidden"],
     ["setGain", "gainDb", "gain_db"],
     ["setSolo", "solo"],
     ["setSoloSafe", "solo_safe"],
@@ -190,6 +196,7 @@ export async function bootPreview() {
     "Shortcut",
     "Recording",
     "Channel",
+    "ChannelSettings",
     "Effect",
     "Send",
     "SendPrimary",
@@ -203,6 +210,9 @@ export async function bootPreview() {
   window.audcore = bridge;
   window.previewHost = {
     calls,
+    notify(event) {
+      for (const f of notifications) f(event);
+    },
     patch(changes) {
       Object.assign(raw, structuredClone(changes));
       emit("patch", { changes: structuredClone(changes) });

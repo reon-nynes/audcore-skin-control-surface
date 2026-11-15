@@ -49,20 +49,15 @@ with sync_playwright() as p:
             assert page.evaluate('previewHost.calls.filter(c=>c.method==="window.startDrag").length')==before+1, 'Empty fullscreen background must drag the host'
             print('PASS: fullscreen drag excludes scrollbar gutters and controls')
         if args.case in ['overflow','all']:
-            page.set_viewport_size({'width':160,'height':240})
+            page.set_viewport_size({'width':320,'height':240})
             page.locator('#toolbar').hover()
-            page.mouse.wheel(500,0)
-            page.wait_for_function('document.querySelector("#toolbar").scrollLeft>0',timeout=1500)
+            page.mouse.wheel(0,500)
+            page.wait_for_function('document.querySelector("#toolbar").scrollTop>0',timeout=1500)
             with page.expect_download(timeout=3000):
                 page.get_by_role('button',name='Export',exact=True).click()
-            page.get_by_role('button',name='Float panel',exact=True).click()
-            page.set_viewport_size({'width':60,'height':240})
-            page.locator('.panel-header').hover()
-            page.mouse.wheel(500,0)
-            page.wait_for_function('document.querySelector(".panel-header").scrollLeft>0',timeout=1500)
             page.get_by_role('button',name='Add button',exact=True).click()
             expect(page.locator('.surface-key')).to_have_count(2)
-            print('PASS: toolbar export and panel controls remain reachable through horizontal scrolling')
+            print('PASS: vertical sidebar export and panel controls remain reachable at the native minimum size')
         if args.case in ['language','all']:
             page.set_viewport_size({'width':960,'height':640})
             page.goto(args.url,wait_until='networkidle')

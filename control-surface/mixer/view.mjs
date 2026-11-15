@@ -1,5 +1,6 @@
+import { mixerItems, formatSendLevel, linkGroups } from "./presentation.mjs";
 import { t } from "../ui/i18n.mjs";
-import { el, iconButton, surfaceScale } from "../ui/dom.mjs";
+import { el, icon, iconButton, surfaceScale } from "../ui/dom.mjs";
 import { resolveOperation } from "../operations/catalog.mjs";
 import { createMixerDrag } from "./drag.mjs";
 import { createMixerActions } from "./actions.mjs";
@@ -13,7 +14,7 @@ export function mountMixer(
     editProject,
     adapter,
     onError = () => {},
-    isEditing = () => false,
+    onEditSpacer = () => {},
     getGeneration = () => 0,
   },
 ) {
@@ -105,6 +106,7 @@ export function mountMixer(
     },
     onDrop: actions.drop,
     onKeyboard: actions.keyboard,
+    canDrop: actions.canDrop,
   });
   function bindDivider(node, routing) {
     const save = (ratio) =>
@@ -225,13 +227,17 @@ export function mountMixer(
         min: -60,
         max: 6,
         step: 0.1,
-        value,
+        value: formatSendLevel(value),
         "aria-label": node.getAttribute("aria-label"),
       });
       let closed = false;
       const finish = (commit) => {
         if (closed) return;
-        if (commit && (!input.value || !input.validity.valid)) {
+        const parsed =
+          input.value !== "" && Number.isFinite(Number(input.value))
+            ? Number(formatSendLevel(Number(input.value)))
+            : null;
+        if (commit && (parsed === null || parsed < -60 || parsed > 6)) {
           input.reportValidity();
           return;
         }
@@ -239,7 +245,8 @@ export function mountMixer(
         input.remove();
         if (commit) {
           begin();
-          write(Number(input.value));
+          input.value = formatSendLevel(parsed);
+          write(parsed);
           end();
         } else render();
       };
@@ -255,7 +262,13 @@ export function mountMixer(
         }
       };
       input.onblur = () => {
-        if (input.value && input.validity.valid) finish(true);
+        if (
+          input.value !== "" &&
+          Number.isFinite(Number(input.value)) &&
+          Number(input.value) >= -60.05 &&
+          Number(input.value) <= 6.05
+        )
+          finish(true);
         else {
           closed = true;
           render();
@@ -296,51 +309,6 @@ export function mountMixer(
       .catch(onError)
       .then(render);
   }
-  function slotEditor(channel, slot) {
-    const slots = getProject().channels[channel.id].fxSlots;
-    const picker = el("select", { "aria-label": t("Effect display slot") }, [
-      el("option", { value: "", text: t("Empty") }),
-      ...channel.effects.map((e) =>
-        el("option", { value: e.instance, text: e.name }),
-      ),
-    ]);
-    picker.value = slots[slot] ?? "";
-    picker.onchange = () => {
-      if (!picker.value) {
-        editProject((p) => {
-          const slots = p.channels[channel.id].fxSlots;
-          slots.splice(slot, 0, null);
-          while (slots.length > 128 && slots.at(-1) === null) slots.pop();
-          return p;
-        });
-        return;
-      }
-      const state = store.getState(),
-        current = state.channels.get(channel.id),
-        order = JSON.stringify(current.effects.map((e) => e.instance));
-      safe(() =>
-        actions.drop(
-          {
-            kind: "effect",
-            channel: channel.id,
-            id: picker.value,
-            epoch: state.epoch,
-            generation: getGeneration(),
-            order,
-          },
-          {
-            dataset: {
-              channel: channel.id,
-              slot,
-              order,
-              insert: slots[slot] ? "before" : undefined,
-            },
-          },
-        ),
-      );
-    };
-    return picker;
-  }
   function render() {
     if (
       disposed ||
@@ -353,14 +321,37 @@ export function mountMixer(
       p = getProject();
     controls.clear();
     root.replaceChildren();
-    const shown = [...state.channels.values()].filter(
-      (c) => p.channels[c.id]?.visible,
-    );
+    const items = mixerItems(p, state),
+      shown = items.filter((i) => i.kind === "channel").map((i) => i.channel);
     const maxSlots = Math.max(
       1,
       ...shown.map((c) => p.channels[c.id].fxSlots.length + 1),
     );
-    for (const c of shown) {
+    for (const item of items) {
+      if (item.kind === "spacer") {
+        const gap = el("div", {
+          class: "mixer-spacer",
+          "data-spacer": item.spacer.id,
+        });
+        gap.style.width = `${item.width}px`;
+        gap.style.flexBasis = `${item.width}px`;
+        gap.append(
+          iconButton(
+            "grip",
+            t("Configure spacer"),
+            () => onEditSpacer(item.spacer.id),
+            { class: "spacer-handle" },
+          ),
+        );
+        gap.oncontextmenu = (e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          onEditSpacer(item.spacer.id);
+        };
+        root.append(gap);
+        continue;
+      }
+      const c = item.channel;
       const strip = el("section", {
         class: `channel-strip${c.alignRight ? " align-right" : ""}${c.muted ? " muted" : ""}`,
         "data-channel": c.id,
@@ -399,10 +390,6 @@ export function mountMixer(
         Math.max(maxSlots + 2, Math.floor((routingBudget * ratio) / 32)),
       );
       for (let i = 0; i < fxCount; i++) {
-        if (isEditing()) {
-          fx.append(slotEditor(c, i));
-          continue;
-        }
         const instance = slots[i],
           effect = c.effects.find((e) => e.instance === instance);
         if (effect) {
@@ -487,41 +474,42 @@ export function mountMixer(
         }
       }
       const sends = el("div", { class: "send-list" });
-      const sendSlots =
-        p.channels[c.id].sendSlots || c.sends.map((s) => s.discriminator);
-      const leading = Math.max(
-        0,
-        Math.floor((routingBudget * (1 - ratio) - 5) / 24) -
-          sendSlots.length -
-          2,
+      const stored = [
+        ...(p.channels[c.id].sendSlots || c.sends.map((s) => s.discriminator)),
+      ];
+      while (stored.length && stored.at(-1) === null) stored.pop();
+      const rows = Math.max(
+        1,
+        Math.floor((routingBudget * (1 - ratio) - 5) / 24),
       );
-      for (let i = 0; i < leading; i++)
-        sends.append(
-          el("div", {
-            class: "send-empty",
-            "data-drop-kind": "send",
-            "data-channel": c.id,
-            "data-slot": i,
-            "data-leading": leading,
-            "data-order": JSON.stringify(c.sends.map((s) => s.discriminator)),
-          }),
-        );
-      sends.append(
-        iconButton(
-          "plus",
-          t("Add send"),
-          (e) => menu("AddSend", c, e.currentTarget),
-          {
-            class: "add-send",
-            "data-drop-kind": "send",
-            "data-channel": c.id,
-            "data-slot": leading,
-            "data-leading": leading + 1,
-            "data-order": JSON.stringify(c.sends.map((s) => s.discriminator)),
-          },
-        ),
+      const leading = Math.min(
+        Math.max(0, 128 - stored.length),
+        Math.max(stored[0] === null ? 0 : 1, rows - stored.length),
       );
-      for (let slot = 0; slot < Math.min(128, sendSlots.length + 1); slot++) {
+      const sendSlots = [...Array(leading).fill(null), ...stored];
+      const first = sendSlots.findIndex((id) => id !== null),
+        plusSlot = Math.max(0, (first < 0 ? sendSlots.length : first) - 1);
+      for (let slot = 0; slot < sendSlots.length; slot++) {
+        if (slot === plusSlot && sendSlots[slot] === null) {
+          sends.append(
+            iconButton(
+              "plus",
+              t("Add send"),
+              (e) => menu("AddSend", c, e.currentTarget),
+              {
+                class: "add-send",
+                "data-drop-kind": "send",
+                "data-channel": c.id,
+                "data-slot": slot,
+                "data-leading": leading,
+                "data-order": JSON.stringify(
+                  c.sends.map((s) => s.discriminator),
+                ),
+              },
+            ),
+          );
+          continue;
+        }
         const id = sendSlots[slot],
           s = c.sends.find((s) => s.discriminator === id);
         if (!s) {
@@ -541,6 +529,7 @@ export function mountMixer(
               "data-drop-kind": "send",
               "data-channel": c.id,
               "data-slot": slot,
+              "data-leading": leading,
               "data-order": JSON.stringify(c.sends.map((s) => s.discriminator)),
             }),
           );
@@ -556,6 +545,7 @@ export function mountMixer(
           "data-drop-kind": "send",
           "data-channel": c.id,
           "data-slot": slot,
+          "data-leading": leading,
           "data-order": JSON.stringify(c.sends.map((s) => s.discriminator)),
           "data-occupied": "true",
         });
@@ -687,35 +677,55 @@ export function mountMixer(
         el("div", { class: "meter-rms-fill" }),
       );
       rail.prepend(rms);
-      const buttons = el("div", { class: "channel-tools" }, [
-        iconButton(
-          "link",
-          t("{name} link", { name: c.name }),
-          (e) => menu("LinkSettings", c, e.currentTarget),
-          {
-            class: "icon-button channel-link",
-            onContextmenu: (e) => {
-              e.preventDefault();
-              e.stopPropagation();
-              menu("Link", c, e.currentTarget);
-            },
+      const link = iconButton(
+        "link",
+        t("{name} link", { name: c.name }),
+        (e) => menu("LinkSettings", c, e.currentTarget),
+        {
+          class: "icon-button channel-link",
+          onContextmenu: (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            menu("Link", c, e.currentTarget);
           },
-        ),
-        iconButton("keyboard", t("{name} shortcut", { name: c.name }), (e) =>
-          menu("Shortcut", c, e.currentTarget),
-        ),
-        el("button", {
-          class: `record-button${c.recording ? " active" : ""}`,
-          text: "REC",
+        },
+      );
+      const groups = linkGroups(c);
+      if (groups.length) {
+        link.classList.add("linked");
+        link.replaceChildren(
+          ...groups.map((code) =>
+            el("span", { class: "link-group", text: code }),
+          ),
+        );
+      }
+      const record = el(
+        "button",
+        {
+          class: `record-button${c.recording ? " active" : ""}${c.recordingStopping ? " stopping" : ""}`,
           "aria-label": t("{name} recording", { name: c.name }),
           "aria-pressed": c.recording,
+          disabled: c.recordingStopping,
           onClick: () =>
             send({
               kind: "channel.recording",
               channel: c.id,
               value: !c.recording,
             }),
-        }),
+          onContextmenu: (e) => {
+            e.preventDefault();
+            e.stopPropagation();
+            menu("Recording", c, e.currentTarget);
+          },
+        },
+        icon("recLabel"),
+      );
+      const buttons = el("div", { class: "channel-tools" }, [
+        link,
+        iconButton("keyboard", t("{name} shortcut", { name: c.name }), (e) =>
+          menu("Shortcut", c, e.currentTarget),
+        ),
+        record,
         iconButton(
           "record",
           t("{name} mute", { name: c.name }),
@@ -733,8 +743,8 @@ export function mountMixer(
         title: c.name,
       });
       footer.onclick = () =>
-        safe(
-          adapter.openMenu("Channel", {
+        safe(() =>
+          adapter.openMenu("ChannelSettings", {
             target: c,
             anchor: footer.getBoundingClientRect(),
           }),

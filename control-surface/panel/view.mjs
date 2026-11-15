@@ -13,6 +13,7 @@ export function mountPanel(
     onAddButton,
     onError = () => {},
     isEditing = () => false,
+    setEditing = () => {},
     getMode = () => getProject().panel.mode,
   },
 ) {
@@ -156,7 +157,7 @@ export function mountPanel(
       const height =
         measure.getBoundingClientRect().height / surfaceScale(root);
       measure.remove();
-      return { id: b.id, height };
+      return { id: b.id, height: height + (b.type === "toggle" ? 14 : 0) };
     });
     const fit = fitGrid({
       placements,
@@ -173,7 +174,8 @@ export function mountPanel(
     grid.classList.toggle("has-overflow", fit.overflow);
   }
   function render() {
-    if (disposed || gesture) return;
+    if (disposed || gesture || root.querySelector(".panel-columns:focus"))
+      return;
     const p = getProject(),
       mode = getMode(),
       panel = { ...p.panel, mode },
@@ -210,7 +212,34 @@ export function mountPanel(
           class: `icon-button${mode === m ? " selected" : ""}`,
         }),
       );
-    header.append(iconButton("plus", t("Add button"), () => onAddButton()));
+    const columns = el("input", {
+      class: "panel-columns",
+      type: "number",
+      min: 1,
+      max: 32,
+      value: p.panel.columns,
+      "aria-label": t("Columns per row"),
+      title: t("Columns per row"),
+    });
+    columns.onchange = () => {
+      if (columns.value && columns.validity.valid)
+        changePanel({ columns: Number(columns.value) });
+      else columns.reportValidity();
+    };
+    columns.onkeydown = (e) => {
+      if (e.key === "Enter") {
+        e.preventDefault();
+        columns.blur();
+      }
+    };
+    header.append(
+      iconButton("edit", t("Edit surface"), () => setEditing(!isEditing()), {
+        class: `icon-button panel-edit${isEditing() ? " selected" : ""}`,
+        "aria-pressed": isEditing(),
+      }),
+      columns,
+      iconButton("plus", t("Add button"), () => onAddButton()),
+    );
     body = el("div", { class: "panel-body" });
     grid = el("div", { class: "button-grid" });
     body.append(grid);
@@ -250,6 +279,17 @@ export function mountPanel(
               key.classList.remove("icon-only");
             },
           }),
+        );
+      if (b.type === "toggle")
+        key.append(
+          el(
+            "span",
+            {
+              class: `key-state${b.state ? " on" : ""}`,
+              "aria-hidden": "true",
+            },
+            [el("i", { class: "key-light" }), t(b.state ? "On" : "Off")],
+          ),
         );
       key.append(
         el("span", { class: "key-text", text: b.text || t("Button") }),

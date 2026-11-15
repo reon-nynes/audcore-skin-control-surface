@@ -1,18 +1,20 @@
-/** Pointer-only mixer drag. Native HTML dragging and text selection are deliberately unused. */
+/** One fixed cue. Hovering never inserts or clones mixer content. */
 export function createMixerDrag(
   root,
-  { onDrop, onKeyboard, onError, onActive },
+  { onDrop, onKeyboard, onError, onActive, canDrop = () => true },
 ) {
+  const cue = document.createElement("div");
+  cue.className = "mixer-drop-cue";
+  cue.setAttribute("aria-hidden", "true");
+  cue.hidden = true;
+  document.body.append(cue);
   let cancel,
-    ignoreClickUntil = 0,
     ignoredNode,
+    ignoreUntil = 0,
     keyboardBusy = false,
     pending = false;
   const swallow = (e) => {
-    if (
-      performance.now() < ignoreClickUntil &&
-      ignoredNode?.contains(e.target)
-    ) {
+    if (performance.now() < ignoreUntil && ignoredNode?.contains(e.target)) {
       e.preventDefault();
       e.stopImmediatePropagation();
     }
@@ -35,10 +37,10 @@ export function createMixerDrag(
         if (!e.altKey || !keys.includes(e.key)) return;
         e.preventDefault();
         e.stopPropagation();
-        if (keyboardBusy || pending) return;
+        if (pending || keyboardBusy) return;
         keyboardBusy = true;
         onActive(true);
-        Promise.resolve(onKeyboard(payload, keys.indexOf(e.key) === 0 ? -1 : 1))
+        Promise.resolve(onKeyboard(payload, keys.indexOf(e.key) ? 1 : -1))
           .catch(onError)
           .finally(() => {
             keyboardBusy = false;
@@ -50,21 +52,10 @@ export function createMixerDrag(
         e.preventDefault();
         e.stopPropagation();
         cancel?.();
+        node.setPointerCapture(e.pointerId);
         const start = { x: e.clientX, y: e.clientY };
         let active = false,
-          ghost,
           drop;
-        node.setPointerCapture(e.pointerId);
-        const clearDrop = () => {
-          drop?.classList.remove(
-            "drop-target",
-            "insert-before",
-            "insert-after",
-            "track-insert-before",
-            "track-insert-after",
-          );
-          drop = undefined;
-        };
         const move = (ev) => {
           if (
             !active &&
@@ -75,57 +66,72 @@ export function createMixerDrag(
             active = true;
             pending = true;
             onActive(true);
-            ghost = node.cloneNode(true);
-            ghost.classList.add("mixer-drag-ghost");
-            ghost.style.width = `${node.getBoundingClientRect().width}px`;
-            document.body.append(ghost);
+            node.classList.add("drag-source");
+            root.dataset.dragging = "true";
           }
-          Object.assign(ghost.style, {
-            left: `${ev.clientX + 10}px`,
-            top: `${ev.clientY + 10}px`,
-          });
-          clearDrop();
-          const hit = document.elementFromPoint(ev.clientX, ev.clientY);
-          const candidate = hit?.closest(
-            payload.kind === "track" ? ".channel-strip" : "[data-drop-kind]",
-          );
+          cue.hidden = true;
+          drop = undefined;
+          const candidate = document
+            .elementFromPoint(ev.clientX, ev.clientY)
+            ?.closest(
+              payload.kind === "track" ? ".channel-strip" : "[data-drop-kind]",
+            );
           if (
-            candidate &&
-            root.contains(candidate) &&
-            (payload.kind === "track" ||
-              candidate.dataset.dropKind === payload.kind)
-          ) {
-            drop = candidate;
-            if (payload.kind === "track" || drop.dataset.occupied === "true") {
-              const bounds = drop.getBoundingClientRect(),
-                track = payload.kind === "track";
-              const after = track
-                ? ev.clientX > bounds.left + bounds.width / 2
-                : ev.clientY > bounds.top + bounds.height / 2;
-              drop.dataset.insert = after ? "after" : "before";
-              drop.classList.add(
-                `${track ? "track-" : ""}insert-${drop.dataset.insert}`,
-              );
-            } else {
-              delete drop.dataset.insert;
-              drop.classList.add("drop-target");
-            }
-          }
+            !candidate ||
+            !root.contains(candidate) ||
+            (payload.kind !== "track" &&
+              candidate.dataset.dropKind !== payload.kind)
+          )
+            return;
+          const rect = candidate.getBoundingClientRect(),
+            track = payload.kind === "track",
+            occupied = track || candidate.dataset.occupied === "true";
+          const insert = occupied
+            ? (
+                track
+                  ? ev.clientX > rect.left + rect.width / 2
+                  : ev.clientY > rect.top + rect.height / 2
+              )
+              ? "after"
+              : "before"
+            : undefined;
+          const target = { dataset: { ...candidate.dataset, insert } };
+          if (!canDrop(payload, target)) return;
+          drop = target;
+          const bounds = root.getBoundingClientRect();
+          cue.className = `mixer-drop-cue ${track ? "track" : occupied ? "insert" : "slot"}`;
+          cue.dataset.kind = track ? "track" : occupied ? "insert" : "slot";
+          if (track)
+            Object.assign(cue.style, {
+              left: `${insert === "after" ? rect.right : rect.left}px`,
+              top: `${bounds.top}px`,
+              width: "2px",
+              height: `${Math.max(0, bounds.height - (root.offsetHeight - root.clientHeight) * (bounds.width / Math.max(1, root.offsetWidth)))}px`,
+            });
+          else
+            Object.assign(cue.style, {
+              left: `${Math.max(bounds.left, rect.left)}px`,
+              top: `${occupied ? (insert === "after" ? rect.bottom - 2 : rect.top) : rect.top}px`,
+              width: `${Math.max(0, Math.min(bounds.right, rect.right) - Math.max(bounds.left, rect.left))}px`,
+              height: `${occupied ? 2 : rect.height}px`,
+            });
+          cue.hidden = false;
         };
         const finish = (ev) => {
+          if (active && ev.type === "pointerup") move(ev);
           node.removeEventListener("pointermove", move);
           node.removeEventListener("pointerup", finish);
           node.removeEventListener("pointercancel", abort);
-          ghost?.remove();
-          const target = drop;
-          clearDrop();
           cancel = undefined;
+          cue.hidden = true;
+          node.classList.remove("drag-source");
+          delete root.dataset.dragging;
           if (active) {
             ignoredNode = node;
-            ignoreClickUntil = performance.now() + 250;
+            ignoreUntil = performance.now() + 250;
             Promise.resolve(
-              ev.type !== "pointercancel" && target
-                ? onDrop(payload, target)
+              ev.type === "pointerup" && drop
+                ? onDrop(payload, drop)
                 : undefined,
             )
               .catch(onError)
@@ -144,6 +150,7 @@ export function createMixerDrag(
     },
     dispose() {
       cancel?.();
+      cue.remove();
       root.removeEventListener("click", swallow, true);
     },
   };

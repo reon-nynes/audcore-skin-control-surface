@@ -194,3 +194,41 @@
     justify-content: flex-start;
   }
 }
+
+.panel-columns {
+  flex: 0 0 42px;
+  width: 42px;
+  min-width: 42px;
+  height: 26px;
+  min-height: 26px;
+  font-size: 11px;
+  padding: 1px 2px;
+  text-align: center;
+}
+.surface-key[aria-pressed] {
+  padding-top: 22px;
+}
+.key-state {
+  position: absolute;
+  right: 7px;
+  top: 5px;
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  font-size: 10px;
+  line-height: 12px;
+  color: var(--muted);
+  pointer-events: none;
+}
+.key-light {
+  width: 5px;
+  height: 5px;
+  border-radius: 50%;
+  background: var(--muted);
+}
+.key-state.on {
+  color: var(--accent);
+}
+.key-state.on .key-light {
+  background: var(--accent);
+}

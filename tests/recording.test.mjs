@@ -41,6 +41,22 @@ function setup() {
     },
   };
 }
+
+test("synced visibility is recorded as paired absolute values without unsupported warnings", () => {
+  const s = setup();
+  s.recorder.start({ buttonId: s.b.id, list: "off" });
+  s.change((c) => (c.hidden = true));
+  const button = s.project().buttons[0];
+  assert.deepEqual(
+    button.off.map((op) => [op.kind, op.value]),
+    [["channel.hidden", true]],
+  );
+  assert.deepEqual(
+    button.on.map((op) => [op.kind, op.value]),
+    [["channel.hidden", false]],
+  );
+  assert.deepEqual(s.warnings, []);
+});
 test("interleaved recording retains first fader baseline and final absolute value", () => {
   const s = setup();
   s.change((c) => (c.gainDb = -12));

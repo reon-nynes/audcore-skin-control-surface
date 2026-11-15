@@ -1,0 +1,31 @@
+{
+  "sample_rate": "44.1\nkHz",
+  "link_labels": [
+    "",
+    "",
+    "A1",
+    "A3",
+    "A1",
+    "",
+    "",
+    "",
+    ""
+  ],
+  "rec_glyphs": 9,
+  "channel_widths": [
+    82.5,
+    82.5,
+    82.5,
+    82.5,
+    82.5,
+    82.5,
+    82.5,
+    82.5,
+    82.5
+  ],
+  "native_visibility_hide": true,
+  "native_visibility_show": true,
+  "native_channels_unchanged_after_restore": true,
+  "status": "",
+  "page_errors": []
+}

@@ -8,6 +8,7 @@ export const LIMITS = {
 const booleans = new Set([
   "transport.playing",
   "channel.mute",
+  "channel.hidden",
   "channel.solo",
   "channel.soloSafe",
   "channel.recording",
@@ -95,6 +96,18 @@ export function validateProject(p) {
   if (p.mixer !== undefined)
     require(p.mixer &&
       number(p.mixer.fxRatio, 0.1, 0.9), "Invalid mixer divider");
+  if (p.mixer?.spacers !== undefined) {
+    const spacers = p.mixer.spacers;
+    require(Array.isArray(spacers) && spacers.length <= 128, "Invalid spacers");
+    require(new Set(spacers.map((s) => s?.id)).size ===
+      spacers.length, "Duplicate spacer ID");
+    for (const s of spacers)
+      require(s &&
+        key(s.id) &&
+        [1 / 6, 1 / 4, 1 / 3, 1 / 2, 1].includes(s.fraction) &&
+        (s.beforeChannel === null ||
+          key(s.beforeChannel)), "Invalid spacer configuration");
+  }
   require(panel &&
     ["docked", "floating", "fullscreen"].includes(panel.mode) &&
     integer(panel.columns, 1, 32) &&

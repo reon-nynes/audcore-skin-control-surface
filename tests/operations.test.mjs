@@ -15,6 +15,7 @@ test("catalog excludes structural and unverified operations", () => {
   for (const k of [
     "transport.playing",
     "channel.mute",
+    "channel.hidden",
     "channel.gain",
     "send.tap",
     "effect.wet",
@@ -22,7 +23,6 @@ test("catalog excludes structural and unverified operations", () => {
     assert.ok(kinds.includes(k));
   for (const k of [
     "effect.remove",
-    "channel.hidden",
     "channel.input",
     "effect.primary",
     "effect.resetPrimary",
@@ -94,4 +94,18 @@ test("adapter sends verified fresh effect and channel identities", async () => {
   assert.equal(calls[0][1], 2);
   assert.equal(calls[0][3].channel.chain_uuid, c.id);
   assert.equal(calls[0][3].effect_uuid, c.effects[0].instance);
+});
+
+test("hidden operation resolves its current native channel before writing visibility", async () => {
+  const s = state(),
+    c = [...s.channels.values()][1],
+    calls = [];
+  const adapter = createHostAdapter({
+    channel: { setHidden: async (...args) => calls.push(args) },
+  });
+  const op = { id: "hide", kind: "channel.hidden", channel: c.id, value: true };
+  await adapter.execute(op, resolveOperation(op, s));
+  assert.equal(calls[0][0], c.identity.id);
+  assert.equal(calls[0][1], true);
+  assert.equal(calls[0][2].chain_uuid, c.id);
 });

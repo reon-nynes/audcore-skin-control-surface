@@ -1,5 +1,6 @@
 import { t } from "./i18n.mjs";
 import { el, field, iconButton } from "./dom.mjs";
+import { SPACER_WIDTHS } from "../mixer/presentation.mjs";
 export function mountShell(
   root,
   {
@@ -8,14 +9,12 @@ export function mountShell(
     editProject,
     store,
     adapter,
-    isEditing,
-    setEditing,
     onUndo,
     canUndo,
     onError,
   },
 ) {
-  let popup;
+  let popup, selectedSpacer;
   const safe = (action) => {
     try {
       Promise.resolve(action()).catch(onError);
@@ -25,14 +24,40 @@ export function mountShell(
   };
   const popover = el("aside", { class: "shell-popover", hidden: true });
   root.parentElement.append(popover);
+  const editMixer = (change) =>
+    editProject((p) => ({
+      ...p,
+      mixer: { fxRatio: 0.72, ...p.mixer, ...change(p.mixer || {}) },
+    }));
+  function select(label, options, value, change) {
+    const node = el(
+      "select",
+      { "aria-label": t(label) },
+      options.map(([value, text]) => el("option", { value, text })),
+    );
+    node.value = value;
+    node.onchange = () => safe(() => change(node.value));
+    return node;
+  }
   function renderPopover() {
+    if (
+      popover.contains(document.activeElement) &&
+      document.activeElement.matches(
+        "input[type=text],input[type=number],input:not([type]),select",
+      )
+    )
+      return;
     popover.replaceChildren();
     popover.hidden = !popup;
     if (!popup) return;
     const p = getProject();
+    popover.setAttribute(
+      "aria-label",
+      t(popup === "tracks" ? "Tracks" : "Layout"),
+    );
     popover.append(
       el("header", { class: "popover-header" }, [
-        el("strong", { text: popup === "tracks" ? t("Tracks") : t("Layout") }),
+        el("strong", { text: t(popup === "tracks" ? "Tracks" : "Layout") }),
         iconButton("close", t("Close settings"), () => {
           popup = null;
           renderPopover();
@@ -41,86 +66,160 @@ export function mountShell(
     );
     const body = el("div", { class: "popover-body" });
     popover.append(body);
-    if (popup === "tracks")
-      for (const c of store.getState().channels.values()) {
-        const input = el("input", {
-          type: "checkbox",
-          checked: !!p.channels[c.id]?.visible,
-          onChange: (e) =>
-            editProject((p) => ({
-              ...p,
-              channels: {
-                ...p.channels,
-                [c.id]: { ...p.channels[c.id], visible: e.target.checked },
-              },
-            })),
-        });
-        body.append(el("label", { class: "check-field" }, [input, c.name]));
-      }
-    else {
-      const name = el("input", {
-        value: p.name,
-        "aria-label": t("Surface name"),
-        onChange: (e) =>
-          safe(() => editProject((p) => ({ ...p, name: e.target.value }))),
+    if (popup === "tracks") {
+      for (const c of store.getState().channels.values())
+        body.append(
+          el("label", { class: "check-field" }, [
+            el("input", {
+              type: "checkbox",
+              checked: !c.hidden,
+              onChange: (e) =>
+                safe(() => adapter.setHidden(c.id, !e.target.checked)),
+            }),
+            c.name,
+          ]),
+        );
+      return;
+    }
+    const name = el("input", {
+      value: p.name,
+      "aria-label": t("Surface name"),
+      onChange: (e) =>
+        safe(() => editProject((p) => ({ ...p, name: e.target.value }))),
+    });
+    body.append(field(t("Name"), name));
+    for (const [key, label, min, max] of [
+      ["rowHeight", "Cell height", 32, 1000],
+      ["dockWidth", "Dock width", 120, 10000],
+    ]) {
+      const input = el("input", {
+        type: "number",
+        value: p.panel[key],
+        min,
+        max,
+        "aria-label": t(label),
       });
-      body.append(field(t("Name"), name));
-      for (const [key, label, min, max] of [
-        ["columns", t("Columns"), 1, 32],
-        ["rowHeight", t("Cell height"), 32, 1000],
-        ["dockWidth", t("Dock width"), 120, 10000],
-      ]) {
-        const input = el("input", {
-          type: "number",
-          value: p.panel[key],
-          min,
-          max,
-          "aria-label": t(label),
-        });
-        input.onchange = () =>
-          safe(() =>
-            editProject((p) => ({
-              ...p,
-              panel: { ...p.panel, [key]: Number(input.value) },
-            })),
-          );
-        body.append(field(label, input));
-      }
-      for (const [key, label, min] of [
-        ["width", t("Floating width"), 120],
-        ["height", t("Floating height"), 100],
-        ["x", t("Floating X"), 0],
-        ["y", t("Floating Y"), 0],
-      ]) {
-        const input = el("input", {
-          type: "number",
-          value: p.panel.floating[key],
-          min,
-          max: 10000,
-          "aria-label": t(label),
-        });
-        input.onchange = () =>
-          safe(() =>
-            editProject((p) => ({
-              ...p,
-              panel: {
-                ...p.panel,
-                floating: { ...p.panel.floating, [key]: Number(input.value) },
-              },
-            })),
-          );
-        body.append(field(label, input));
-      }
-      body.append(
+      input.onchange = () =>
+        safe(() =>
+          editProject((p) => ({
+            ...p,
+            panel: { ...p.panel, [key]: Number(input.value) },
+          })),
+        );
+      body.append(field(t(label), input));
+    }
+    for (const [key, label, min] of [
+      ["width", "Floating width", 120],
+      ["height", "Floating height", 100],
+      ["x", "Floating X", 0],
+      ["y", "Floating Y", 0],
+    ]) {
+      const input = el("input", {
+        type: "number",
+        value: p.panel.floating[key],
+        min,
+        max: 10000,
+        "aria-label": t(label),
+      });
+      input.onchange = () =>
+        safe(() =>
+          editProject((p) => ({
+            ...p,
+            panel: {
+              ...p.panel,
+              floating: { ...p.panel.floating, [key]: Number(input.value) },
+            },
+          })),
+        );
+      body.append(field(t(label), input));
+    }
+    const labels = ["1/6", "1/4", "1/3", "1/2", "1"];
+    for (const spacer of p.mixer?.spacers || []) {
+      const row = el("div", {
+        class: "spacer-settings",
+        "data-spacer-id": spacer.id,
+      });
+      const update = (patch) =>
+        editMixer((m) => ({
+          spacers: m.spacers.map((s) =>
+            s.id === spacer.id ? { ...s, ...patch } : s,
+          ),
+        }));
+      row.append(
+        field(
+          t("Spacer width"),
+          select(
+            "Spacer width",
+            SPACER_WIDTHS.map((f, i) => [String(f), labels[i]]),
+            String(spacer.fraction),
+            (v) => update({ fraction: Number(v) }),
+          ),
+        ),
+      );
+      const options = [
+        ["", t("At end")],
+        ...[...store.getState().channels.values()].map((c) => [c.id, c.name]),
+      ];
+      if (
+        spacer.beforeChannel &&
+        !store.getState().channels.has(spacer.beforeChannel)
+      )
+        options.push([spacer.beforeChannel, t("Missing channel")]);
+      row.append(
+        field(
+          t("Before track"),
+          select("Before track", options, spacer.beforeChannel || "", (v) =>
+            update({ beforeChannel: v || null }),
+          ),
+        ),
         el("button", {
-          text: t("New surface"),
-          onClick: () => safe(() => fileActions.newProject(store.getState())),
+          text: t("Remove spacer"),
+          onClick: () =>
+            safe(() =>
+              editMixer((m) => ({
+                spacers: m.spacers.filter((s) => s.id !== spacer.id),
+              })),
+            ),
         }),
       );
+      body.append(row);
+    }
+    body.append(
+      el("button", {
+        text: t("Add spacer"),
+        onClick: () =>
+          safe(() =>
+            editMixer((m) => ({
+              spacers: [
+                ...(m.spacers || []),
+                { id: crypto.randomUUID(), fraction: 0.5, beforeChannel: null },
+              ],
+            })),
+          ),
+      }),
+      el("button", {
+        text: t("New surface"),
+        onClick: () => safe(() => fileActions.newProject(store.getState())),
+      }),
+    );
+    if (selectedSpacer) {
+      body
+        .querySelector(`[data-spacer-id="${CSS.escape(selectedSpacer)}"]`)
+        ?.scrollIntoView({ block: "nearest" });
+      selectedSpacer = undefined;
     }
   }
   function render() {
     root.replaceChildren();
+    const state = store.getState(),
+      audio = state.raw?.audio || {},
+      rate = audio.sampleRate / 1000,
+      rateText =
+        Number.isFinite(rate) && rate > 0
+          ? Number.isInteger(rate)
+            ? String(rate)
+            : rate.toFixed(1)
+          : "—";
     const input = el("input", {
       type: "file",
       accept: ".audctl,application/json",
@@ -139,8 +238,8 @@ export function mountShell(
         ),
       ),
       iconButton(
-        store.getState().playing ? "pause" : "play",
-        store.getState().playing ? t("Pause") : t("Play"),
+        state.playing ? "pause" : "play",
+        t(state.playing ? "Pause" : "Play"),
         () =>
           safe(() =>
             adapter.execute(
@@ -153,6 +252,15 @@ export function mountShell(
             ),
           ),
       ),
+      el(
+        "div",
+        {
+          class: `sample-rate${audio.running ? "" : " offline"}`,
+          "aria-label": t("Sample rate: {rate} kHz", { rate: rateText }),
+          "data-rate": audio.sampleRate,
+        },
+        [el("strong", { text: rateText }), el("span", { text: "kHz" })],
+      ),
       el("button", {
         text: t("Tracks"),
         onClick: () => {
@@ -164,17 +272,9 @@ export function mountShell(
         popup = popup === "layout" ? null : "layout";
         renderPopover();
       }),
-      iconButton("edit", t("Edit surface"), () => setEditing(!isEditing()), {
-        "aria-pressed": isEditing(),
-        class: `icon-button${isEditing() ? " selected" : ""}`,
-      }),
     );
-    if (isEditing())
-      root.append(
-        iconButton("undo", t("Undo surface edit"), onUndo, {
-          disabled: !canUndo(),
-        }),
-      );
+    if (canUndo())
+      root.append(iconButton("undo", t("Undo surface edit"), onUndo));
     root.append(
       el("button", { text: t("Import"), onClick: () => input.click() }),
       el("button", {
@@ -183,16 +283,12 @@ export function mountShell(
       }),
       input,
       el("span", { class: "toolbar-space" }),
-    );
-    root.append(
       iconButton(
         "settings",
         t("Audcore settings"),
         () => safe(() => adapter.bridge.settings.open()),
         { class: "icon-button host-settings" },
       ),
-    );
-    root.append(
       el("div", { class: "window-controls" }, [
         el("button", {
           text: "−",
@@ -219,12 +315,19 @@ export function mountShell(
   const escape = (e) => {
     if (e.key === "Escape" && popup) {
       popup = null;
+      document.activeElement?.blur();
       renderPopover();
     }
   };
   popover.addEventListener("keydown", escape);
   return {
     render,
+    openLayout(id) {
+      selectedSpacer = id;
+      popup = "layout";
+      document.activeElement?.blur();
+      renderPopover();
+    },
     dispose() {
       popover.remove();
       root.replaceChildren();

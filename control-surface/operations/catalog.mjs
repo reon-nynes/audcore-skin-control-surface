@@ -3,6 +3,7 @@ import { t } from "../ui/i18n.mjs";
 const definitions = [
   ["transport.playing", "Transport", "boolean", "playing"],
   ["channel.mute", "Mute", "boolean", "muted"],
+  ["channel.hidden", "Hidden", "boolean", "hidden"],
   ["channel.solo", "Solo", "boolean", "solo"],
   ["channel.soloSafe", "Solo safe", "boolean", "soloSafe"],
   ["channel.gain", "Gain (dB)", "number", "gainDb", -60, 12, 0.1],

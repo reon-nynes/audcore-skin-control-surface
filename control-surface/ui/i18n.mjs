@@ -1,5 +1,24 @@
 // Host language owns interface copy. User names, button text and assets stay verbatim.
 const messages = {
+  "Configure spacer": ["配置间隔", "スペーサーを設定"],
+  "Spacer width": ["间隔宽度", "スペーサーの幅"],
+  "Before track": ["放在轨道之前", "このトラックの前"],
+  "At end": ["末尾", "末尾"],
+  "Remove spacer": ["移除间隔", "スペーサーを削除"],
+  "Add spacer": ["添加间隔", "スペーサーを追加"],
+  "Columns per row": ["每行列数", "1行の列数"],
+  "Sample rate: {rate} kHz": [
+    "采样率：{rate} kHz",
+    "サンプルレート：{rate} kHz",
+  ],
+  "Recording saved: {name}": [
+    "录音已保存：{name}",
+    "録音を保存しました：{name}",
+  ],
+  "Recording saved": ["录音已保存", "録音を保存しました"],
+  "Show folder": ["打开文件夹", "フォルダーを表示"],
+  Hidden: ["隐藏", "非表示"],
+
   "Missing send": ["发送缺失", "センドが見つかりません"],
   "Add effect": ["添加效果器", "エフェクトを追加"],
   "Add send": ["添加发送", "センドを追加"],

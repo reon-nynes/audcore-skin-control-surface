@@ -50,6 +50,8 @@ export function readEvent(event, previous) {
           "solo_safe",
           "recording",
           "recording_stopping",
+          "mute_group",
+          "recording_group",
           "hidden",
           "align_right",
           "inputs",
@@ -155,6 +157,7 @@ export function normalizeState(raw, revision, epoch) {
       soloSafe: !!c.solo_safe,
       gainDb: c.gainDb ?? c.gain_db ?? 0,
       recording: !!c.recording,
+      recordingStopping: !!c.recording_stopping,
       phase: c.phase ?? 0,
       fxBypass: !!c.fxBypass,
       alignRight: !!c.align_right,
@@ -250,6 +253,10 @@ export function createHostAdapter(bridge) {
       const c = state.channels.get(id);
       if (!c) throw Error("Channel is missing");
       return c;
+    },
+    setHidden(id, hidden) {
+      const c = this.channelTarget(id);
+      return bridge.channel.setHidden(c.identity.id, hidden, c.identity);
     },
     setSendValue({ channel, send, destination, routeContext }, field, value) {
       const c = this.channelTarget(channel),
@@ -405,6 +412,8 @@ export function createHostAdapter(bridge) {
       if (["System", "Transport", "AddChannel", "ChannelList"].includes(kind))
         return bridge.menu[`open${kind}`](rect);
       if (!c) throw Error("Channel is missing");
+      if (kind === "ChannelSettings")
+        return bridge.menu.openChannelSettings(c.identity.id, c.identity);
       if (kind === "Effect") {
         const e = c.effects.find((e) => e.instance === target.instance);
         if (!e) throw Error("Effect is missing");
@@ -436,6 +445,7 @@ export function createHostAdapter(bridge) {
         return bridge.transport.setPlaying(op.value);
       const channelMethods = {
         "channel.mute": "setMute",
+        "channel.hidden": "setHidden",
         "channel.solo": "setSolo",
         "channel.soloSafe": "setSoloSafe",
         "channel.gain": "setGain",

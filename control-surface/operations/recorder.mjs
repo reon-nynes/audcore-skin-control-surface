@@ -56,7 +56,6 @@ export function createRecorder({
         nativeSendChange ||
         JSON.stringify([
           c.input,
-          c.hidden,
           c.alignRight,
           c.identity.channel_mode,
           c.identity.source_uuid,
@@ -66,7 +65,6 @@ export function createRecorder({
         ]) !==
           JSON.stringify([
             old.input,
-            old.hidden,
             old.alignRight,
             old.identity.channel_mode,
             old.identity.source_uuid,

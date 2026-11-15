@@ -13,12 +13,12 @@ const state = () => ({
     ],
   ]),
 });
-test("surface visibility stays independent and native chain is never reordered", () => {
+test("surface visibility mirrors the host and reconciliation never reorders audio", () => {
   const host = state(),
     p = createProject(host);
   p.channels.c.visible = true;
   host.channels.get("c").hidden = true;
-  assert.equal(reconcileMixer(p, host).channels.c.visible, true);
+  assert.equal(reconcileMixer(p, host).channels.c.visible, false);
   p.channels.c.fxSlots = [null, "fx-A", "fx-B"];
   const next = placeEffect(p, { channelId: "c", instance: "fx-A", slot: 0 });
   assert.deepEqual(next.channels.c.fxSlots, ["fx-A", null, "fx-B"]);

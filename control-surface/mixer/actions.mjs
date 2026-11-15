@@ -74,6 +74,50 @@ export function createMixerActions({
     });
   }
   return {
+    canDrop(payload, node) {
+      try {
+        const state = store.getState(),
+          id = node.dataset.channel;
+        if (
+          !state.ready ||
+          state.epoch !== payload.epoch ||
+          getGeneration() !== payload.generation
+        )
+          return false;
+        if (payload.kind === "track")
+          return (
+            JSON.stringify(
+              reorderTracks(
+                [...state.channels.keys()],
+                payload.channel,
+                id,
+                node.dataset.insert,
+              ),
+            ) !== JSON.stringify([...state.channels.keys()])
+          );
+        if (payload.kind === "send" && id !== payload.channel) return false;
+        const channel = state.channels.get(id),
+          key = payload.kind === "effect" ? "fxSlots" : "sendSlots",
+          order =
+            payload.kind === "effect"
+              ? channel.effects.map((e) => e.instance)
+              : channel.sends.map((s) => s.discriminator),
+          slots = [
+            ...Array(Number(node.dataset.leading || 0)).fill(null),
+            ...(getProject().channels[id][key] || []),
+          ];
+        const plan = planSlotDrop(
+          slots,
+          payload.id,
+          Number(node.dataset.slot),
+          order,
+          { copy: id !== payload.channel, insert: node.dataset.insert },
+        );
+        return JSON.stringify(plan.slots) !== JSON.stringify(slots);
+      } catch {
+        return false;
+      }
+    },
     async selectSend({ channel, send }, anchor) {
       const initial = store.getState(),
         source = initial.channels.get(channel),

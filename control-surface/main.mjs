@@ -19,6 +19,7 @@ import { mountMixer } from "./mixer/view.mjs";
 import { mountPanel } from "./panel/view.mjs";
 import { createEditorModel } from "./editor/model.mjs";
 import { mountEditor } from "./editor/view.mjs";
+import { mountNotices } from "./ui/notices.mjs";
 import { mountShell } from "./ui/shell.mjs";
 import { createFileActions } from "./ui/files.mjs";
 import { el, iconButton } from "./ui/dom.mjs";
@@ -55,6 +56,7 @@ if (!host) {
   const adapter = createHostAdapter(host),
     store = createHostStore(adapter);
   adapter.currentState = () => store.getState();
+  let shellView, noticeView;
   let project,
     sourceName = "",
     editing = false,
@@ -238,13 +240,18 @@ if (!host) {
           editing = true;
           editorModel.open(button.id);
         };
+        noticeView = mountNotices(document.querySelector("#notices"), {
+          adapter,
+          onError: showError,
+        });
+        views.push(noticeView);
         const mixer = mountMixer(document.querySelector("#mixer"), {
           store,
           getProject,
           editProject,
           adapter,
           onError: showError,
-          isEditing: () => editing && !recorder.isRecording(),
+          onEditSpacer: (id) => shellView?.openLayout(id),
           getGeneration: () => surfaceGeneration,
         });
         views.push(mixer);
@@ -259,6 +266,7 @@ if (!host) {
             onAddButton,
             onError: showError,
             isEditing: () => editing && !recorder.isRecording(),
+            setEditing,
             getMode: () => transientMode || project.panel.mode,
           }),
         );
@@ -287,14 +295,12 @@ if (!host) {
           }),
         );
         views.push(
-          mountShell(document.querySelector("#toolbar"), {
+          (shellView = mountShell(document.querySelector("#toolbar"), {
             fileActions: files,
             getProject,
             editProject,
             store,
             adapter,
-            isEditing: () => editing,
-            setEditing,
             onUndo: () => {
               const previous = history.pop();
               if (previous) {
@@ -306,7 +312,7 @@ if (!host) {
             },
             canUndo: () => history.length > 0,
             onError: showError,
-          }),
+          })),
         );
         await resources.add(
           store.subscribe(({ after, reason, error }) => {
@@ -325,6 +331,7 @@ if (!host) {
         );
         await resources.add(
           adapter.subscribeNotifications((event) => {
+            noticeView.notify(event);
             if (event.type === "error")
               showError(
                 event.message || event.error || "Audcore operation failed",
