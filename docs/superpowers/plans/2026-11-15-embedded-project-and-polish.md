@@ -6,9 +6,9 @@ User supplied the updated 网页皮肤开发.md and explicitly confirmed audcore
 
 ## Task 1: Native document storage and commands
 
-- [ ] RED→GREEN tests for bounded atomic value roundtrip, atomic failed writes, integrity errors, stale document contexts, native command sequence/cancellation and keyboard mappings.
-- [ ] Implement storage/session and integrate main lifecycle, Open/Save/shortcuts and legacy import. No surface/audio replay on native load.
-- [ ] Full unit tests and commit.
+- [x] RED→GREEN tests for bounded atomic value roundtrip, atomic failed writes, integrity errors, stale document contexts, native command sequence/cancellation and keyboard mappings.
+- [x] Implement storage/session and integrate main lifecycle, Open/Save/shortcuts and legacy import. No surface/audio replay on native load.
+- [x] Full unit tests and commit.
 
 ## Task 2: Visual and scroll corrections
 
@@ -18,7 +18,7 @@ User supplied the updated 网页皮肤开发.md and explicitly confirmed audcore
 
 ## Task 3: Audcore4110 native acceptance
 
-- [ ] Package1.10.0, verify production archive. Migrate current legacy surface and verify native saved-file embed/reopen, shortcuts and actual resize/theme behavior; no user routing changes.
-- [ ] One fresh whole-change review, one RED→GREEN fix pass for Important/Critical; document evidence and limits, local commits.
+- [x] Package1.10.0, verify production archive. Migrate current legacy surface and verify native saved-file embed/reopen, shortcuts and actual resize/theme behavior; no user routing changes.
+- [x] One fresh whole-change review, one RED→GREEN fix pass for Important/Critical; document evidence and limits, local commits.
 
 Review focus: project switching during pending writes; corrupt/missing manifests and assets; request size bounds; legacy import versus automatic cross-project recovery; shortcut repeats/text editing; native file action ordering; legacy chunk cleanup and quota failure; all real versus virtual slots/scroll clipping; row hover and level editing; light contrast, fixed center and scale/DPI behavior.

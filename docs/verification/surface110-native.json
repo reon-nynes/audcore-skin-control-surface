@@ -1,0 +1,11 @@
+{
+  "native_adjacent_fx_push": true,
+  "native_alt_fx_delete_and_toolbar_undo_redo": true,
+  "native_adjacent_send_push": true,
+  "native_alt_send_delete": true,
+  "native_internal_blank_drag": true,
+  "native_live_grid_reflow": true,
+  "original_native_channels_restored": true,
+  "buttons_restored": 1,
+  "status": ""
+}

@@ -1,23 +1,28 @@
-# Native shortcuts and mixer polish
+# Embedded project storage and native acceptance
 
-Verified 2026-11-15 in the isolated supplied audcore4110 copy. Source/test package version1.8.0. This is a test build: the user is preparing a new audproject storage API document, so persistence integration and the final whole-change review are still open.
+Verified2026-11-15 against the supplied audcore4110 disposable copy. Current package1.10.0. The updated user-owned `网页皮肤开发.md` is authoritative and was left unchanged/unstaged by this implementation. Topbar and slot behavior is described in [its verification record](top-toolbar-and-slots.md).
 
-## Completed polish
+## Project integration
 
-- Sidebar Open/Save invoke native document actions and use folder/disk glyphs. The bottom hide control uses a cross. Settings cog is symmetric about its centered hole.
-- Ctrl+N/O/S, Ctrl+Z/Y/Shift+Z, Ctrl+P/W and body Space are handled through the corresponding native actions. Input fields retain text undo, held keys do not repeat commands, and Ctrl+S commits a focused field before saving. Native Open completion and project switching will be rechecked against the forthcoming API contract.
-- Required saved FX/send slots are separate from clipped unsaved filler slots. Moving the splitter no longer produces scrollbars when saved content fits; genuinely overflowing saved content remains reachable. Lower controls and channel footers retain their hit areas.
-- Send names use the whole available width until right-half hover, keyboard level focus or editing. FX/send name hover highlights the whole row behind its enable dot.
-- Both manifest themes are supported. Native theme changes update the live CSS tokens. The recording notice stays centered over the client viewport, including320×240.
+Layout, panel visibility/mode/size/independent scale, spacers, FX/send slots, button configurations/latches and referenced PNG icons use `audcore.document.storage` in the main audcore project. A complete version2 JSON envelope replaces one key atomically. There is no separate .audctl save workflow or automatic global recovery import; an explicit legacy importer remains in Layout.
 
-## Evidence
+Native New/Open/Save and Ctrl+N/O/S call native document APIs. Accepted surface edits flush eagerly; Save waits for them before native Save, and Open/New load the active namespace afterward. Restoring a surface never executes its remembered audio operations. Missing storage creates a surface from current native track status. Corrupt storage stays untouched and locked; a compatible in-memory mixer fallback shows the current native channels. Native Save can preserve that corrupt value unchanged while saving the main audio project; New/Open or explicit reset/import/recovery can replace/leave it.
 
-`node --test`:100/100 passed. `tools/verify-embedded-polish.py`:6/6 groups passed, including text-edit shortcut isolation and repeated-key suppression. Existing preview, mixer, feedback, refinement, refinement-review, sidebar/gesture and native-reliability browser regressions passed after updating assertions for the new native file labels and clipped filler targets.
+The documented quota is1MiB TOTAL per skin per storage area. UTF8 preflight reserves4096 bytes for transport/key overhead. Over-budget edits/imports fail before changing the current surface or committed value. Icons remain embedded, and unused assets are pruned. Unchanged values do not issue another set. Legacy chunks are integrity-checked, migrated by committing the full replacement first, then removed; unrelated keys remain. If a large legacy value lacks coexistence headroom, migration fails safely rather than deleting its only saved copy.
 
-Actual4110 checks: Ctrl+S changed the owned `embedded-storage-acceptance.audcore` file; Save acknowledges dispatch before the disk write, so acceptance waits for the file timestamp. Both dark and light themes changed live. Send label width and splitter overflow checks passed in the real WebView. Status remained empty. The current six-button legacy surface was captured before installing the test build and explicitly migrated; no audio routing was changed by that migration. Native theme preference was restored to light.
+## Project boundaries
 
-## Pending storage contract
+Snapshots/name changes and recovery from incomplete native identity synchronously lock surface mutations and establish a read-only destination binding. The destination is loaded even when its revision matches a copied file. An equal content revision cannot prove native namespace identity. Late file/icon work carries a generation guard. Old reads, writes and native operations cannot commit layout changes through the new binding.
 
-The working decision is to save all surface data and embedded icons in the main project, replacing separate `.audctl` authority. The current4110 experiment showed `document.storage` values inside a decompressed owned native project under this skin's namespace. The draft uses integrity-checked chunks with a manifest committed last, below the bridge's per-request bound. It intentionally retains old unreferenced chunks and has not completed race/failure acceptance; it is not a final storage implementation. Reconcile it with the new API document, test project-switch timing and storage bounds, then complete the single final review before release.
+Up to5 interrupted drafts are retained in page memory and can be recovered explicitly in Layout, indicated on the layout/visibility controls. They are never applied automatically to another document. This also preserves a pending edit across an ambiguous same-project refresh. Unchosen drafts are not persistent after the skin closes; the oldest beyond5 is evicted. Normal accepted edits flush immediately, and the ordinary close path awaits them.
 
-An earlier attempt to overwrite an existing owned test file was rejected by automatic approval review. That overwrite was not retried; the successful checks used a newly named acceptance file.
+## Verification
+
+- Unit117/117. Storage browser3/3 and transition browser6/6, including held destination reads, copied revisions, late File.text, corrupt data with different channel UUIDs, and identity repair without a new snapshot.
+- Topbar/slot browser7/7, plus existing preview, native-reliability, mixer, feedback, refinement and theme/shortcut regressions.
+- One fresh topbar review and one separate fresh storage review by gpt-6-astra. All Important findings received failing-then-passing regressions and fixes in their single fix passes. No deferred review findings remain.
+- Actual4110 migrated the current surface from32 prototype keys to one version2 value. Native FX/send adjacent pushes, Alt deletion, toolbar Undo/Redo, internal floating drag and live grid reflow passed in1.10. All original native channel records were restored exactly and the current one-button surface preserved.
+- Actual storage API roundtrip and saved-file decompression confirmed the JSON envelope inside the main project. An oversized request was rejected without replacing the previous value; its temporary key was removed from the saved file.
+- A valid16×16 PNG was embedded, native-saved, and reloaded by opening a copied native project. The original project and surface were restored, the temporary icon disappeared from the main file, all channel records and transport matched, and only `surface.v1` remained. See [native interaction evidence](surface110-native.json), [native storage API evidence](storage-native-contract.json) and [native icon/reopen evidence](storage-native-roundtrip.json).
+
+An earlier combined reinstall command was rejected by automatic approval review (`blocked by policy`). A later narrower launch succeeded; the reviewed1.10 package was installed and observed, so that earlier rejection is not an outstanding blocker. Exact OS chooser selection/cancel behavior remains owned by audcore; this run verified native entry-point calls, actual native Save, and project loading through the host's file-open path.

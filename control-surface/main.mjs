@@ -477,11 +477,12 @@ if (!host) {
             if (after.ready) {
               const changedName =
                 before.raw?.document?.name !== after.raw?.document?.name;
-              if (reason === "snapshot" || changedName)
-                beginDocumentTransition();
+              const boundary =
+                reason === "snapshot" || changedName || !before.ready;
+              if (boundary) beginDocumentTransition();
               if (commands.busy) {
                 checkAgain = true;
-              } else if (reason === "snapshot" || changedName) {
+              } else if (boundary) {
                 syncEmbeddedDocument().catch(showError);
               } else if (!checking && !documentLoading) reconcileCurrent();
             }

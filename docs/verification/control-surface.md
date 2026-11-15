@@ -1,6 +1,6 @@
 # Control surface verification
 
-The following records the initial1.3.0 acceptance. Current delivery1.7.0 is documented in [native reliability verification](native-reliability.md); earlier sidebar behavior is in [sidebar and window gesture verification](sidebar-and-window-gestures.md); superseding shared-visibility behavior is in [native refinement verification](native-refinement.md); earlier mixer corrections are in [mixer fidelity verification](mixer-fidelity.md).
+The following records the initial1.3.0 acceptance. Current delivery1.10.0 is documented in [embedded project storage and polish verification](embedded-project-and-polish.md), with the [top toolbar and slot editing](top-toolbar-and-slots.md); the earlier1.7.0 delivery is documented in [native reliability verification](native-reliability.md); earlier sidebar behavior is in [sidebar and window gesture verification](sidebar-and-window-gestures.md); superseding shared-visibility behavior is in [native refinement verification](native-refinement.md); earlier mixer corrections are in [mixer fidelity verification](mixer-fidelity.md).
 
 Verified 2026-11-14 against supplied audcore 0.0.3737. Delivery package: **1.3.0**, stable skin ID `control.surface.skin`. The production skin uses dependency-free ES modules and CSS; no companion process or production build is required.
 
