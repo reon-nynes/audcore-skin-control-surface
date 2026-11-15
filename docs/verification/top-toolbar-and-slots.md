@@ -1,6 +1,6 @@
 # Top toolbar and direct slot editing verification
 
-Verified2026-11-15, source/test package1.9.0 against the supplied audcore4110 disposable copy. Embedded-project storage remains provisional pending the user's new API documentation; this change does not finalize that contract.
+Verified2026-11-15, source/test package1.9.0 against the supplied audcore4110 disposable copy. This records the1.9 UI work. The completed [1.10 embedded storage integration](embedded-project-and-polish.md) supersedes the earlier provisional storage status.
 
 ## Behavior
 

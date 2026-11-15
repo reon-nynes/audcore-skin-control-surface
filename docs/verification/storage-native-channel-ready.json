@@ -1,0 +1,12 @@
+{
+  "native_channel_add_ready": true,
+  "native_channel_records_restored": true,
+  "transport_unchanged": true,
+  "installed_main_matches_source": true,
+  "buttons_preserved": true,
+  "storage_keys": [
+    "surface.v1"
+  ],
+  "recovery_indicators": 0,
+  "status": ""
+}
