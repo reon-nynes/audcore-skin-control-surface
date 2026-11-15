@@ -155,3 +155,30 @@ test("native removals and redo compact dead display rows without crossing gaps",
   assert.deepEqual(next.channels.c.fxSlots, ["B", null, null, "C"]);
   assert.deepEqual(next.channels.c.sendSlots, ["S1", null, null, "S2"]);
 });
+
+test("delete undo redo preserves unrelated FX and mirrored send gaps", () => {
+  const c = {
+      hidden: false,
+      effects: ["A", "B", "C"].map((instance) => ({ instance })),
+      sends: ["S1", "S2", "S3"].map((discriminator) => ({ discriminator })),
+    },
+    host = { channels: new Map([["c", c]]) };
+  let p = createProject(host);
+  p.channels.c.fxSlots = ["A", null, "B", "C"];
+  p.channels.c.sendSlots = ["S1", "S2", null, "S3"];
+  const initial = structuredClone(p);
+  c.effects = [{ instance: "A" }, { instance: "C" }];
+  c.sends = [{ discriminator: "S1" }, { discriminator: "S3" }];
+  p = model.reconcileMixer(p, host);
+  const deleted = structuredClone(p);
+  c.effects = ["A", "B", "C"].map((instance) => ({ instance }));
+  c.sends = ["S1", "S2", "S3"].map((discriminator) => ({ discriminator }));
+  p = model.reconcileMixer(p, host);
+  assert.deepEqual(p.channels.c.fxSlots, initial.channels.c.fxSlots);
+  assert.deepEqual(p.channels.c.sendSlots, initial.channels.c.sendSlots);
+  c.effects = [{ instance: "A" }, { instance: "C" }];
+  c.sends = [{ discriminator: "S1" }, { discriminator: "S3" }];
+  p = model.reconcileMixer(p, host);
+  assert.deepEqual(p.channels.c.fxSlots, deleted.channels.c.fxSlots);
+  assert.deepEqual(p.channels.c.sendSlots, deleted.channels.c.sendSlots);
+});

@@ -236,6 +236,7 @@ export function mountShell(
     }
   }
   function render() {
+    const scrollLeft = root.querySelector(".toolbar-actions")?.scrollLeft || 0;
     root.replaceChildren();
     const state = store.getState(),
       audio = state.raw?.audio || {},
@@ -344,6 +345,7 @@ export function mountShell(
       ]),
       input,
     );
+    actions.scrollLeft = scrollLeft;
     root.onpointerdown = (e) => {
       if (
         e.button === 0 &&

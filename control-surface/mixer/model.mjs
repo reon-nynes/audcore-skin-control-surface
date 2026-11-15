@@ -5,10 +5,7 @@ export function reconcileMixer(project, hostState) {
     if (next.channels[id])
       for (const instance of [...next.channels[id].fxSlots])
         if (instance !== null && !effectIds.has(instance))
-          next.channels[id].fxSlots = removeDisplaySlot(
-            next.channels[id].fxSlots,
-            instance,
-          );
+          removeLayoutItem(next.channels[id], "fxSlots", instance);
     if (!Object.hasOwn(next.channels, id))
       next.channels[id] = {
         visible: !c.hidden,
@@ -18,6 +15,12 @@ export function reconcileMixer(project, hostState) {
       for (const effect of c.effects) {
         const slots = next.channels[id].fxSlots;
         if (slots.includes(effect.instance)) continue;
+        if (
+          restoreLayoutItem(next.channels[id], "fxSlots", effect.instance, [
+            ...effectIds,
+          ])
+        )
+          continue;
         const gap = slots.indexOf(null);
         if (gap >= 0) slots[gap] = effect.instance;
         else slots.push(effect.instance);
@@ -47,9 +50,19 @@ export function reconcileMixer(project, hostState) {
     const sendIds = new Set((c.sends || []).map((s) => s.discriminator));
     for (const send of [...layout.sendSlots])
       if (send !== null && !sendIds.has(send))
-        layout.sendSlots = removeDisplaySlot(layout.sendSlots, send, -1);
+        removeLayoutItem(layout, "sendSlots", send, -1);
     for (const send of c.sends || []) {
       if (layout.sendSlots.includes(send.discriminator)) continue;
+      if (
+        restoreLayoutItem(
+          layout,
+          "sendSlots",
+          send.discriminator,
+          [...sendIds],
+          -1,
+        )
+      )
+        continue;
       const gap = layout.sendSlots.indexOf(null);
       if (gap >= 0) layout.sendSlots[gap] = send.discriminator;
       else layout.sendSlots.push(send.discriminator);
@@ -146,6 +159,37 @@ export function removeDisplaySlot(slots, id, direction = 1) {
     hole = i;
   }
   return next;
+}
+/** Placement history stays outside visible slots, so native Undo cannot consume another gap. */
+export function removeLayoutItem(layout, key, id, direction = 1) {
+  const slots = layout[key] || [],
+    index = slots.indexOf(id);
+  if (index < 0) return;
+  const historyKey = `${key}Removed`,
+    history = layout[historyKey] || [];
+  if (!history.some((entry) => entry.id === id))
+    layout[historyKey] = [
+      ...history,
+      { id, slot: direction === 1 ? index : slots.length - 1 - index },
+    ].slice(-128);
+  layout[key] = removeDisplaySlot(slots, id, direction);
+}
+function restoreLayoutItem(layout, key, id, order, direction = 1) {
+  const historyKey = `${key}Removed`,
+    history = layout[historyKey] || [],
+    entry = history.find((item) => item.id === id);
+  if (!entry) return false;
+  const slots = [...layout[key]];
+  if (direction === -1) while (slots.length <= entry.slot) slots.unshift(null);
+  const slot = direction === 1 ? entry.slot : slots.length - 1 - entry.slot;
+  layout[key] = planSlotDrop(slots, id, slot, order, {
+    copy: true,
+    insert: direction === 1 ? "before" : "after",
+    direction,
+  }).slots;
+  layout[historyKey] = history.filter((item) => item.id !== id);
+  if (!layout[historyKey].length) delete layout[historyKey];
+  return true;
 }
 export function reorderTracks(order, source, target, position) {
   const from = order.indexOf(source),

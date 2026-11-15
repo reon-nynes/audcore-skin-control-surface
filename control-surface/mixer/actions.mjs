@@ -1,4 +1,9 @@
-import { planSlotDrop, removeDisplaySlot } from "./model.mjs";
+import {
+  planSlotDrop,
+  removeDisplaySlot,
+  removeLayoutItem,
+  reconcileMixer,
+} from "./model.mjs";
 import { createEpochGuard } from "../host/store.mjs";
 import { mixerItems, planMixerItemDrop } from "./presentation.mjs";
 const pluginKey = (e) =>
@@ -195,8 +200,9 @@ export function createMixerActions({
       check();
       editProject((p) => {
         const key = payload.kind === "effect" ? "fxSlots" : "sendSlots";
-        p.channels[channel.id][key] = removeDisplaySlot(
-          p.channels[channel.id][key] || [],
+        removeLayoutItem(
+          p.channels[channel.id],
+          key,
           payload.id,
           payload.kind === "send" ? -1 : 1,
         );
@@ -505,24 +511,29 @@ export function createMixerActions({
         check();
       }
       check();
-      editProject((p) => ({
-        ...p,
-        channels: {
-          ...p.channels,
-          [targetId]: {
-            ...p.channels[targetId],
-            [property]:
-              property === "sendSlots"
-                ? plan.slots.slice(
-                    Math.max(
-                      0,
-                      plan.slots.findIndex((id) => id !== null),
-                    ),
-                  )
-                : plan.slots,
+      editProject((p) =>
+        reconcileMixer(
+          {
+            ...p,
+            channels: {
+              ...p.channels,
+              [targetId]: {
+                ...p.channels[targetId],
+                [property]:
+                  property === "sendSlots"
+                    ? plan.slots.slice(
+                        Math.max(
+                          0,
+                          plan.slots.findIndex((id) => id !== null),
+                        ),
+                      )
+                    : plan.slots,
+              },
+            },
           },
-        },
-      }));
+          store.getState(),
+        ),
+      );
     },
     dispose() {
       for (const cancel of [...waiters]) cancel();

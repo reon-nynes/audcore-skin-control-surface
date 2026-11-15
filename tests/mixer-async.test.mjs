@@ -37,6 +37,11 @@ function harness() {
   const actions = createMixerActions({
     store,
     adapter: {
+      removeEffect: async ({ channel, instance }) => {
+        const c = current.channels.get(channel);
+        c.effects = c.effects.filter((e) => e.instance !== instance);
+        publish({ ...current });
+      },
       copyEffect: () => waiting.promise,
       moveEffect: () => waiting.promise,
     },
@@ -150,4 +155,38 @@ test("occupied FX rows use insertion semantics and tracks use explicit edges", (
     "C",
     "B",
   ]);
+});
+
+test("a pending copy cannot reintroduce a concurrently Alt-deleted target FX", async () => {
+  const h = harness(),
+    victim = h.target.effects[0],
+    order = h.target.effects.map((e) => e.instance);
+  const run = h.actions.drop(h.payload, {
+    dataset: {
+      channel: h.target.id,
+      slot: 0,
+      insert: "before",
+      order: JSON.stringify(order),
+    },
+  });
+  await h.actions.remove({
+    kind: "effect",
+    channel: h.target.id,
+    id: victim.instance,
+    epoch: h.get().state.epoch,
+    generation: 0,
+  });
+  const copy = {
+    ...h.effect,
+    instance: "copied-after-delete",
+    identity: { ...h.effect.identity, effect_uuid: "copied-after-delete" },
+  };
+  h.target.effects.unshift(copy);
+  h.publish({ ...h.get().state });
+  h.waiting.resolve();
+  await run;
+  const slots = h.get().project.channels[h.target.id].fxSlots;
+  assert.ok(slots.includes(copy.instance));
+  assert.ok(!slots.includes(victim.instance));
+  h.actions.dispose();
 });

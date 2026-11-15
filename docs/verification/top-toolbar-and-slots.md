@@ -16,9 +16,14 @@ Occupied insertion pushes only the contiguous run: FX downward, sends upward. Th
 
 ## Checks
 
-- Unit suite108/108, including bounded128-slot pushes, both deletion directions, native identity guards, failed/stale removal, native redo cleanup and send replacement after immediate host compaction.
-- New browser harness6/6 groups: toolbar commands/geometry/visibility reload, local layout/independent scale, floating versus docked blank gestures, live reflow/cancel, Alt deletion, adjacent pushes, and the tiny high-scale panel.
+- Unit suite110/110, including bounded128-slot pushes, both deletion directions, native identity guards, failed/stale removal, native redo cleanup and send replacement after immediate host compaction.
+- New browser harness7/7 groups: toolbar commands/geometry/visibility reload, local layout/independent scale, floating versus docked blank gestures, live reflow/cancel, Alt deletion, adjacent pushes, and the tiny high-scale panel.
 - Existing preview, mixer, mixer-feedback, refinement, refinement-review, sidebar/gesture, native-reliability and theme/shortcut regression groups passed after replacing superseded vertical-sidebar assertions.
 - Actual native4110: adjacent FX/send pushes, Alt FX/send removal, toolbar native Undo/Redo, internal blank drag and live grid reflow passed. Tests used the already-inputless and unrouted channel9, with temporary limiter copies and silent sends. All original native channel records were restored exactly and the original six-button surface was restored. Status remained empty.
 
 Native acceptance exposed an FX missing row after Redo. A failing reconciliation test now covers it. Automatic compaction also exposed a send-replacement collision under immediate host events; another failing test now ensures the original slot/gaps and neighboring routes survive replacement. A high-scale tiny-panel regression exposed excessive header wrapping; the narrow control strip now scrolls horizontally instead.
+
+
+## Independent review
+
+One fresh read-only review by gpt-6-astra found a pending-copy/deletion race, gap loss across native Undo/Redo, and narrow toolbar scroll reset. Each received a reproducing failing test and a fix in one pass; unit110/110 and browser7/7 pass. Returning native identities now restore their previous display cell from bounded placement metadata, and completed asynchronous drops reconcile against live identities. No deferred review findings remain. Final automatic reinstall was blocked by approval review (`blocked by policy`); the verified package is available for manual opening. Earlier1.9 native acceptance remains recorded above.
