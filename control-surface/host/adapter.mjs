@@ -209,12 +209,13 @@ export function normalizeState(raw, revision, epoch) {
                 ? `channel-pending:${s.dest.id}`
                 : `output:${s.dest.pair ?? ""}`),
           fallbackDiscriminator = `unkeyed:${destination}`,
-          duplicate =
-            c.sends.filter(
+          duplicateOrdinal = c.sends
+            .slice(0, index)
+            .filter(
               (other) => JSON.stringify(other.dest) === JSON.stringify(s.dest),
-            ).length > 1,
-          fallback = duplicate
-            ? `${fallbackDiscriminator}:index:${index}`
+            ).length,
+          fallback = duplicateOrdinal
+            ? `${fallbackDiscriminator}:duplicate:${duplicateOrdinal}`
             : fallbackDiscriminator;
         return {
           targetChannelId:
@@ -230,7 +231,7 @@ export function normalizeState(raw, revision, epoch) {
               ? raw.sidechainLabels?.[s.dest.instance] || "Missing sidechain"
               : raw.outputLabels?.[s.dest.pair]?.stereo || "Output",
           discriminator: typeof s.id === "string" && s.id ? s.id : fallback,
-          fallbackDiscriminator,
+          fallbackDiscriminator: fallback,
           index,
           levelDb: s.level_db,
           enabled: s.enabled,

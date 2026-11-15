@@ -68,13 +68,15 @@ export function createHostStore(
     if (stopped || !event || event.revision <= state.revision) return;
     if (
       event.type !== "snapshot" &&
-      (!state.ready || event.revision !== state.revision + 1)
+      ((!state.ready && !state.identityPending) ||
+        event.revision !== state.revision + 1)
     ) {
       suspend(Error("Host state is being resynchronized"));
       return;
     }
+    let raw;
     try {
-      const raw = adapter.readEvent(event, state.raw);
+      raw = adapter.readEvent(event, state.raw);
       const snapshot = event.type === "snapshot";
       const next = adapter.normalize(
         raw,
@@ -84,6 +86,29 @@ export function createHostStore(
       resyncing = false;
       publish(next, snapshot ? "snapshot" : "change");
     } catch (error) {
+      if (error.transient && raw) {
+        const firstPending = !state.identityPending;
+        publish(
+          {
+            ...state,
+            raw,
+            revision: event.revision,
+            epoch: state.epoch + (event.type === "snapshot" ? 1 : 0),
+            ready: false,
+            identityPending: true,
+          },
+          "gap",
+          error,
+        );
+        if (event.type === "snapshot") resyncing = false;
+        else if (firstPending && !resyncing) {
+          resyncing = true;
+          Promise.resolve(adapter.resync()).catch((failure) =>
+            onError(failure),
+          );
+        }
+        return;
+      }
       suspend(error);
     }
   }

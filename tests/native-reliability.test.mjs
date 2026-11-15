@@ -99,3 +99,71 @@ test("a later native send UUID replaces its display-only key without duplicate r
   assert.deepEqual(next.channels[id].sendSlots, ["new-native-send"]);
   assert.doesNotThrow(() => validateProject(next));
 });
+test("identity completion patch recovers even when the requested snapshot is still incomplete", async () => {
+  let receive,
+    resyncs = 0;
+  const adapter = createHostAdapter({
+      state: {
+        subscribe: async (f) => ((receive = f), () => {}),
+        resync: async () => resyncs++,
+      },
+    }),
+    store = createHostStore(adapter);
+  await store.start();
+  const base = raw();
+  receive({ type: "snapshot", revision: 1, state: base });
+  const pending = structuredClone(base);
+  pending.channels.push({
+    ...structuredClone(base.channels[0]),
+    id: 99,
+    chain_uuid: null,
+    rack: [],
+    sends: [],
+  });
+  receive({
+    type: "patch",
+    revision: 2,
+    changes: { channels: pending.channels },
+  });
+  receive({ type: "snapshot", revision: 3, state: pending });
+  assert.equal(store.getState().ready, false);
+  pending.channels.at(-1).chain_uuid = "completed-channel";
+  receive({
+    type: "patch",
+    revision: 4,
+    changes: { channels: pending.channels },
+  });
+  assert.equal(store.getState().ready, true);
+  assert.ok(store.getState().channels.has("completed-channel"));
+  assert.equal(resyncs, 1);
+  store.stop();
+});
+test("a revision gap after an incomplete snapshot can request another resync", async () => {
+  let receive,
+    resyncs = 0;
+  const adapter = createHostAdapter({
+      state: {
+        subscribe: async (f) => ((receive = f), () => {}),
+        resync: async () => resyncs++,
+      },
+    }),
+    store = createHostStore(adapter);
+  await store.start();
+  const r = raw();
+  receive({ type: "snapshot", revision: 1, state: r });
+  r.channels.push({
+    ...structuredClone(r.channels[0]),
+    id: 99,
+    chain_uuid: null,
+    rack: [],
+    sends: [],
+  });
+  receive({ type: "patch", revision: 2, changes: { channels: r.channels } });
+  receive({ type: "snapshot", revision: 3, state: r });
+  receive({ type: "change", revision: 5, key: "audio", value: r.audio });
+  assert.equal(resyncs, 2);
+  r.channels.at(-1).chain_uuid = "complete";
+  receive({ type: "snapshot", revision: 6, state: r });
+  assert.equal(store.getState().ready, true);
+  store.stop();
+});

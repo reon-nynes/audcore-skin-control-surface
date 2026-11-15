@@ -172,73 +172,153 @@ export function createMixerActions({
     async selectSend({ channel, send }, anchor) {
       const initial = store.getState(),
         source = initial.channels.get(channel),
-        old = source?.sends.find((s) => s.discriminator === send);
+        old = structuredClone(
+          source?.sends.find((s) => s.discriminator === send),
+        );
       if (!old) throw Error("Send is missing");
       const originalSlot =
-        getProject().channels[channel].sendSlots.indexOf(send);
-      const check = lease({
-          epoch: initial.epoch,
-          generation: getGeneration(),
-        }),
+          getProject().channels[channel].sendSlots.indexOf(send),
+        check = lease({ epoch: initial.epoch, generation: getGeneration() }),
         before = new Set(source.sends.map((s) => s.discriminator)),
-        destinations = new Set(source.sends.map((s) => s.targetChannelId));
-      check();
-      await adapter.openMenu("AddSend", { target: channel, anchor });
-      check();
-      const current = store.getState().channels.get(channel),
-        additions = current.sends.filter((s) => !before.has(s.discriminator));
-      if (!additions.length) return;
-      if (additions.length !== 1)
-        throw Error("Multiple sends changed; choose one destination at a time");
-      const freshOld = current.sends.find((s) => s.discriminator === send);
-      if (!freshOld || freshOld.targetChannelId !== old.targetChannelId)
-        throw Error("Send is missing or its route changed");
-      const replacement = additions[0],
+        destinations = new Set(source.sends.map((s) => s.targetChannelId)),
+        identity = (s) =>
+          JSON.stringify([s.targetChannelId, s.identity?.id, s.identity?.dest]),
+        values = (s) => JSON.stringify([s.levelDb, s.enabled, s.tap]);
+      const findOriginal = (strict = true) => {
+        const current = store
+          .getState()
+          .channels.get(channel)
+          ?.sends.find((s) => s.discriminator === send);
+        if (
+          !current ||
+          identity(current) !== identity(old) ||
+          (strict && values(current) !== values(old))
+        )
+          throw Error("Original send changed; replacement cancelled");
+        return current;
+      };
+      let target,
+        replacement,
+        originalRemoved = false,
+        cleanupAttempted = false;
+      const findReplacement = () =>
+        store
+          .getState()
+          .channels.get(channel)
+          ?.sends.find(
+            (s) =>
+              s.discriminator === target?.send &&
+              s.targetChannelId === target.destination,
+          );
+      const discardReplacement = async () => {
+        cleanupAttempted = true;
+        check();
+        findOriginal(false);
+        if (!findReplacement()) return;
+        try {
+          await adapter.removeSend(target);
+          check();
+        } catch (error) {
+          // If guarded removal fails, silence the known addition when it is still
+          // in this project. Never remove/modify the original to hide the failure.
+          check();
+          findOriginal(false);
+          if (findReplacement())
+            await adapter.setSendValue(target, "enabled", false);
+          throw error;
+        }
+        editProject((p) => {
+          p.channels[channel].sendSlots = p.channels[channel].sendSlots.map(
+            (id) => (id === target.send ? null : id),
+          );
+          return p;
+        });
+      };
+      const setReplacement = async (field, property, value) => {
+        check();
+        findOriginal();
+        const fresh = findReplacement();
+        if (!fresh) throw Error("Replacement send is missing");
+        if (fresh[property] !== value) {
+          await adapter.setSendValue(target, field, value);
+          check();
+          findOriginal();
+        }
+      };
+      try {
+        check();
+        await adapter.openMenu("AddSend", { target: channel, anchor });
+        check();
+        const additions = store
+          .getState()
+          .channels.get(channel)
+          .sends.filter((s) => !before.has(s.discriminator));
+        if (!additions.length) return;
+        if (additions.length !== 1)
+          throw Error(
+            "Multiple sends changed; choose one destination at a time",
+          );
+        replacement = additions[0];
         target = {
           channel,
           send: replacement.discriminator,
           destination: replacement.targetChannelId,
         };
-      if (destinations.has(replacement.targetChannelId)) {
-        await adapter.removeSend(target);
-        check();
-        return;
-      }
-      for (const [field, property] of [
-        ["level", "levelDb"],
-        ["enabled", "enabled"],
-        ["tap", "tap"],
-      ]) {
-        if (replacement[property] !== old[property]) {
-          await adapter.setSendValue(target, field, old[property]);
-          check();
+        if (destinations.has(replacement.targetChannelId)) {
+          await discardReplacement();
+          return;
         }
+        findOriginal();
+        // Configure the added route silently, restore its final enable state only
+        // when ready, and remove the guarded original as the final native step.
+        await setReplacement("enabled", "enabled", false);
+        await setReplacement("level", "levelDb", old.levelDb);
+        await setReplacement("tap", "tap", old.tap);
+        const oldNow = findOriginal();
+        await adapter.moveSend(target, oldNow.index);
+        check();
+        findOriginal();
+        await setReplacement("enabled", "enabled", old.enabled);
+        findOriginal();
+        await adapter.removeSend({
+          channel,
+          send,
+          destination: old.targetChannelId,
+        });
+        originalRemoved = true;
+        check();
+        editProject((p) => {
+          const layout = p.channels[channel];
+          layout.sendSlots = layout.sendSlots.map((id) =>
+            id === send || id === target.send ? null : id,
+          );
+          const slot =
+            originalSlot >= 0 ? originalSlot : layout.sendSlots.indexOf(null);
+          if (slot >= 0) layout.sendSlots[slot] = target.send;
+          else layout.sendSlots.push(target.send);
+          return p;
+        });
+      } catch (error) {
+        if (target && !originalRemoved && !cleanupAttempted) {
+          try {
+            check();
+            // A missing original can mean its removal succeeded despite a lost
+            // acknowledgement. Keep the prepared replacement in that case.
+            const original = store
+              .getState()
+              .channels.get(channel)
+              ?.sends.find((s) => s.discriminator === send);
+            if (original && identity(original) === identity(old))
+              await discardReplacement();
+          } catch (cleanup) {
+            throw Error(
+              `${error.message}; replacement cleanup failed: ${cleanup.message}`,
+              { cause: error },
+            );
+          }
+        }
+        throw error;
       }
-      const oldNow = store
-        .getState()
-        .channels.get(channel)
-        ?.sends.find((s) => s.discriminator === send);
-      if (!oldNow || oldNow.targetChannelId !== old.targetChannelId)
-        throw Error("Send is missing or its route changed");
-      await adapter.moveSend(target, oldNow.index);
-      check();
-      await adapter.removeSend({
-        channel,
-        send,
-        destination: old.targetChannelId,
-      });
-      check();
-      editProject((p) => {
-        const layout = p.channels[channel];
-        layout.sendSlots = layout.sendSlots.map((id) =>
-          id === send || id === replacement.discriminator ? null : id,
-        );
-        const slot =
-          originalSlot >= 0 ? originalSlot : layout.sendSlots.indexOf(null);
-        if (slot >= 0) layout.sendSlots[slot] = replacement.discriminator;
-        else layout.sendSlots.push(replacement.discriminator);
-        return p;
-      });
     },
     async keyboard(payload, direction) {
       if (horizontal(payload)) {

@@ -1,7 +1,7 @@
 {
-  "version": "1.6.0",
+  "version": "1.7.0",
   "files": 34,
-  "sha256": "fe70ba6a933a96bc6bc2e35cd02809bfb3701546a0955d87920c0dcb391b43e5",
+  "sha256": "510ee42f2e5ff19125be6aa2af723b7d6b2602dedab2e5daa70804cf0f7796d2",
   "all_files_match_source": true,
   "all_module_imports_resolve": true,
   "development_files_absent": true

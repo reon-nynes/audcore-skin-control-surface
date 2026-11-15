@@ -1,0 +1,22 @@
+{
+  "new_channel_ready_without_error": true,
+  "native_transport_pause_resume": true,
+  "native_unkeyed_send_replaced": {
+    "destination": "b2dfbfd0-56b5-53de-9439-7f1d79172094",
+    "level": -9,
+    "enabled": false,
+    "tap": 1,
+    "replayable": false
+  },
+  "actual_recording_notice": {
+    "level": "recording_saved",
+    "name": "acr_session-copy_通道 11_2611150117_1794723437326-推子后.wav",
+    "token": 1
+  },
+  "floating_notice": "录音已保存：acr_session-copy_通道 11_2611150117_1794723437326-推子后.wav\n打开文件夹",
+  "notice_visible": true,
+  "user_channels_preserved": true,
+  "errors": [],
+  "status": "",
+  "resync_requests": 2
+}

@@ -25,6 +25,7 @@ with sync_playwright() as p:
     page.wait_for_load_state('networkidle')
     expect(page.locator('#panel .panel-header')).to_be_visible()
     errors = []
+    original_source_name=page.evaluate('JSON.parse(localStorage.getItem("audctl.active.v1")||"null")?.sourceName||""')
     page.on('pageerror', lambda error: errors.append(str(error)))
     report['tracks'] = page.locator('.channel-strip').count()
     report['initial_status'] = page.locator('#status').inner_text()
@@ -74,7 +75,7 @@ with sync_playwright() as p:
         report['recovered_icons'] = page.locator('.key-icon').count()
         report['recovery_audio_calls']=page.evaluate(audio_calls)
         assert report['recovery_audio_calls']==0
-        page.locator('#toolbar input[type=file]').set_input_files(str(exported))
+        page.locator('#toolbar input[type=file]').set_input_files({'name':original_source_name or exported.name,'mimeType':'application/json','buffer':exported.read_bytes()})
         expect(page.locator('.surface-key')).to_have_count(len(project['buttons']))
         report['restored_original_buttons']=len(project['buttons'])
     report['status'] = page.locator('#status').inner_text()
