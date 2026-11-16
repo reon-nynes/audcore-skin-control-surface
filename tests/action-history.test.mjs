@@ -7,7 +7,7 @@ import {
   createButton,
 } from "../control-surface/project/model.mjs";
 import { state } from "./helpers/host.mjs";
-function setup(type = "toggle") {
+function setup(type = "toggle", options = {}) {
   let host = state(),
     project = createProject(host),
     past = [],
@@ -96,6 +96,7 @@ function setup(type = "toggle") {
     store,
     getProject: () => project,
     commitProject,
+    idle: options.idle,
   });
   const executor = createExecutor({
     adapter,
@@ -111,6 +112,11 @@ function setup(type = "toggle") {
     project: () => project,
     host: () => host,
     groups: () => groups,
+    replaceContext: () => {
+      project = { ...project, id: "replacement" };
+      publish({ ...host, epoch: host.epoch + 1 });
+      history.clear();
+    },
     adapter,
     manual: async () => {
       past.push(structuredClone(host));
@@ -134,6 +140,38 @@ test("toggle native bundle undo redo restores audio and latch, including interve
   assert.equal(s.project().buttons[0].state, true);
   await s.history.redo();
   assert.equal([...s.host().channels.values()][0].gainDb, -12);
+});
+test("queued undo and redo cannot reach a replacement document after waiting for executor idle", async () => {
+  let release;
+  const waiting = new Promise((r) => (release = r)),
+    s = setup("toggle", { idle: () => waiting });
+  let calls = 0;
+  s.adapter.bridge.history.undo = async () => calls++;
+  s.adapter.bridge.history.redo = async () => calls++;
+  const undo = s.history.undo(),
+    redo = s.history.redo();
+  undo.catch(() => {});
+  redo.catch(() => {});
+  await new Promise((r) => setImmediate(r));
+  s.replaceContext();
+  release();
+  await assert.rejects(undo, /project changed/i);
+  await assert.rejects(redo, /project changed/i);
+  assert.equal(calls, 0);
+});
+test("disposing history invalidates undo already waiting for idle", async () => {
+  let release;
+  const waiting = new Promise((r) => (release = r)),
+    s = setup("normal", { idle: () => waiting });
+  let calls = 0;
+  s.adapter.bridge.history.undo = async () => calls++;
+  const undo = s.history.undo();
+  undo.catch(() => {});
+  await new Promise((r) => setImmediate(r));
+  s.history.dispose();
+  release();
+  await assert.rejects(undo, /project changed/i);
+  assert.equal(calls, 0);
 });
 test("push bundle has no latch, native undo/redo still restores all assignments", async () => {
   const s = setup("normal");

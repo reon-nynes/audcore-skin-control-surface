@@ -1,5 +1,6 @@
 {
   "bundled_toggle_history": true,
+  "stationary_edit_click": true,
   "sparse_keyboard_move": true,
   "tile_pointer_move_pushes": true,
   "minimal_layout": true,

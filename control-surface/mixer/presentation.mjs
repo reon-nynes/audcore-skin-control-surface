@@ -62,12 +62,26 @@ export function planMixerItemDrop(project, state, payload, beforeKey) {
     JSON.stringify(keys.filter((k) => k.startsWith("channel:"))) !==
       JSON.stringify(next.filter((k) => k.startsWith("channel:")))
   ) {
-    const following = followingChannel(next, source);
-    order = order.filter((id) => id !== payload.channel);
-    order.splice(
-      following ? order.indexOf(following) : order.length,
+    const right = state.channels.get(payload.channel).alignRight,
+      sameGroup = (key) =>
+        key.startsWith("channel:") &&
+        state.channels.get(key.slice(8)).alignRight === right,
+      following = next
+        .slice(next.indexOf(source) + 1)
+        .find(sameGroup)
+        ?.slice(8),
+      group = order.filter(
+        (id) =>
+          state.channels.get(id).alignRight === right && id !== payload.channel,
+      );
+    group.splice(
+      following ? group.indexOf(following) : group.length,
       0,
       payload.channel,
+    );
+    let position = 0;
+    order = order.map((id) =>
+      state.channels.get(id).alignRight === right ? group[position++] : id,
     );
   }
   const spacers = next
@@ -102,24 +116,34 @@ export function planMixerItemDrop(project, state, payload, beforeKey) {
     });
   // A retained hidden anchor can cross a moved visible track. Keep each gap
   // within its new visible neighbors and keep anchors monotonic inside a group.
-  let ceiling = order.length;
-  for (let i = next.length - 1; i >= 0; i--) {
-    const key = next[i];
-    if (key.startsWith("channel:")) {
-      ceiling = order.indexOf(key.slice(8));
-      continue;
+  for (const right of [false, true]) {
+    const group = order.filter(
+        (id) => state.channels.get(id).alignRight === right,
+      ),
+      sequence = next.filter((key) =>
+        key.startsWith("channel:")
+          ? state.channels.get(key.slice(8)).alignRight === right
+          : spacers.find((s) => `spacer:${s.id}` === key).alignRight === right,
+      );
+    let ceiling = group.length;
+    for (let i = sequence.length - 1; i >= 0; i--) {
+      const key = sequence[i];
+      if (key.startsWith("channel:")) {
+        ceiling = group.indexOf(key.slice(8));
+        continue;
+      }
+      const spacer = spacers.find((s) => `spacer:${s.id}` === key),
+        previous = sequence
+          .slice(0, i)
+          .reverse()
+          .find((k) => k.startsWith("channel:")),
+        floor = previous ? group.indexOf(previous.slice(8)) + 1 : 0,
+        existing = group.indexOf(spacer.beforeChannel),
+        rank = existing < 0 ? group.length : existing,
+        clipped = Math.max(floor, Math.min(ceiling, rank));
+      if (clipped !== rank) spacer.beforeChannel = group[clipped] || null;
+      ceiling = clipped;
     }
-    const spacer = spacers.find((s) => `spacer:${s.id}` === key),
-      previous = next
-        .slice(0, i)
-        .reverse()
-        .find((k) => k.startsWith("channel:")),
-      floor = previous ? order.indexOf(previous.slice(8)) + 1 : 0,
-      existing = order.indexOf(spacer.beforeChannel),
-      rank = existing < 0 ? order.length : existing,
-      clipped = Math.max(floor, Math.min(ceiling, rank));
-    if (clipped !== rank) spacer.beforeChannel = order[clipped] || null;
-    ceiling = clipped;
   }
   for (const spacer of spacers) {
     const anchor = state.channels.get(spacer.beforeChannel);

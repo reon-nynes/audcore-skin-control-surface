@@ -45,7 +45,8 @@ export function createActionHistory({
     active,
     replaying = false,
     tail = Promise.resolve(),
-    generation = 0;
+    generation = 0,
+    disposed = false;
   const latch = (id, state) => {
     const p = getProject();
     if (!p.buttons.some((b) => b.id === id && b.type === "toggle")) return;
@@ -110,16 +111,30 @@ export function createActionHistory({
     append({ before: a, after: b, native: true });
   });
   const navigate = (direction) => {
+    const epoch = store.getState().epoch,
+      projectId = getProject().id,
+      ticket = generation,
+      ready = store.getState().ready;
+    const check = () => {
+      if (
+        disposed ||
+        !ready ||
+        !store.getState().ready ||
+        generation !== ticket ||
+        epoch !== store.getState().epoch ||
+        projectId !== getProject().id
+      )
+        throw Error("Native project changed");
+    };
     const run = async () => {
+      check();
       await idle();
+      check();
       const entry = entries[direction === "undo" ? cursor - 1 : cursor],
         from = direction === "undo" ? "after" : "before",
         to = direction === "undo" ? "before" : "after";
       if (!entry?.surface || entry[from] !== fingerprint(store.getState()))
         return adapter.bridge.history[direction]();
-      const epoch = store.getState().epoch,
-        projectId = getProject().id,
-        ticket = generation;
       replaying = true;
       try {
         if (entry.native) {
@@ -230,8 +245,11 @@ export function createActionHistory({
       active = undefined;
     },
     dispose() {
+      disposed = true;
+      generation++;
       stop();
       entries = [];
+      active = undefined;
     },
   };
 }

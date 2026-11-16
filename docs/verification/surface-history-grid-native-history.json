@@ -1,0 +1,8 @@
+{
+  "native_grouped_toggle_undo_redo": true,
+  "native_grouped_push_undo_redo": true,
+  "intervening_manual_edit_preserves_latch": true,
+  "native_channels_restored": true,
+  "transport_unchanged": true,
+  "status": ""
+}

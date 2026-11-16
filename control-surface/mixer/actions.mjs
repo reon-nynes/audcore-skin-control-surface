@@ -176,6 +176,8 @@ export function createMixerActions({
         insert: effect ? "before" : "after",
         direction: effect ? 1 : -1,
       });
+      const expectedOrder = [...before];
+      expectedOrder.splice(plan.index, 0, added[0]);
       if (plan.index !== fresh.indexOf(added[0])) {
         if (effect)
           await adapter.moveEffect(
@@ -189,9 +191,14 @@ export function createMixerActions({
           );
         check();
       }
+      if (
+        JSON.stringify(ids(store.getState().channels.get(source.id))) !==
+        JSON.stringify(expectedOrder)
+      )
+        throw Error("Track order changed");
       editProject((p) => {
         const live = ids(store.getState().channels.get(source.id));
-        if (live.length !== before.length + 1 || !live.includes(added[0]))
+        if (JSON.stringify(live) !== JSON.stringify(expectedOrder))
           throw Error("Track order changed");
         if (
           JSON.stringify(p.channels[source.id][key]) !==

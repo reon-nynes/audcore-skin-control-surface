@@ -24,8 +24,8 @@
 
 ## Tasks
 
-- [ ] 1. Add failing executor/history tests; implement bundled native edits, latch history and transport replay; unit and native verification.
-- [ ] 2. Add failing sparse placement tests; implement coordinate codec, collision resolution, tile move gesture and minimal header/layout; browser verification.
-- [ ] 3. Add failing spacer alignment/drop tests; implement mixer spacer toolbar menu/context/grouping and bottom reorder; browser verification.
-- [ ] 4. Add guarded seam insertion action tests; implement hover add affordance and native selection placement with bounded push; browser/native verification.
-- [ ] 5. Run full suite, review complete changes, fix important findings, package/install and record acceptance evidence.
+- [x] 1. Add failing executor/history tests; implement bundled native edits, latch history and transport replay; unit and native verification.
+- [x] 2. Add failing sparse placement tests; implement coordinate codec, collision resolution, tile move gesture and minimal header/layout; browser verification.
+- [x] 3. Add failing spacer alignment/drop tests; implement mixer spacer toolbar menu/context/grouping and bottom reorder; browser verification.
+- [x] 4. Add guarded seam insertion action tests; implement hover add affordance and native selection placement with bounded push; browser/native verification.
+- [x] 5. Run full suite, review complete changes, fix important findings, package/install and record acceptance evidence.

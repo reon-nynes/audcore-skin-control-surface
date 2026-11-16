@@ -162,6 +162,14 @@ export function mountPanel(
       target.removeEventListener("pointercancel", end);
       gesture = undefined;
       if (
+        kind === "tile" &&
+        !result &&
+        event.type === "pointerup" &&
+        generation === getGeneration() &&
+        p.id === getProject().id
+      )
+        onEditButton(button.id);
+      if (
         result &&
         event.type !== "pointercancel" &&
         generation === getGeneration() &&

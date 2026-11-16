@@ -18,6 +18,8 @@ function harness(kind = "effect") {
     before = ids();
   let p = reconcileMixer(createProject(host), host),
     generation = 0,
+    disturb = false,
+    commits = 0,
     add = async () => {
       const item = structuredClone((effect ? c.effects : c.sends)[0]);
       if (effect) {
@@ -37,7 +39,10 @@ function harness(kind = "effect") {
   const actions = createMixerActions({
     store: { getState: () => host, subscribe: () => () => {} },
     getProject: () => p,
-    editProject: (f) => (p = f(structuredClone(p))),
+    editProject: (f) => {
+      commits++;
+      p = f(structuredClone(p));
+    },
     getGeneration: () => generation,
     adapter: {
       addEffect: () => add(),
@@ -45,11 +50,14 @@ function harness(kind = "effect") {
       moveEffect: async (_, to) => {
         moves.push(to);
         c.effects.splice(to, 0, c.effects.pop());
+        if (disturb)
+          [c.effects[0], c.effects[2]] = [c.effects[2], c.effects[0]];
         p = reconcileMixer(p, host);
       },
       moveSend: async (_, to) => {
         moves.push(to);
         c.sends.splice(to, 0, c.sends.pop());
+        if (disturb) [c.sends[0], c.sends[2]] = [c.sends[2], c.sends[0]];
         p = reconcileMixer(p, host);
       },
     },
@@ -62,6 +70,8 @@ function harness(kind = "effect") {
     c,
     moves,
     get: () => p,
+    commits: () => commits,
+    disturb: () => (disturb = true),
     payload: {
       kind,
       channel: c.id,
@@ -105,4 +115,12 @@ test("selector cancellation is no-op and stale document cannot commit seam place
   h.stale();
   await assert.rejects(h.actions.insert(h.payload, {}), /state changed/);
   assert.deepEqual(h.get().channels[h.c.id][h.key], h.original);
+});
+test("concurrent native reordering during seam move cannot commit a stale slot plan", async () => {
+  for (const kind of ["effect", "send"]) {
+    const h = harness(kind);
+    h.disturb();
+    await assert.rejects(h.actions.insert(h.payload, {}), /order changed/);
+    assert.equal(h.commits(), 0);
+  }
 });

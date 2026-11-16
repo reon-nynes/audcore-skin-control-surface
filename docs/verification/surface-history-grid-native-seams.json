@@ -1,0 +1,8 @@
+{
+  "native_fx_seam_chain_and_slots": true,
+  "native_send_seam_chain_and_slots": true,
+  "selector": "Native insertions exercised using guarded copy/add in place of manual picker selection",
+  "channels_restored": true,
+  "transport_unchanged": true,
+  "status": ""
+}

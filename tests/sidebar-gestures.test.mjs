@@ -274,3 +274,51 @@ test("every mixed-item boundary realizes its cue across hidden, missing and shar
       assert.equal(JSON.stringify(p), before);
     }
 });
+test("interleaved native alignment order realizes group-local track and spacer drops", () => {
+  const host = state(),
+    p = createProject(host),
+    channels = [...host.channels.values()];
+  const [A, B, C, D] = channels.slice(0, 4);
+  A.alignRight = true;
+  for (const c of [B, C, D]) c.alignRight = false;
+  host.channels = new Map([A, B, C, D].map((c) => [c.id, c]));
+  p.mixer = {
+    fxRatio: 0.72,
+    spacers: [
+      { id: "S1", fraction: 0.5, beforeChannel: B.id, alignRight: false },
+      { id: "S3", fraction: 0.5, beforeChannel: null, alignRight: false },
+    ],
+  };
+  const keys = (project, state) =>
+    presentation
+      .mixerItems(project, state)
+      .map((i) => (i.kind === "channel" ? i.channel.id : i.spacer.id));
+  for (const target of ["spacer:S3", `channel:${A.id}`]) {
+    const plan = presentation.planMixerItemDrop(
+        p,
+        host,
+        { kind: "track", channel: B.id },
+        target,
+      ),
+      next = structuredClone(p);
+    next.mixer.spacers = plan.spacers;
+    assert.deepEqual(
+      keys(next, {
+        ...host,
+        channels: new Map(plan.order.map((id) => [id, host.channels.get(id)])),
+      }),
+      target === "spacer:S3"
+        ? ["S1", C.id, D.id, B.id, "S3", A.id]
+        : ["S1", C.id, D.id, "S3", B.id, A.id],
+    );
+  }
+  const plan = presentation.planMixerItemDrop(
+      p,
+      host,
+      { kind: "spacer", id: "S1" },
+      `channel:${A.id}`,
+    ),
+    next = structuredClone(p);
+  next.mixer.spacers = plan.spacers;
+  assert.deepEqual(keys(next, host), [B.id, C.id, D.id, "S3", "S1", A.id]);
+});

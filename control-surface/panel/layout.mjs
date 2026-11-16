@@ -58,11 +58,22 @@ export function positionButtons(buttons, columns, id, patch) {
   const current = packButtons(buttons, columns).placements;
   const desired = buttons.map((b) => ({
     ...b,
-    ...current.find((p) => p.id === b.id),
+    row: b.row ?? current.find((p) => p.id === b.id).row,
+    column: b.column ?? current.find((p) => p.id === b.id).column,
     ...(b.id === id ? patch : {}),
   }));
   const fitted = packButtons(desired, columns, id).placements;
-  return buttons.map((b) => ({ ...b, ...fitted.find((p) => p.id === b.id) }));
+  return buttons.map((b) => {
+    const before = current.find((p) => p.id === b.id),
+      after = fitted.find((p) => p.id === b.id);
+    return b.id === id
+      ? { ...b, ...patch, row: after.row, column: after.column }
+      : {
+          ...b,
+          row: after.row > before.row ? after.row : (b.row ?? before.row),
+          column: b.column ?? before.column,
+        };
+  });
 }
 export function clampFloating(desiredRect, clientRect) {
   const width = Math.max(0, Math.min(desiredRect.width, clientRect.width)),

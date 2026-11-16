@@ -42,6 +42,33 @@ test("explicit grid coordinates retain empty cells and move pushes only collidin
   assert.equal(packButtons(buttons, 1).placements[1].column, 0);
   assert.equal(buttons[1].column, 2);
 });
+test("editing a narrow grid preserves unrelated desired positions and spans", () => {
+  const buttons = [
+    { id: "wide", row: 0, column: 1, columnSpan: 4, rowSpan: 2 },
+    { id: "far", row: 4, column: 4, columnSpan: 2, rowSpan: 1 },
+    { id: "move", row: 8, column: 0, columnSpan: 1, rowSpan: 1 },
+  ];
+  const moved = positionButtons(buttons, 2, "move", { row: 9, column: 1 });
+  assert.deepEqual(moved[0], buttons[0]);
+  assert.deepEqual(moved[1], buttons[1]);
+  assert.equal(moved[2].row, 9);
+  assert.equal(moved[2].column, 1);
+  const widened = packButtons(moved, 6).placements;
+  assert.equal(widened[0].columnSpan, 4);
+  assert.equal(widened[0].column, 1);
+  assert.equal(widened[1].column, 4);
+});
+test("moving into a temporarily narrowed collision keeps the moved tile at the chosen cell", () => {
+  const buttons = [
+    { id: "wide", row: 0, column: 0, columnSpan: 2, rowSpan: 1 },
+    { id: "far", row: 0, column: 1, columnSpan: 1, rowSpan: 1 },
+    { id: "move", row: 3, column: 0, columnSpan: 1, rowSpan: 1 },
+  ];
+  const moved = positionButtons(buttons, 1, "move", { row: 1, column: 0 }),
+    places = packButtons(moved, 1).placements;
+  assert.equal(places.find((p) => p.id === "move").row, 1);
+  assert.equal(places.find((p) => p.id === "far").row, 2);
+});
 test("packing preserves desired spans while fitting narrow columns without collisions", () => {
   const buttons = [
     { id: "a", columnSpan: 3, rowSpan: 2 },
