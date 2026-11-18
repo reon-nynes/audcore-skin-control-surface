@@ -419,6 +419,7 @@ if (!host) {
             onEditButton: (id) => editorModel.open(id),
             onAddButton,
             onLayout: () => shellView?.toggleLayout(),
+            onGeometryChange: () => shellView?.repositionPopover(),
             onError: showError,
             isEditing: () => editing && !recorder.isRecording(),
             setEditing,

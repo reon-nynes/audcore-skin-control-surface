@@ -637,10 +637,15 @@
 }
 .effect-dot.bypassed {
   --dot-color: var(--muted);
-  background: var(--dot-color);
+  background: transparent;
+  border: 1px solid var(--muted);
 }
 .effect-dot:hover:not(:disabled) {
   background: color-mix(in srgb, var(--dot-color) 72%, white);
+}
+.effect-dot.bypassed:hover:not(:disabled) {
+  background: transparent;
+  border-color: var(--muted);
 }
 .channel-link.linked {
   display: flex;
@@ -728,13 +733,18 @@
   min-height: 0;
   padding: 0;
   border: 0;
-  background: transparent;
-  opacity: 0;
+  border-top: 1px solid color-mix(in srgb, var(--muted) 28%, transparent);
+  background: color-mix(in srgb, var(--surface) 48%, transparent);
+  opacity: 0.58;
   color: var(--muted);
   display: grid;
   place-content: center;
   cursor: grab;
   touch-action: none;
+  transition:
+    opacity 100ms ease,
+    background-color 100ms ease,
+    color 100ms ease;
 }
 .fx-empty.with-delay {
   height: 50px;
@@ -760,12 +770,25 @@
   height: var(--icon-size);
 }
 .spacer-handle svg {
-  width: 12px;
-  height: 18px;
+  display: none;
+}
+.spacer-handle::after {
+  content: "";
+  display: block;
+  width: 16px;
+  height: 1px;
+  border-radius: 1px;
+  background: currentColor;
+  box-shadow:
+    0 -4px currentColor,
+    0 4px currentColor;
 }
 .mixer-spacer:hover .spacer-handle,
-.spacer-handle:focus-visible {
+.spacer-handle:focus-visible,
+.spacer-handle.drag-source {
   opacity: 1;
+  color: var(--text);
+  background: color-mix(in srgb, var(--raised) 82%, transparent);
 }
 @media (max-height: 380px) {
   .record-button {

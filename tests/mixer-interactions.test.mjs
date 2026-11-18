@@ -10,12 +10,69 @@ import {
 } from "../control-surface/mixer/model.mjs";
 import { uiScale } from "../control-surface/ui/scale.mjs";
 import { createHostAdapter } from "../control-surface/host/adapter.mjs";
+import { placeContextMenu } from "../control-surface/ui/shell.mjs";
+import { resolveHorizontalDropBoundary } from "../control-surface/mixer/drag.mjs";
 
 test("100 percent uses the former 75 percent baseline independently of DPI", () => {
   assert.equal(uiScale(1), 0.75);
   assert.equal(uiScale(2), 1.5);
   assert.equal(uiScale(0.75), 0.5625);
   assert.equal(uiScale(undefined), 0.75);
+});
+test("spacer context menus open below or above and remain inside the viewport", () => {
+  assert.deepEqual(
+    placeContextMenu(
+      { x: 40, y: 30, right: 41, bottom: 31 },
+      { width: 180, height: 220 },
+      { width: 800, height: 600 },
+      4,
+    ),
+    { left: 40, top: 35, direction: "down" },
+  );
+  assert.deepEqual(
+    placeContextMenu(
+      { x: 760, y: 580, right: 761, bottom: 581 },
+      { width: 180, height: 220 },
+      { width: 800, height: 600 },
+      4,
+    ),
+    { left: 612, top: 356, direction: "up" },
+  );
+  assert.deepEqual(
+    placeContextMenu(
+      { x: -20, y: 80, right: -19, bottom: 81 },
+      { width: 180, height: 700 },
+      { width: 800, height: 600 },
+      4,
+    ),
+    { left: 8, top: 8, direction: "down" },
+  );
+});
+test("horizontal drop boundaries expose both physical alignment-group edges", () => {
+  const split = [
+    { key: "channel:left", alignRight: false, left: 300, right: 418.5 },
+    { key: "channel:right", alignRight: true, left: 595.5, right: 700 },
+  ];
+  assert.deepEqual(resolveHorizontalDropBoundary(split, 430), {
+    x: 418.5,
+    beforeItem: "channel:right",
+    alignRight: false,
+  });
+  assert.deepEqual(resolveHorizontalDropBoundary(split, 585), {
+    x: 595.5,
+    beforeItem: "channel:right",
+    alignRight: true,
+  });
+  assert.deepEqual(
+    resolveHorizontalDropBoundary(
+      [
+        { key: "channel:A", alignRight: false, left: 10, right: 110 },
+        { key: "channel:B", alignRight: false, left: 190, right: 290 },
+      ],
+      150,
+    ),
+    { x: 150, beforeItem: "channel:B", alignRight: false },
+  );
 });
 test("slot drop moves through gaps without audio order changes, crossing FX produces a native index", () => {
   assert.deepEqual(

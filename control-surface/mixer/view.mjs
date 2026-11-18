@@ -403,6 +403,7 @@ export function mountMixer(
           class: `mixer-spacer${item.alignRight ? " align-right" : ""}`,
           "data-spacer": item.spacer.id,
           "data-mixer-item": `spacer:${item.spacer.id}`,
+          "data-align-right": String(item.alignRight),
         });
         gap.style.width = `${item.width}px`;
         gap.style.flexBasis = `${item.width}px`;
@@ -438,6 +439,7 @@ export function mountMixer(
         class: `channel-strip${c.alignRight ? " align-right" : ""}${c.muted ? " muted" : ""}`,
         "data-channel": c.id,
         "data-mixer-item": `channel:${c.id}`,
+        "data-align-right": String(item.alignRight),
         "aria-label": c.name,
       });
       strip.oncontextmenu = (e) => {
@@ -508,6 +510,12 @@ export function mountMixer(
             class: "effect-name",
             text: effect.name,
             title: effect.name,
+            onClick: (event) => {
+              if (!event.ctrlKey) return;
+              event.preventDefault();
+              event.stopPropagation();
+              safe(() => actions.selectEffect({ channel: c.id, instance }));
+            },
             onDblclick: () =>
               safe(() => adapter.openEffectEditor({ channel: c.id, instance })),
           });
@@ -935,6 +943,30 @@ export function mountMixer(
         }),
       });
   };
+  const routeWheel = (event) => {
+    const list = event.target.closest?.(".fx-list, .send-list");
+    if (
+      list &&
+      root.contains(list) &&
+      list.scrollHeight > list.clientHeight + 1
+    )
+      return;
+    const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE
+        ? 16
+        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+          ? root.clientWidth
+          : 1,
+      delta =
+        Math.abs(event.deltaY) >= Math.abs(event.deltaX)
+          ? event.deltaY
+          : event.deltaX,
+      max = Math.max(0, root.scrollWidth - root.clientWidth),
+      next = Math.max(0, Math.min(max, root.scrollLeft + delta * unit));
+    if (next === root.scrollLeft) return;
+    event.preventDefault();
+    root.scrollLeft = next;
+  };
+  root.addEventListener("wheel", routeWheel, { passive: false });
   const sizeObserver = new ResizeObserver(() => {
     if (!gesture && !dragging) render();
   });
@@ -951,6 +983,7 @@ export function mountMixer(
       actions.dispose();
       cancelAnimationFrame(meterFrame);
       end();
+      root.removeEventListener("wheel", routeWheel);
       window.removeEventListener("pagehide", hide);
       root.replaceChildren();
     },

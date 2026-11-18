@@ -247,6 +247,67 @@ button[aria-pressed="true"].selected {
   flex-direction: column;
   gap: 9px;
 }
+.shell-popover.spacer-context-menu {
+  width: 208px;
+  padding: 4px;
+  border-color: color-mix(in srgb, var(--border) 82%, var(--text));
+  border-radius: 3px;
+  background: color-mix(in srgb, var(--surface) 96%, var(--raised));
+  box-shadow: 0 7px 22px #0009;
+}
+.spacer-context-menu .context-menu-body {
+  padding: 0;
+  gap: 0;
+  overflow-y: auto;
+}
+.context-menu-item {
+  width: 100%;
+  min-height: 28px;
+  display: grid;
+  grid-template-columns: 20px minmax(0, 1fr);
+  align-items: center;
+  gap: 4px;
+  padding: 3px 8px 3px 4px;
+  border: 0;
+  border-radius: 2px;
+  background: transparent;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 18px;
+  text-align: left;
+}
+.context-menu-item:hover,
+.context-menu-item:focus-visible {
+  background: var(--hover);
+  outline: none;
+}
+.context-menu-check {
+  width: 16px;
+  height: 16px;
+  position: relative;
+}
+.context-menu-check.checked::before {
+  content: "";
+  position: absolute;
+  left: 5px;
+  top: 2px;
+  width: 5px;
+  height: 9px;
+  border-right: 2px solid var(--accent);
+  border-bottom: 2px solid var(--accent);
+  transform: rotate(45deg);
+}
+.context-menu-label {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.context-menu-separator {
+  height: 1px;
+  margin: 4px 3px;
+  background: var(--border);
+}
 .status {
   display: flex;
   align-items: center;

@@ -93,12 +93,22 @@ export function createMixerActions({
       ? `${target.kind}:${target.kind === "channel" ? target.channel.id : target.spacer.id}`
       : null;
   };
-  async function moveHorizontal(payload, beforeKey) {
+  const alignmentForNode = (node) =>
+    Object.hasOwn(node.dataset, "targetAlignRight")
+      ? node.dataset.targetAlignRight === "true"
+      : undefined;
+  async function moveHorizontal(payload, beforeKey, targetAlignRight) {
     const check = lease(payload);
     check();
     const state = store.getState(),
       previous = getProject().mixer?.spacers || [],
-      plan = planMixerItemDrop(getProject(), state, payload, beforeKey);
+      plan = planMixerItemDrop(
+        getProject(),
+        state,
+        payload,
+        beforeKey,
+        targetAlignRight,
+      );
     if (
       payload.kind === "track" &&
       payload.order !== JSON.stringify([...state.channels.keys()])
@@ -236,6 +246,7 @@ export function createMixerActions({
             state,
             payload,
             keyForNode(state, node),
+            alignmentForNode(node),
           );
           return (
             JSON.stringify(plan.order) !==
@@ -301,6 +312,177 @@ export function createMixerActions({
         );
         return p;
       });
+    },
+    async selectEffect({ channel, instance }) {
+      const initial = store.getState(),
+        source = initial.channels.get(channel),
+        original = structuredClone(
+          source?.effects.find((effect) => effect.instance === instance),
+        );
+      if (!original) throw Error("Effect is missing");
+      const originalProject = structuredClone(getProject()),
+        originalSlots = [
+          ...(originalProject.channels[channel]?.fxSlots || []),
+        ],
+        originalSlot = originalSlots.indexOf(instance),
+        originalOrder = source.effects.map((effect) => effect.instance),
+        originalIndex = originalOrder.indexOf(instance),
+        before = new Set(originalOrder),
+        check = lease({ epoch: initial.epoch, generation: getGeneration() }),
+        effectSignature = (effect) =>
+          JSON.stringify([
+            effect.instance,
+            effect.name,
+            effect.bypass,
+            effect.offline,
+            effect.wet,
+            effect.primaries,
+            effect.identity?.path,
+            effect.identity?.fuid,
+            effect.identity?.cid,
+            effect.identity?.name,
+            effect.identity?.effect_uuid,
+            effect.identity?.instance,
+          ]),
+        originalSignature = effectSignature(original),
+        channelNow = () => store.getState().channels.get(channel),
+        findEffect = (id) =>
+          channelNow()?.effects.find((effect) => effect.instance === id),
+        assertOriginal = () => {
+          const current = findEffect(instance);
+          if (!current || effectSignature(current) !== originalSignature)
+            throw Error("Original effect changed; replacement cancelled");
+          return current;
+        },
+        expectedLayout = (state) =>
+          reconcileMixer(originalProject, state).channels[channel]?.fxSlots ||
+          [],
+        allowedLayouts = new Set([JSON.stringify(originalSlots)]),
+        allowReconciledLayout = (state) =>
+          allowedLayouts.add(JSON.stringify(expectedLayout(state))),
+        assertLayout = () => {
+          const slots = getProject().channels[channel]?.fxSlots || [];
+          if (!allowedLayouts.has(JSON.stringify(slots)))
+            throw Error("Effect layout changed; replacement cancelled");
+        };
+      if (originalSlot < 0) throw Error("Effect display slot is missing");
+      let replacement, replacementSignature, originalRemoved = false;
+      try {
+        check();
+        await adapter.addEffect(channel);
+        check();
+        let current = channelNow();
+        if (!current) throw Error("Channel is missing");
+        const additions = current.effects.filter(
+          (effect) => !before.has(effect.instance),
+        );
+        if (!additions.length) return;
+        if (additions.length !== 1)
+          throw Error("Multiple effects changed; keep the current rack layout");
+        replacement = additions[0];
+        replacementSignature = effectSignature(replacement);
+        if (
+          JSON.stringify(
+            current.effects
+              .filter((effect) => before.has(effect.instance))
+              .map((effect) => effect.instance),
+          ) !== JSON.stringify(originalOrder)
+        )
+          throw Error("Effect rack changed; replacement cancelled");
+        assertOriginal();
+        allowReconciledLayout(store.getState());
+        assertLayout();
+
+        const target = { channel, instance: replacement.instance },
+          beforeMoveOrder = current.effects.map((effect) => effect.instance),
+          from = beforeMoveOrder.indexOf(replacement.instance),
+          afterMoveOrder = [...beforeMoveOrder];
+        if (from < 0 || originalIndex < 0 || originalIndex >= afterMoveOrder.length)
+          throw Error("Replacement effect is missing");
+        afterMoveOrder.splice(from, 1);
+        afterMoveOrder.splice(originalIndex, 0, replacement.instance);
+        if (from !== originalIndex) {
+          await adapter.moveEffect(target, originalIndex);
+          check();
+        }
+        current = channelNow();
+        if (
+          JSON.stringify(current?.effects.map((effect) => effect.instance)) !==
+          JSON.stringify(afterMoveOrder)
+        )
+          throw Error("Effect rack changed while placing replacement");
+        assertOriginal();
+        const movedReplacement = findEffect(replacement.instance);
+        if (
+          !movedReplacement ||
+          effectSignature(movedReplacement) !== replacementSignature
+        )
+          throw Error("Replacement effect changed while placing it");
+        allowReconciledLayout(store.getState());
+        assertLayout();
+
+        const projectBeforeRemoval = structuredClone(getProject());
+        await adapter.removeEffect({ channel, instance });
+        check();
+        current = channelNow();
+        const finalOrder = afterMoveOrder.filter((id) => id !== instance),
+          finalReplacement = findEffect(replacement.instance);
+        if (
+          current?.effects.some((effect) => effect.instance === instance) ||
+          JSON.stringify(current?.effects.map((effect) => effect.instance)) !==
+            JSON.stringify(finalOrder) ||
+          !finalReplacement ||
+          effectSignature(finalReplacement) !== replacementSignature
+        )
+          throw Error("Effect rack changed while removing original");
+        originalRemoved = true;
+        allowedLayouts.add(
+          JSON.stringify(
+            reconcileMixer(projectBeforeRemoval, store.getState()).channels[
+              channel
+            ]?.fxSlots || [],
+          ),
+        );
+        assertLayout();
+
+        editProject((project) => {
+          const slots = project.channels[channel]?.fxSlots || [];
+          if (!allowedLayouts.has(JSON.stringify(slots)))
+            throw Error("Effect layout changed before replacement commit");
+          project.channels[channel].fxSlots = originalSlots.map((id) =>
+            id === instance ? replacement.instance : id,
+          );
+          return project;
+        });
+      } catch (error) {
+        if (replacement && !originalRemoved) {
+          try {
+            check();
+            const originalStillPresent = findEffect(instance),
+              replacementNow = findEffect(replacement.instance);
+            if (
+              originalStillPresent &&
+              replacementNow &&
+              effectSignature(replacementNow) === replacementSignature
+            ) {
+              await adapter.removeEffect({
+                channel,
+                instance: replacement.instance,
+              });
+              check();
+              editProject((project) =>
+                reconcileMixer(project, store.getState()),
+              );
+            }
+          } catch (cleanup) {
+            throw Error(
+              `${error.message}; replacement cleanup failed: ${cleanup.message}`,
+              { cause: error },
+            );
+          }
+        }
+        throw error;
+      }
     },
     async selectSend({ channel, send }, anchor) {
       const initial = store.getState(),
@@ -528,7 +710,11 @@ export function createMixerActions({
       const state = store.getState(),
         targetId = node.dataset.channel;
       if (horizontal(payload))
-        return moveHorizontal(payload, keyForNode(state, node));
+        return moveHorizontal(
+          payload,
+          keyForNode(state, node),
+          alignmentForNode(node),
+        );
       const source = state.channels.get(payload.channel),
         target = state.channels.get(targetId),
         slot = Number(node.dataset.slot);

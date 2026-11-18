@@ -1,6 +1,27 @@
 import { t } from "./i18n.mjs";
 import { el, field, iconButton } from "./dom.mjs";
 import { SPACER_WIDTHS } from "../mixer/presentation.mjs";
+export function placeContextMenu(anchor, menuSize, viewport, gap = 4) {
+  const margin = 8,
+    maxLeft = Math.max(margin, viewport.width - menuSize.width - margin),
+    below = anchor.bottom + gap,
+    above = anchor.y - gap - menuSize.height,
+    fitsBelow = below + menuSize.height <= viewport.height - margin,
+    fitsAbove = above >= margin,
+    roomBelow = viewport.height - anchor.bottom,
+    roomAbove = anchor.y,
+    direction = fitsBelow || (!fitsAbove && roomBelow >= roomAbove) ? "down" : "up",
+    maxTop = Math.max(margin, viewport.height - menuSize.height - margin),
+    top = Math.max(
+      margin,
+      Math.min(maxTop, direction === "down" ? below : above),
+    );
+  return {
+    left: Math.max(margin, Math.min(maxLeft, anchor.x)),
+    top,
+    direction,
+  };
+}
 export function mountShell(
   root,
   {
@@ -28,6 +49,37 @@ export function mountShell(
   };
   const popover = el("aside", { class: "shell-popover", hidden: true });
   root.parentElement.append(popover);
+  const closeLayout = () => {
+    popup = null;
+    document.activeElement?.blur();
+    renderPopover(true);
+  };
+  const dismissPopover = (event) => {
+    const insidePopover = popover.contains(event.target),
+      layoutTrigger = root.parentElement?.querySelector(".panel-layout"),
+      panel = root.parentElement?.querySelector(".surface-panel");
+    if (popup === "spacer" && !insidePopover) {
+      popup = null;
+      renderPopover();
+    } else if (
+      popup === "layout" &&
+      !insidePopover &&
+      !layoutTrigger?.contains(event.target)
+    ) {
+      if (!panel?.contains(event.target)) closeLayout();
+    }
+  };
+  const dismissLayoutClick = (event) => {
+    const layoutTrigger = root.parentElement?.querySelector(".panel-layout");
+    if (
+      popup === "layout" &&
+      !popover.contains(event.target) &&
+      !layoutTrigger?.contains(event.target)
+    )
+      closeLayout();
+  };
+  document.addEventListener("pointerdown", dismissPopover, true);
+  document.addEventListener("click", dismissLayoutClick, true);
   const editMixer = (change) =>
     editProject((p) => ({
       ...p,
@@ -41,34 +93,41 @@ export function mountShell(
     );
     node.value = value;
     node.onchange = () => safe(() => change(node.value));
+    node.onblur = renderPopover;
     return node;
   }
-  function renderPopover() {
+  function positionPopover() {
+    if (!popup || popup === "spacer") return;
+    const anchor =
+        popup === "layout"
+          ? document.querySelector(".panel-layout")
+          : root.querySelector(
+              popup === "tracks" ? "[data-track-list]" : "[data-add-spacer]",
+            ),
+      rect = popupAnchor || anchor?.getBoundingClientRect(),
+      app = root.parentElement,
+      bounds = app.getBoundingClientRect(),
+      scale = bounds.width / app.offsetWidth,
+      top = rect ? (rect.bottom - bounds.top) / scale + 4 : 56;
+    popover.style.left = `${Math.max(8, Math.min(app.clientWidth - 268, rect ? (rect.right - bounds.left) / scale - 260 : 8))}px`;
+    popover.style.top = `${Math.min(top, Math.max(8, app.clientHeight - 120))}px`;
+    popover.style.maxHeight = `${Math.max(80, app.clientHeight - parseFloat(popover.style.top) - 8)}px`;
+  }
+  function renderPopover(force = false) {
     if (
+      !force &&
       popover.contains(document.activeElement) &&
       document.activeElement.matches(
         "input[type=text],input[type=number],input:not([type]),select",
       )
     )
       return;
+    const contextMenu = popup === "spacer";
     popover.replaceChildren();
+    popover.className = `shell-popover${contextMenu ? " spacer-context-menu" : ""}`;
+    delete popover.dataset.direction;
     popover.hidden = !popup;
-    if (popup) {
-      const anchor =
-        popup === "layout"
-          ? document.querySelector(".panel-layout")
-          : root.querySelector(
-              popup === "tracks" ? "[data-track-list]" : "[data-add-spacer]",
-            );
-      const rect = popupAnchor || anchor?.getBoundingClientRect(),
-        app = root.parentElement,
-        bounds = app.getBoundingClientRect(),
-        scale = bounds.width / app.offsetWidth;
-      const top = rect ? (rect.bottom - bounds.top) / scale + 4 : 56;
-      popover.style.left = `${Math.max(8, Math.min(app.clientWidth - 268, rect ? (rect.right - bounds.left) / scale - 260 : 8))}px`;
-      popover.style.top = `${Math.min(top, Math.max(8, app.clientHeight - 120))}px`;
-      popover.style.maxHeight = `${Math.max(80, app.clientHeight - parseFloat(popover.style.top) - 8)}px`;
-    }
+    positionPopover();
     if (!popup) return;
     const p = getProject();
     popover.setAttribute(
@@ -81,24 +140,28 @@ export function mountShell(
             : "Layout",
       ),
     );
-    popover.append(
-      el("header", { class: "popover-header" }, [
-        el("strong", {
-          text: t(
-            popup === "tracks"
-              ? "Tracks"
-              : popup.startsWith("spacer")
-                ? "Spacer"
-                : "Layout",
-          ),
-        }),
-        iconButton("close", t("Close settings"), () => {
-          popup = null;
-          renderPopover();
-        }),
-      ]),
-    );
-    const body = el("div", { class: "popover-body" });
+    if (!contextMenu)
+      popover.append(
+        el("header", { class: "popover-header" }, [
+          el("strong", {
+            text: t(
+              popup === "tracks"
+                ? "Tracks"
+                : popup.startsWith("spacer")
+                  ? "Spacer"
+                  : "Layout",
+            ),
+          }),
+          iconButton("close", t("Close settings"), () => {
+            popup = null;
+            renderPopover();
+          }),
+        ]),
+      );
+    const body = el("div", {
+      class: `popover-body${contextMenu ? " context-menu-body" : ""}`,
+      role: contextMenu ? "menu" : undefined,
+    });
     popover.append(body);
     if (popup === "tracks") {
       for (const c of store.getState().channels.values())
@@ -123,6 +186,32 @@ export function mountShell(
             s.id === selectedSpacer ? { ...s, ...patch } : s,
           ),
         }));
+      const close = () => {
+        popup = null;
+        renderPopover();
+      };
+      const menuItem = (label, checked, action, attributes = {}) =>
+        el(
+          "button",
+          {
+            class: "context-menu-item",
+            role: checked === undefined ? "menuitem" : "menuitemradio",
+            "aria-checked": checked,
+            onClick: () =>
+              safe(() => {
+                action();
+                close();
+              }),
+            ...attributes,
+          },
+          [
+            el("span", {
+              class: `context-menu-check${checked ? " checked" : ""}`,
+              "aria-hidden": "true",
+            }),
+            el("span", { class: "context-menu-label", text: t(label) }),
+          ],
+        );
       if (popup === "spacer") {
         if (!spacer) {
           popup = null;
@@ -130,63 +219,83 @@ export function mountShell(
           return;
         }
         body.append(
-          el("button", {
-            text: t("Delete spacer"),
-            onClick: () =>
-              safe(() => {
-                editMixer((m) => ({
-                  spacers: m.spacers.filter((s) => s.id !== spacer.id),
-                }));
-                popup = null;
-                renderPopover();
-              }),
-          }),
+          menuItem("Delete spacer", undefined, () =>
+            editMixer((m) => ({
+              spacers: m.spacers.filter((s) => s.id !== spacer.id),
+            })),
+          ),
+          el("div", { class: "context-menu-separator", role: "separator" }),
         );
         for (const [right, label] of [
           [false, "Align left"],
           [true, "Align right"],
         ])
           body.append(
-            el("button", {
-              text: t(label),
-              "aria-pressed": !!spacer.alignRight === right,
-              onClick: () =>
-                safe(() => {
-                  update({ alignRight: right, beforeChannel: null });
-                  renderPopover();
-                }),
-            }),
+            menuItem(label, !!spacer.alignRight === right, () =>
+              update({ alignRight: right, beforeChannel: null }),
+            ),
           );
+        body.append(
+          el("div", { class: "context-menu-separator", role: "separator" }),
+        );
       }
       for (const [i, fraction] of SPACER_WIDTHS.entries())
         body.append(
-          el("button", {
-            text: ["1/6", "1/5", "1/4", "1/3", "1/2", "1"][i],
-            "aria-label":
-              t("Spacer width") +
-              " " +
-              ["1/6", "1/5", "1/4", "1/3", "1/2", "1"][i],
-            "aria-pressed": spacer?.fraction === fraction,
-            onClick: () =>
-              safe(() => {
-                if (spacer) update({ fraction });
-                else
-                  editMixer((m) => ({
-                    spacers: [
-                      ...(m.spacers || []),
-                      {
-                        id: crypto.randomUUID(),
-                        fraction,
-                        beforeChannel: null,
-                        alignRight: false,
-                      },
-                    ],
-                  }));
-                popup = null;
-                renderPopover();
+          contextMenu
+            ? menuItem(
+                ["1/6", "1/5", "1/4", "1/3", "1/2", "1"][i],
+                spacer?.fraction === fraction,
+                () => update({ fraction }),
+                {
+                  "aria-label":
+                    t("Spacer width") +
+                    " " +
+                    ["1/6", "1/5", "1/4", "1/3", "1/2", "1"][i],
+                },
+              )
+            : el("button", {
+                text: ["1/6", "1/5", "1/4", "1/3", "1/2", "1"][i],
+                "aria-label":
+                  t("Spacer width") +
+                  " " +
+                  ["1/6", "1/5", "1/4", "1/3", "1/2", "1"][i],
+                onClick: () =>
+                  safe(() => {
+                    editMixer((m) => ({
+                      spacers: [
+                        ...(m.spacers || []),
+                        {
+                          id: crypto.randomUUID(),
+                          fraction,
+                          beforeChannel: null,
+                          alignRight: false,
+                        },
+                      ],
+                    }));
+                    close();
+                  }),
               }),
-          }),
         );
+      if (contextMenu) {
+        const app = root.parentElement,
+          bounds = app.getBoundingClientRect(),
+          scale = bounds.width / app.offsetWidth,
+          anchor = {
+            x: (popupAnchor.x - bounds.left) / scale,
+            y: (popupAnchor.y - bounds.top) / scale,
+            right: (popupAnchor.right - bounds.left) / scale,
+            bottom: (popupAnchor.bottom - bounds.top) / scale,
+          };
+        popover.style.maxHeight = `${Math.max(80, app.clientHeight - 16)}px`;
+        const position = placeContextMenu(
+          anchor,
+          { width: popover.offsetWidth, height: popover.offsetHeight },
+          { width: app.clientWidth, height: app.clientHeight },
+        );
+        popover.style.left = `${position.left}px`;
+        popover.style.top = `${position.top}px`;
+        popover.dataset.direction = position.direction;
+      }
       return;
     }
     for (const [key, label, options] of [
@@ -388,6 +497,9 @@ export function mountShell(
       document.activeElement?.blur();
       renderPopover();
     },
+    repositionPopover() {
+      if (popup === "layout") positionPopover();
+    },
     openSpacer(id, anchor) {
       selectedSpacer = id;
       popupAnchor = anchor;
@@ -396,6 +508,8 @@ export function mountShell(
       renderPopover();
     },
     dispose() {
+      document.removeEventListener("pointerdown", dismissPopover, true);
+      document.removeEventListener("click", dismissLayoutClick, true);
       popover.remove();
       root.replaceChildren();
     },

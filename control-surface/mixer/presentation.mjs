@@ -23,7 +23,13 @@ const itemKey = (item) =>
   item.kind === "channel"
     ? `channel:${item.channel.id}`
     : `spacer:${item.spacer.id}`;
-export function planMixerItemDrop(project, state, payload, beforeKey) {
+export function planMixerItemDrop(
+  project,
+  state,
+  payload,
+  beforeKey,
+  targetAlignRight,
+) {
   const items = mixerItems(project, state),
     keys = items.map(itemKey),
     source =
@@ -37,7 +43,14 @@ export function planMixerItemDrop(project, state, payload, beforeKey) {
     next.splice(next.indexOf(source), 1);
     next.splice(beforeKey ? next.indexOf(beforeKey) : next.length, 0, source);
   }
-  if (JSON.stringify(keys) === JSON.stringify(next))
+  const sourceItem = items.find((item) => itemKey(item) === source),
+    targetItem = items.find((item) => itemKey(item) === beforeKey),
+    resolvedAlignRight =
+      targetAlignRight ?? !!(targetItem || items.at(-1))?.alignRight,
+    alignmentChanged =
+      payload.kind === "spacer" &&
+      sourceItem.alignRight !== resolvedAlignRight;
+  if (JSON.stringify(keys) === JSON.stringify(next) && !alignmentChanged)
     return {
       order: [...state.channels.keys()],
       spacers: structuredClone(project.mixer?.spacers || []),
@@ -97,9 +110,7 @@ export function planMixerItemDrop(project, state, payload, beforeKey) {
         alignRight: items.find((i) => itemKey(i) === key).alignRight,
         ...(source === key
           ? {
-              alignRight: !!(
-                items.find((i) => itemKey(i) === beforeKey) || items.at(-1)
-              )?.alignRight,
+              alignRight: resolvedAlignRight,
             }
           : {}),
         beforeChannel:

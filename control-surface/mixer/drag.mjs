@@ -24,6 +24,51 @@ function visibleBounds(element) {
   }
   return bounds;
 }
+export function resolveHorizontalDropBoundary(items, pointerX) {
+  if (!items.length) return undefined;
+  const candidates = [
+    {
+      x: items[0].left,
+      beforeItem: items[0].key,
+      alignRight: items[0].alignRight,
+    },
+  ];
+  for (let index = 1; index < items.length; index++) {
+    const previous = items[index - 1],
+      item = items[index];
+    if (previous.alignRight !== item.alignRight) {
+      candidates.push(
+        {
+          x: previous.right,
+          beforeItem: item.key,
+          alignRight: previous.alignRight,
+        },
+        {
+          x: item.left,
+          beforeItem: item.key,
+          alignRight: item.alignRight,
+        },
+      );
+    } else {
+      candidates.push({
+        x: (previous.right + item.left) / 2,
+        beforeItem: item.key,
+        alignRight: item.alignRight,
+      });
+    }
+  }
+  const last = items.at(-1);
+  candidates.push({
+    x: last.right,
+    beforeItem: "",
+    alignRight: last.alignRight,
+  });
+  return candidates.reduce((closest, candidate) =>
+    Math.abs(candidate.x - pointerX) < Math.abs(closest.x - pointerX)
+      ? candidate
+      : closest,
+  );
+}
 /** One fixed cue. Hovering never inserts or clones mixer content. */
 export function createMixerDrag(
   root,
@@ -79,11 +124,13 @@ export function createMixerDrag(
         e.preventDefault();
         e.stopPropagation();
         cancel?.();
-        node.setPointerCapture(e.pointerId);
-        const start = { x: e.clientX, y: e.clientY };
+        const pointerId = e.pointerId,
+          start = { x: e.clientX, y: e.clientY };
         let active = false,
-          drop;
+          drop,
+          finished = false;
         const move = (ev) => {
+          if (ev.pointerId !== pointerId) return;
           if (
             !active &&
             Math.hypot(ev.clientX - start.x, ev.clientY - start.y) < 4
@@ -104,19 +151,20 @@ export function createMixerDrag(
           let boundary;
           if (horizontal(payload) && candidate === root) {
             const nodes = [...root.querySelectorAll("[data-mixer-item]")],
-              rects = nodes.map((n) => n.getBoundingClientRect());
-            let index = rects.findIndex(
-              (rect) => ev.clientX < (rect.left + rect.right) / 2,
+              items = nodes.map((node) => {
+                const rect = node.getBoundingClientRect();
+                return {
+                  key: node.dataset.mixerItem,
+                  alignRight: node.dataset.alignRight === "true",
+                  left: rect.left,
+                  right: rect.right,
+                };
+              });
+            boundary = resolveHorizontalDropBoundary(items, ev.clientX);
+            const index = nodes.findIndex(
+              (node) => node.dataset.mixerItem === boundary?.beforeItem,
             );
-            if (index < 0) index = nodes.length;
-            const x =
-              index === 0
-                ? rects[0]?.left
-                : index === nodes.length
-                  ? rects.at(-1)?.right
-                  : (rects[index - 1].right + rects[index].left) / 2;
-            boundary = { x, beforeItem: nodes[index]?.dataset.mixerItem || "" };
-            candidate = nodes[Math.min(index, nodes.length - 1)];
+            candidate = index >= 0 ? nodes[index] : nodes.at(-1);
           }
           if (
             !candidate ||
@@ -139,7 +187,10 @@ export function createMixerDrag(
             : undefined;
           const target = {
             dataset: boundary
-              ? { beforeItem: boundary.beforeItem }
+              ? {
+                  beforeItem: boundary.beforeItem,
+                  targetAlignRight: String(boundary.alignRight),
+                }
               : { ...candidate.dataset, insert },
           };
           if (!canDrop(payload, target)) return;
@@ -174,35 +225,46 @@ export function createMixerDrag(
           });
           cue.hidden = false;
         };
-        const finish = (ev) => {
-          if (active && ev.type === "pointerup") move(ev);
-          node.removeEventListener("pointermove", move);
-          node.removeEventListener("pointerup", finish);
-          node.removeEventListener("pointercancel", abort);
+        const cleanup = (commit = false, ev) => {
+          if (finished) return;
+          if (ev?.pointerId !== undefined && ev.pointerId !== pointerId) return;
+          if (active && commit && ev) move(ev);
+          finished = true;
+          window.removeEventListener("pointermove", move, true);
+          window.removeEventListener("pointerup", finish, true);
+          window.removeEventListener("pointercancel", abort, true);
+          node.removeEventListener("lostpointercapture", abort);
+          window.removeEventListener("blur", abort);
+          window.removeEventListener("pagehide", abort);
           cancel = undefined;
           cue.hidden = true;
           node.classList.remove("drag-source");
           delete root.dataset.dragging;
+          const validDrop = active && commit && drop;
           if (active) {
             ignoredNode = node;
             ignoreUntil = performance.now() + 250;
-            Promise.resolve(
-              ev.type === "pointerup" && drop
-                ? onDrop(payload, drop)
-                : undefined,
-            )
+            onActive(false);
+          }
+          if (validDrop) {
+            Promise.resolve()
+              .then(() => onDrop(payload, drop))
               .catch(onError)
               .finally(() => {
                 pending = false;
-                onActive(false);
               });
-          }
+          } else pending = false;
         };
-        const abort = () => finish({ type: "pointercancel" });
-        cancel = abort;
-        node.addEventListener("pointermove", move);
-        node.addEventListener("pointerup", finish);
-        node.addEventListener("pointercancel", abort);
+        const finish = (ev) => cleanup(true, ev),
+          abort = (ev) => cleanup(false, ev);
+        cancel = () => cleanup();
+        window.addEventListener("pointermove", move, true);
+        window.addEventListener("pointerup", finish, true);
+        window.addEventListener("pointercancel", abort, true);
+        node.addEventListener("lostpointercapture", abort);
+        window.addEventListener("blur", abort);
+        window.addEventListener("pagehide", abort);
+        node.setPointerCapture(pointerId);
       };
     },
     dispose() {

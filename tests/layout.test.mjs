@@ -147,3 +147,39 @@ test("adaptive height hides icons before allowing necessary text overflow", () =
     Number.isFinite(fitGrid({ ...base, availableHeight: 0 }).cellHeight),
   );
 });
+test("fitGrid accounts for scaled icons before reaching the text-only overflow threshold", () => {
+  const { placements } = packButtons(
+    [{ id: "a", rowSpan: 1, columnSpan: 1 }],
+    1,
+  );
+  const base = {
+    placements,
+    textSizes: [{ id: "a", height: 36 }],
+    editing: false,
+    contentScale: 2,
+  };
+  const scaledIcons = fitGrid({ ...base, availableHeight: 90 });
+  assert.equal(scaledIcons.hideIcons, true);
+  assert.equal(scaledIcons.overflow, false);
+  assert.equal(fitGrid({ ...base, availableHeight: 40 }).overflow, true);
+  const roomy = fitGrid({ ...base, availableHeight: 140 });
+  assert.equal(roomy.cellHeight, 88);
+  assert.equal(roomy.hideIcons, true);
+});
+test("fitGrid includes toggle state padding and borders in its text minimum", () => {
+  const { placements } = packButtons(
+    [{ id: "toggle", rowSpan: 1, columnSpan: 1 }],
+    1,
+  );
+  const base = {
+    placements,
+    textSizes: [{ id: "toggle", height: 9.1, verticalPadding: 28 }],
+    contentScale: 0.5,
+  };
+  const tooShort = fitGrid({ ...base, availableHeight: 36 });
+  assert.equal(tooShort.cellHeight, 42);
+  assert.equal(tooShort.overflow, true);
+  const fitting = fitGrid({ ...base, availableHeight: 42 });
+  assert.equal(fitting.cellHeight, 42);
+  assert.equal(fitting.overflow, false);
+});

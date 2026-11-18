@@ -1,12 +1,5 @@
-export function panelViewport(area, hostScale, scale = 1) {
-  const pixelScale = 0.75 * scale,
-    relativeScale = pixelScale / hostScale;
-  return {
-    width: area.width / relativeScale,
-    height: area.height / relativeScale,
-    relativeScale,
-    pixelScale,
-  };
+export function panelViewport(area) {
+  return { width: area.width, height: area.height };
 }
 export function packButtons(buttons, columns, priority) {
   columns = Math.max(1, Math.floor(columns));
@@ -140,31 +133,37 @@ export function fitGrid({
   placements,
   availableHeight,
   textSizes,
+  contentScale = 1,
   editing = false,
   preferredHeight = 88,
 }) {
   const rows = Math.max(0, ...placements.map((p) => p.row + p.rowSpan));
   if (!rows)
     return { cellHeight: preferredHeight, hideIcons: false, overflow: false };
-  const sizes = new Map(textSizes.map((t) => [t.id, t.height]));
+  const sizes = new Map(textSizes.map((t) => [t.id, t]));
   let textMin = 28,
-    iconMin = 56;
+    iconMin = 26 + 30 * contentScale;
   for (const p of placements) {
-    const text = sizes.get(p.id) || 18;
-    const padding = editing ? 20 : 12;
+    const metrics = sizes.get(p.id),
+      text = metrics?.height || 18,
+      padding = metrics?.verticalPadding ?? (editing ? 20 : 12),
+      border = 4,
+      rowGap = (p.rowSpan - 1) * 6;
     textMin = Math.max(
       textMin,
-      Math.ceil((text + padding - (p.rowSpan - 1) * 6) / p.rowSpan),
+      Math.ceil((text + padding + border - rowGap) / p.rowSpan),
     );
     iconMin = Math.max(
       iconMin,
-      Math.ceil((text + padding + 30 - (p.rowSpan - 1) * 6) / p.rowSpan),
+      Math.ceil(
+        (text + padding + border + 25 * contentScale + 6 - rowGap) /
+          p.rowSpan,
+      ),
     );
   }
   const available = Math.max(0, (availableHeight - (rows - 1) * 6) / rows),
-    hideIcons = available < iconMin;
-  const minimum = hideIcons ? textMin : iconMin,
-    cellHeight = Math.max(minimum, Math.min(preferredHeight, available));
+    cellHeight = Math.max(textMin, Math.min(preferredHeight, available)),
+    hideIcons = cellHeight < iconMin;
   return {
     cellHeight,
     hideIcons,

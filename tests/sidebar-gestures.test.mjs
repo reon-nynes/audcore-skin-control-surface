@@ -61,17 +61,128 @@ test("mixed item insertion preserves spacers between the intended tracks", () =>
   );
   assert.deepEqual(unchanged.order, ids);
 });
-test("independent panel scale is portable and has a physical viewport independent of host scale", () => {
+test("a spacer crosses alignment groups when the boundary keeps the same item order", () => {
+  const host = state(),
+    p = createProject(host),
+    ids = [...host.channels.keys()],
+    firstRight = [...host.channels.values()].find((c) => c.alignRight).id;
+  p.mixer = {
+    fxRatio: 0.72,
+    spacers: [
+      { id: "moving", fraction: 0.5, beforeChannel: null, alignRight: false },
+      { id: "other", fraction: 0.25, beforeChannel: ids[1], alignRight: false },
+    ],
+  };
+  const before = presentation
+      .mixerItems(p, host)
+      .map((i) =>
+        i.kind === "channel" ? `channel:${i.channel.id}` : `spacer:${i.spacer.id}`,
+      ),
+    plan = presentation.planMixerItemDrop(
+      p,
+      host,
+      { kind: "spacer", id: "moving" },
+      `channel:${firstRight}`,
+    );
+  assert.deepEqual(plan.order, ids);
+  assert.deepEqual(
+    plan.spacers.find((s) => s.id === "moving"),
+    { id: "moving", fraction: 0.5, beforeChannel: firstRight, alignRight: true },
+  );
+  assert.deepEqual(
+    plan.spacers.find((s) => s.id === "other"),
+    p.mixer.spacers.find((s) => s.id === "other"),
+  );
+  const next = structuredClone(p);
+  next.mixer.spacers = plan.spacers;
+  assert.deepEqual(
+    presentation
+      .mixerItems(next, host)
+      .map((i) =>
+        i.kind === "channel" ? `channel:${i.channel.id}` : `spacer:${i.spacer.id}`,
+      ),
+    before,
+  );
+});
+test("a right spacer crosses back into the left group without reordering tracks", () => {
+  const host = state(),
+    p = createProject(host),
+    ids = [...host.channels.keys()],
+    firstRight = [...host.channels.values()].find((c) => c.alignRight).id;
+  p.mixer = {
+    fxRatio: 0.72,
+    spacers: [
+      {
+        id: "moving",
+        fraction: 0.5,
+        beforeChannel: firstRight,
+        alignRight: true,
+      },
+    ],
+  };
+  const plan = presentation.planMixerItemDrop(
+    p,
+    host,
+    { kind: "spacer", id: "moving" },
+    `channel:${ids[4]}`,
+  );
+  assert.deepEqual(plan.order, ids);
+  assert.equal(plan.spacers[0].alignRight, false);
+  assert.equal(plan.spacers[0].beforeChannel, ids[4]);
+});
+test("a first right spacer can change alignment at its own boundary", () => {
+  const host = state(),
+    p = createProject(host),
+    ids = [...host.channels.keys()],
+    firstRight = [...host.channels.values()].find((c) => c.alignRight).id;
+  p.mixer = {
+    fxRatio: 0.72,
+    spacers: [
+      {
+        id: "moving",
+        fraction: 0.5,
+        beforeChannel: firstRight,
+        alignRight: true,
+      },
+    ],
+  };
+  const before = presentation
+      .mixerItems(p, host)
+      .map((item) =>
+        item.kind === "channel"
+          ? `channel:${item.channel.id}`
+          : `spacer:${item.spacer.id}`,
+      ),
+    plan = presentation.planMixerItemDrop(
+      p,
+      host,
+      { kind: "spacer", id: "moving" },
+      "spacer:moving",
+      false,
+    ),
+    next = structuredClone(p);
+  next.mixer.spacers = plan.spacers;
+  assert.deepEqual(plan.order, ids);
+  assert.equal(plan.spacers[0].alignRight, false);
+  assert.deepEqual(
+    presentation
+      .mixerItems(next, host)
+      .map((item) =>
+        item.kind === "channel"
+          ? `channel:${item.channel.id}`
+          : `spacer:${item.spacer.id}`,
+      ),
+    before,
+  );
+});
+test("panel viewport stays in app coordinates independently of button scale", () => {
   const p = createProject(state());
   p.panel.scale = 1.25;
   assert.doesNotThrow(() => validateProject(p));
-  const a = layout.panelViewport({ width: 1000, height: 600 }, 0.75, 1.25);
-  const b = layout.panelViewport({ width: 500, height: 300 }, 1.5, 1.25);
-  assert.equal(a.width, b.width);
-  assert.equal(a.height, b.height);
-  assert.equal(a.pixelScale, b.pixelScale);
-  assert.equal(a.width, 800);
-  assert.equal(a.height, 480);
+  const a = layout.panelViewport({ width: 1000, height: 600 }, 0.75, 0.5),
+    b = layout.panelViewport({ width: 1000, height: 600 }, 1.5, 2);
+  assert.deepEqual(a, { width: 1000, height: 600 });
+  assert.deepEqual(b, a);
   p.panel.scale = 0;
   assert.throws(() => validateProject(p), /panel/i);
   delete p.panel.scale;
