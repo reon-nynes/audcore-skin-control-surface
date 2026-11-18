@@ -4,7 +4,12 @@
   "sparse_keyboard_move": true,
   "tile_pointer_move_pushes": true,
   "minimal_layout": true,
+  "spacer_two_edge_drag": true,
   "spacer_width_align_drag": true,
+  "adaptive_spacer_menu": true,
+  "spacer_lost_capture_recovers": true,
+  "hollow_bypass_dots": true,
+  "fx_ctrl_click_replaces_same_slot": true,
   "fx_seam_insertion": true,
   "send_seam_insertion": true
 }
