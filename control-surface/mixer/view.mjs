@@ -524,7 +524,14 @@ export function mountMixer(
     const state = store.getState(),
       p = getProject(),
       // The flex wrappers clip spare rows without making them scrollable.
-      routingBudget = Math.max(64, root.clientHeight);
+      routingBudget = Math.max(64, root.clientHeight),
+      compactHeight = window.innerHeight < 380,
+      stripChromeHeight = compactHeight ? 194 : 258,
+      routingHeight =
+        root.querySelector(".channel-routing")?.clientHeight ||
+        Math.max(64, root.clientHeight - stripChromeHeight),
+      fxRatio = p.mixer?.fxRatio ?? 0.72,
+      sendSlotBudget = Math.max(24, (routingHeight - 5) * (1 - fxRatio));
     controls.clear();
     root.replaceChildren();
     const items = mixerItems(p, state),
@@ -778,8 +785,15 @@ export function mountMixer(
       const stored = [
         ...(p.channels[c.id].sendSlots || c.sends.map((s) => s.discriminator)),
       ];
-      const leading = stored.length < 128 ? 1 : 0;
+      const rows = Math.max(1, Math.ceil(sendSlotBudget / 24));
+      const leading = Math.min(
+        Math.max(0, 128 - stored.length),
+        Math.max(stored.length < 128 ? 1 : 0, rows - stored.length),
+      );
       const sendSlots = [...Array(leading).fill(null), ...stored];
+      const lastSendSlot = sendSlots.findLastIndex((id) =>
+        c.sends.some((s) => s.discriminator === id),
+      );
       for (let slot = 0; slot < sendSlots.length; slot++) {
         const virtual = slot < leading;
         const sendContainer = virtual ? sendVirtual : sendContent;
@@ -885,8 +899,12 @@ export function mountMixer(
         });
         bindSendLevel(level, c, s);
         row.append(enable, label, level);
-        if (sendSlots[slot + 1])
-          bindInsert(row, insertion("send", slot, leading));
+        if (sendSlots[slot + 1] || slot === lastSendSlot)
+          bindInsert(
+            row,
+            insertion("send", slot, leading),
+            slot === lastSendSlot,
+          );
         bindDelete(row, {
           kind: "send",
           channel: c.id,
@@ -1101,7 +1119,7 @@ export function mountMixer(
     if (
       list &&
       root.contains(list) &&
-      list.scrollHeight > list.clientHeight + 1
+      list.scrollHeight > list.clientHeight + 2
     )
       return;
     const unit =

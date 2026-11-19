@@ -519,7 +519,9 @@
   display: flex;
   flex-direction: column;
   justify-content: flex-end;
-  flex: none;
+  flex: 1;
+  min-height: 24px;
+  overflow: hidden;
 }
 .meter-rms {
   position: absolute;
@@ -705,6 +707,9 @@
 }
 .slot-insert.above.edge {
   top: 0;
+}
+.slot-insert.below.edge {
+  bottom: 0;
 }
 .slot-insert:hover,
 .slot-insert:focus-visible {

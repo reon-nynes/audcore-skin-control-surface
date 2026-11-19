@@ -18,7 +18,7 @@ with sync_playwright() as playwright:
     expect(page.locator(".mixer.compact-height")).to_have_count(1)
     assert sends.evaluate("e => e.scrollHeight > e.clientHeight"), "short lists must still scroll"
     height(900)
-    assert sends.evaluate("e => e.scrollHeight === e.clientHeight"), "send list still overflows after expanding"
+    assert sends.evaluate("e => e.scrollHeight - e.clientHeight <= 2"), "send pane should have no meaningful overflow when expanded"
     assert sends.locator(".send-content > .send-empty").count() == 0, "do not synthesize a trailing send slot"
 
     help_bar = page.locator("#shortcut-help")

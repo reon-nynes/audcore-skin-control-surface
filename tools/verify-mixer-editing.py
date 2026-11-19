@@ -13,7 +13,7 @@ with sync_playwright() as playwright:
         .first
     )
     expect(strip.locator('.effect-row').first.get_by_role('button', name='Insert effect here')).to_have_count(1, timeout=1500)
-    expect(strip.locator('.send-content .send-empty').last.get_by_role('button', name='Add send')).to_have_count(1)
+    expect(strip.locator(".send-row .slot-insert.below.edge").last).to_have_count(1)
     channel = strip.locator(".effect-row").first.get_attribute("data-channel")
     page.evaluate("""channel => {
         const raw = previewHost.getState();
@@ -100,7 +100,7 @@ with sync_playwright() as playwright:
     expect(strip.get_by_text("Inserted at front", exact=True)).to_have_count(0)
     page.keyboard.press("Control+y")
     expect(strip.locator(".effect-name").first).to_have_text("Inserted at front")
-    strip.locator(".send-content .send-empty").last.get_by_role("button", name="Add send").click()
+    strip.locator(".send-row .slot-insert.below.edge").last.click()
     send_last = f'previewHost.getState().channels.find(c => c.chain_uuid === "{channel}").sends.at(-1).id === "edge-added-send"'
     page.wait_for_function(send_last)
     expect(strip.locator(".send-name").last).to_have_text(
