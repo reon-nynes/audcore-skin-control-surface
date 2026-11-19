@@ -15,7 +15,7 @@ with sync_playwright() as p:
  def gaps(page,frame):
   file=Path('.runtime/review-gaps.audctl');project=save_surface(page,file);cid=page.evaluate('previewHost.getState().channels[0].chain_uuid');send=project['channels'][cid]['sendSlots'][0];project['channels'][cid]['sendSlots']=[send,None,None];file.write_text(json.dumps(project));page.locator('#toolbar input[type=file]').set_input_files(str(file.resolve()));frame()
   strip=page.locator(f'.channel-strip[data-channel="{cid}"]');assert strip.locator('.send-row ~ .send-empty').count()==2,'two saved empty slots after the send must remain drop targets'
-  assert strip.locator('.send-content').evaluate('e=>[...e.children].find(e=>e.classList.contains("send-add-slot"))?.nextElementSibling?.classList.contains("send-row")'),'send+ must remain adjacent'
+  assert strip.locator('.send-content').evaluate('e=>e.lastElementChild.matches(".send-empty:has(.add-send)")'),'saved gaps must remain add targets'
  def focus(page,frame):
   page.get_by_role('button',name='Add button',exact=True).click();page.get_by_role('button',name='Done',exact=True).click();page.get_by_role('button',name='Layout settings',exact=True).click();frame();field=page.get_by_role('combobox',name='Columns per row',exact=True);field.focus();page.evaluate('audcore.i18n.setLanguage("ja")');frame();field.evaluate('e=>e.blur()');frame();assert page.get_by_role('combobox',name='1行の列数',exact=True).count()==1,'Layout must refresh after unchanged columns field blur';assert page.locator('.key-state').inner_text()=='オフ'
  def clip(page,frame):

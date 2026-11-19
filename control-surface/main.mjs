@@ -12,6 +12,7 @@ import { createRecorder } from "./operations/recorder.mjs";
 import { getOperationDefinitions } from "./operations/catalog.mjs";
 import { reconcileMixer } from "./mixer/model.mjs";
 import { mountMixer } from "./mixer/view.mjs";
+import { mountShortcutHelp } from "./mixer/shortcut-help.mjs";
 import { mountPanel } from "./panel/view.mjs";
 import { createEditorModel } from "./editor/model.mjs";
 import { mountEditor } from "./editor/view.mjs";
@@ -477,6 +478,12 @@ if (!host) {
               schedule();
             },
           })),
+        );
+        await resources.add(
+          mountShortcutHelp(
+            document.querySelector("#mixer"),
+            document.querySelector("#shortcut-help"),
+          ),
         );
         await resources.add(
           mountShortcuts(document, {

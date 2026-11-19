@@ -13,7 +13,7 @@ with sync_playwright() as playwright:
         .first
     )
     expect(strip.locator('.effect-row').first.get_by_role('button', name='Insert effect here')).to_have_count(1, timeout=1500)
-    expect(strip.locator('.send-row').last.get_by_role('button', name='Insert send here')).to_have_count(1)
+    expect(strip.locator('.send-content .send-empty').last.get_by_role('button', name='Add send')).to_have_count(1)
     channel = strip.locator(".effect-row").first.get_attribute("data-channel")
     page.evaluate("""channel => {
         const raw = previewHost.getState();
@@ -100,7 +100,7 @@ with sync_playwright() as playwright:
     expect(strip.get_by_text("Inserted at front", exact=True)).to_have_count(0)
     page.keyboard.press("Control+y")
     expect(strip.locator(".effect-name").first).to_have_text("Inserted at front")
-    strip.locator(".send-row").last.get_by_role("button", name="Insert send here").click()
+    strip.locator(".send-content .send-empty").last.get_by_role("button", name="Add send").click()
     send_last = f'previewHost.getState().channels.find(c => c.chain_uuid === "{channel}").sends.at(-1).id === "edge-added-send"'
     page.wait_for_function(send_last)
     expect(strip.locator(".send-name").last).to_have_text(
@@ -110,12 +110,25 @@ with sync_playwright() as playwright:
     page.keyboard.press("Control+y")
     page.wait_for_function(send_last)
 
-    last = strip.locator(".effect-row").last
+    # Wait for the surface to repaint after the native redo is observed.
+    page.evaluate("new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))")
+    last = strip.locator(".effect-row:has(.effect-name)").last
     old_slot = int(last.get_attribute("data-slot"))
     placeholder = strip.locator(f'.fx-empty[data-slot="{old_slot + 1}"]')
     expect(placeholder).to_be_visible()
     n_moves = page.evaluate('previewHost.calls.filter(c => c.method === "effect.move").length')
-    start, end = center(last.locator(".effect-name")), center(placeholder)
+    # A host history notification can rebuild the strip while querying boxes.
+    # Measure both points from the same rendered strip in a single frame.
+    start, end = page.evaluate("""([channel, slot]) => {
+        const node = document.querySelector(`.channel-strip[data-channel="${channel}"]`);
+        return [
+            node.querySelector(`.effect-row[data-slot="${slot - 1}"] .effect-name`),
+            node.querySelector(`.fx-empty[data-slot="${slot}"]`),
+        ].map(element => {
+            const {x, y, width, height} = element.getBoundingClientRect();
+            return [x + width / 2, y + height / 2];
+        });
+    }""", [channel, old_slot + 1])
     page.mouse.move(*start)
     page.mouse.down()
     page.mouse.move(*end, steps=10)

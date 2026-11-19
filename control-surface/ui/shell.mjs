@@ -358,6 +358,7 @@ export function mountShell(
       command("open", "Open project", () => projectCommands.run("open")),
       command("save", "Save project", () => {
         document.activeElement?.blur();
+      appearance = state.raw?.appearance || {},
         return projectCommands.run("save");
       }),
       command("undo", "Undo", () => actionHistory.undo()),
@@ -421,12 +422,6 @@ export function mountShell(
       [
         el("span", { class: "audio-rate", text: `${rateText}kHz` }),
         el("span", {
-          class: "audio-buffer",
-          text: Number.isFinite(audio.bufferFrames)
-            ? `${audio.bufferFrames}f`
-            : "—f",
-        }),
-        el("span", {
           class: "audio-latency",
           text: Number.isFinite(audio.latencyMs)
             ? `${Number(audio.latencyMs.toFixed(1))}ms`
@@ -445,7 +440,7 @@ export function mountShell(
       actions,
       el("span", { class: "toolbar-space" }),
       el("div", { class: "toolbar-right" }, [
-        readout,
+        ...appearanceControls,
         iconButton(
           "settings",
           t("Audcore settings"),
@@ -453,8 +448,39 @@ export function mountShell(
           { class: "icon-button host-settings" },
         ),
         command("close", "Hide audcore", async () => {
+        el("span", {
+          class: "audio-buffer",
+          text: Number.isFinite(audio.bufferFrames)
+            ? `${audio.bufferFrames}f`
+            : "—f",
+        }),
           await projectCommands.flush();
           await adapter.window.close();
+    const footer = document.querySelector("#shortcut-help"),
+      existingReadout = footer?.querySelector(".sample-rate");
+    if (existingReadout) existingReadout.replaceWith(readout);
+    else footer?.append(readout);
+    const currentTheme = appearance.theme === "light" ? "light" : "dark",
+      targetTheme = currentTheme === "light" ? "dark" : "light",
+      currentScale = Number.isFinite(appearance.scale) ? appearance.scale : 1,
+      scaleBy = (amount) => {
+        const next = Math.max(0.75, Math.min(2, currentScale + amount));
+        safe(() => adapter.bridge.appearance.setScale(Number(next.toFixed(2))));
+      },
+      appearanceControls = [
+        iconButton(
+          targetTheme === "light" ? "sun" : "moon",
+          `Switch to ${targetTheme} mode`,
+          () => safe(() => adapter.bridge.appearance.setTheme(targetTheme)),
+          { "data-appearance-control": "theme" },
+        ),
+        iconButton("zoom-in", "Zoom in", () => scaleBy(0.25), {
+          "data-appearance-control": "zoom-in",
+        }),
+        iconButton("zoom-out", "Zoom out", () => scaleBy(-0.25), {
+          "data-appearance-control": "zoom-out",
+        }),
+      ];
         }),
       ]),
       input,

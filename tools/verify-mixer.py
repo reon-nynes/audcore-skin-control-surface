@@ -12,8 +12,8 @@ with sync_playwright() as p:
   widths=strips.evaluate_all('es=>es.map(e=>e.getBoundingClientRect().width)')
   assert max(widths)-min(widths)<.1 and abs(widths[0]-82.5)<.1,widths
   assert page.locator('.channel-link').count()==strips.count()
-  assert page.locator('.add-effect').count()==strips.count()
-  assert page.locator('.add-send').count()==strips.count()
+  assert page.locator('.channel-strip:has(.fx-content .fx-empty .add-effect)').count()==strips.count()
+  assert page.locator('.channel-strip:has(.send-list .add-send)').count()==strips.count()
   print('PASS equal widths, calibrated baseline, default link/add controls')
   page.evaluate('document.addEventListener("contextmenu",e=>window.__prevented=e.defaultPrevented)')
   strips.first.locator('.gain-value').click(button='right')

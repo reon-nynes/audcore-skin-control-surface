@@ -385,38 +385,43 @@
 .add-effect,
 .add-send {
   width: 32px;
-  margin-left: auto;
-  margin-right: auto;
+.fx-empty,
+.send-empty {
+  display: grid;
+  place-items: center;
+}
   height: 24px;
   min-height: 24px;
   padding: 0;
   border: 0;
   border-radius: 0;
   background: none;
-  color: var(--muted);
+  color: var(--accent);
   display: grid;
-  place-content: center;
+  place-items: center;
 }
 .add-effect svg,
 .add-send svg {
-  width: 20px;
-  height: 20px;
+  width: 16px;
+  height: 16px;
+  opacity: 0;
+  pointer-events: none;
+}
+.fx-empty:hover .add-effect svg,
+.send-empty:hover .add-send svg,
+.add-effect:focus-visible svg,
+.add-send:focus-visible svg {
+  opacity: 1;
+}
+.mixer[data-dragging] :is(.add-effect, .add-send) svg {
+  opacity: 0;
 }
 .send-empty {
   height: 24px;
-  min-height: 24px;
-}
-.send-add-slot {
-  height: 24px;
-  min-height: 24px;
   flex: none;
 }
 .mute-button.muted .mute-center {
   display: none;
-}
-.send-list .add-send {
-  flex: none;
-  margin-top: auto;
 }
 .send-row {
   position: relative;
@@ -512,12 +517,6 @@
   flex-direction: column;
   justify-content: flex-end;
 }
-.send-virtual > .send-empty {
-  flex: none;
-}
-.send-list > .send-virtual {
-  margin: 0;
-}
 .meter-rms {
   position: absolute;
   inset: 0 2px;
@@ -597,9 +596,6 @@
   font-size: 11px;
   box-sizing: border-box;
 }
-.add-send.drop-target {
-  background: color-mix(in srgb, var(--accent) 15%, var(--surface));
-}
 
 /* A single fixed cue lives outside the flex/grid layout. */
 .mixer-drop-cue {
@@ -621,15 +617,6 @@
 }
 .drag-source {
   opacity: 0.45;
-}
-.send-list {
-  justify-content: flex-start;
-}
-.send-list .add-send {
-  margin-top: 0;
-}
-.send-list > :first-child {
-  margin-top: auto;
 }
 .effect-dot {
   --dot-color: var(--track-color);
@@ -761,6 +748,9 @@
   align-items: center;
   justify-content: center;
   gap: 3px;
+.fx-empty.delay-hover {
+  overflow: visible;
+}
   text-align: center;
   font-size: 12px;
   line-height: 18px;

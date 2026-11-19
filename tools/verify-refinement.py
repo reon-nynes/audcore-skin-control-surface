@@ -19,8 +19,8 @@ with sync_playwright() as p:
   assert page.locator('.mixer-drop-cue:visible').count()==1 and page.locator('.mixer-drag-ghost').count()==0
   assert strip.locator('.effect-row').evaluate_all('es=>es.map(e=>e.getBoundingClientRect().y)')==before
   page.mouse.up();frame();assert strip.locator('.effect-row').count()==3
-  sends=strip.locator('.send-content');assert sends.evaluate('e=>{const rows=[...e.children];const plus=rows.findIndex(e=>e.classList.contains("send-add-slot"));return rows[plus+1]?.classList.contains("send-row")}')
-  print('PASS one non-layout drag cue, stable occupied insertion and adjacent send +')
+  sends=strip.locator('.send-content');assert sends.evaluate('e=>e.lastElementChild.matches(".send-empty:has(.add-send)")')
+  print('PASS one non-layout drag cue, stable occupied insertion and trailing send slot')
   # Native track settings and true host visibility.
   page.locator('.channel-footer').first.click();assert page.evaluate('previewHost.calls.at(-1).method')=='menu.openChannelSettings'
   page.get_by_role('button',name='Tracks',exact=True).click();check=page.locator('.shell-popover input[type=checkbox]').first;check.uncheck();frame();assert page.evaluate('previewHost.calls.some(c=>c.method==="channel.setHidden"&&c.value===true)');assert page.locator('.channel-strip').count()==8;page.locator('.shell-popover input[type=checkbox]').first.check();frame()

@@ -8,6 +8,7 @@
   --text: #e0e5e8;
   --muted: #93999e;
   --warning: #f3ad50;
+  --gesture-color: #f5a65b;
   --danger: #ef8585;
   --hover: #363636;
   --meter: #071014;
@@ -31,6 +32,7 @@
   --muted: #5d6872;
   --accent: #007ea8;
   --warning: #8a5900;
+  --gesture-color: #9d4810;
   --danger: #b62f35;
   --hover: #cfd7de;
   --meter: #d7e0e7;
@@ -198,6 +200,37 @@ button[aria-pressed="true"].selected {
 .workspace.waiting .surface-key {
   pointer-events: none;
   opacity: 0.5;
+}
+.shortcut-help {
+  flex: 0 0 24px;
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 0 10px;
+  overflow: hidden;
+  white-space: nowrap;
+  border-top: 1px solid var(--border);
+  background: var(--background);
+  color: var(--muted);
+  font-size: 12px;
+}
+.shortcut-help kbd {
+  color: var(--gesture-color);
+  font: inherit;
+  font-weight: 600;
+}
+.shortcut-hints {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+}
+.shortcut-help .sample-rate {
+  margin-left: auto;
+  gap: 12px;
 }
 .status {
   position: absolute;
@@ -445,9 +478,13 @@ button[aria-pressed="true"].selected {
   max-height: calc(100% - 64px);
 }
 @media (max-width: 600px) {
-  .sample-rate {
-    flex-direction: column;
-    gap: 1px;
+  .shortcut-help .sample-rate {
+    flex-direction: row;
+    gap: 6px;
+    font-size: 10px;
+  }
+  .shortcut-hints {
+    gap: 8px;
     font-size: 10px;
   }
   .toolbar {
@@ -456,6 +493,15 @@ button[aria-pressed="true"].selected {
   }
   .toolbar-right {
     gap: 0;
+  }
+  .toolbar-right .icon-button {
+    width: 20px;
+    height: 24px;
+    padding: 1px;
+  }
+  .toolbar-right .icon-button svg {
+    width: 16px;
+    height: 16px;
   }
 }
 .spacer-settings {

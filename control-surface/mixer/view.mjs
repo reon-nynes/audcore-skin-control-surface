@@ -28,7 +28,7 @@ export function mountMixer(
   const controls = new Map();
   root.onpointerdown = windowDragHandler(
     adapter,
-    ".mixer,.channel-strip,.channel-routing,.fx-list,.fx-content,.fx-virtual,.fx-empty,.fx-delay,.send-list,.send-content,.send-virtual,.send-empty,.send-add-slot,.mixer-spacer",
+    ".mixer,.channel-strip,.channel-routing,.fx-list,.fx-content,.fx-virtual,.fx-empty,.fx-delay,.send-list,.send-content,.send-virtual,.send-empty,.mixer-spacer",
     onError,
   );
   let dragging = false;
@@ -141,6 +141,19 @@ export function mountMixer(
   function insertAt(payload, anchor) {
     const bounds = anchor.getBoundingClientRect();
     safe(() => runHistoryEdit(() => actions.insert(payload, bounds)));
+  }
+  function addSlotButton(payload, virtual) {
+    const effect = payload.kind === "effect";
+    return iconButton(
+      "plus",
+      effect ? "Add effect" : "Add send",
+      (e) => insertAt(payload, e.currentTarget),
+      {
+        class: effect ? "add-effect" : "add-send",
+        // Only real slots can receive Tab focus; the extras may be clipped.
+        tabIndex: virtual ? -1 : 0,
+      },
+    );
   }
   const bypassDots = new WeakMap();
   let paint;
@@ -509,15 +522,13 @@ export function mountMixer(
     )
       return;
     const state = store.getState(),
-      p = getProject();
+      p = getProject(),
+      // The flex wrappers clip spare rows without making them scrollable.
+      routingBudget = Math.max(64, root.clientHeight);
     controls.clear();
     root.replaceChildren();
     const items = mixerItems(p, state),
       shown = items.filter((i) => i.kind === "channel").map((i) => i.channel);
-    const maxSlots = Math.max(
-      1,
-      ...shown.map((c) => p.channels[c.id].fxSlots.length + 1),
-    );
     for (const item of items) {
       if (item.kind === "spacer") {
         const gap = el("div", {
@@ -603,13 +614,15 @@ export function mountMixer(
         fxVirtual = el("div", { class: "fx-virtual" });
       fx.append(fxContent, fxVirtual);
       const slots = p.channels[c.id].fxSlots,
-        plusFxSlot = Math.max(0, slots.findLastIndex((x) => x !== null) + 1),
-        requiredFx = Math.max(slots.length, plusFxSlot + 1);
-      const routingBudget = Math.max(64, root.clientHeight - 326),
-        ratio = p.mixer?.fxRatio ?? 0.72;
+        firstTrailingFx = slots.findLastIndex((id) => id !== null) + 1,
+        delay = fxDelay(c, state.raw),
+        requiredFx = Math.max(
+          slots.length,
+          firstTrailingFx + (delay ? 2 : 1),
+        );
       const fxCount = Math.min(
         128,
-        Math.max(requiredFx, Math.ceil(routingBudget / 32) + 2),
+        Math.max(requiredFx, Math.ceil(routingBudget / 32)),
       );
       for (let i = 0; i < fxCount; i++) {
         const container = i < requiredFx ? fxContent : fxVirtual;
@@ -719,46 +732,41 @@ export function mountMixer(
             "data-slot": i,
             "data-order": fxOrder,
           });
-          if (i === plusFxSlot) {
-            gap.append(
-              iconButton(
-                "plus",
-                t("Add effect"),
-                () => safe(() => adapter.addEffect(c.id)),
-                { class: "add-effect" },
-              ),
-            );
-            const delay = fxDelay(c, state.raw);
-            if (delay) {
-              gap.classList.add("with-delay");
-              gap.append(
-                el(
-                  "div",
-                  {
-                    class: `fx-delay${delay.high ? " high" : ""}`,
-                    "aria-label": t(
-                      delay.ignored
-                        ? "FX delay: {delay} (compensation ignored)"
-                        : "FX delay: {delay}",
-                      { delay: delay.text },
-                    ),
-                    title: delay.ignored
-                      ? t("Delay compensation ignored")
-                      : undefined,
-                  },
-                  [delay.text, delay.ignored ? icon("lightning") : null],
-                ),
+          gap.append(addSlotButton(insertion("effect", i), i >= requiredFx));
+          if (delay && i === firstTrailingFx) {
+            const findNextGap = () =>
+                fxContent.querySelector(`.fx-empty[data-slot="${i + 1}"]`),
+              indicator = el(
+                "div",
+                {
+                  class: `fx-delay${delay.high ? " high" : ""}`,
+                  "aria-label": t(
+                    delay.ignored
+                      ? "FX delay: {delay} (compensation ignored)"
+                      : "FX delay: {delay}",
+                    { delay: delay.text },
+                  ),
+                  title: delay.ignored
+                    ? t("Delay compensation ignored")
+                    : undefined,
+                },
+                [delay.text, delay.ignored ? icon("lightning") : null],
               );
-            }
-          } else if (i === 0) {
-            gap.append(
-              iconButton(
-                "plus",
-                "Insert effect here",
-                (e) => insertAt(insertion("effect", i), e.currentTarget),
-                { class: "add-effect" },
-              ),
-            );
+            gap.classList.add("with-delay");
+            gap.append(indicator);
+            gap.addEventListener("pointerenter", () => {
+              const nextGap = findNextGap();
+              if (!nextGap?.isConnected) return;
+              nextGap.classList.add("with-delay", "delay-hover");
+              nextGap.append(indicator);
+            });
+            gap.addEventListener("pointerleave", () => {
+              const nextGap = findNextGap();
+              if (!gap.isConnected) return;
+              indicator.classList.remove("delay-hover");
+              gap.append(indicator);
+              nextGap?.classList.remove("with-delay", "delay-hover");
+            });
           }
           container.append(gap);
         }
@@ -770,48 +778,15 @@ export function mountMixer(
       const stored = [
         ...(p.channels[c.id].sendSlots || c.sends.map((s) => s.discriminator)),
       ];
-      while (stored[0] === null) stored.shift();
       const rows = Math.max(1, Math.ceil(routingBudget / 24));
       const leading = Math.min(
         Math.max(0, 128 - stored.length),
-        Math.max(stored[0] === null ? 0 : 1, rows - stored.length),
+        Math.max(stored.length < 128 ? 1 : 0, rows - stored.length),
       );
       const sendSlots = [...Array(leading).fill(null), ...stored];
-      const first = sendSlots.findIndex((id) => id !== null),
-        plusSlot = Math.max(0, (first < 0 ? sendSlots.length : first) - 1);
-      const requiredSendStart = Math.min(leading, plusSlot);
       for (let slot = 0; slot < sendSlots.length; slot++) {
-        const sendContainer =
-          slot < requiredSendStart ? sendVirtual : sendContent;
-        const bottom = slot === sendSlots.length - 1;
-        if ((slot === plusSlot || bottom) && sendSlots[slot] === null) {
-          sendContainer.append(
-            el(
-              "div",
-              {
-                class: "send-add-slot",
-                "data-drop-kind": "send",
-                "data-channel": c.id,
-                "data-slot": slot,
-                "data-leading": leading,
-                "data-order": sendOrder,
-              },
-              iconButton(
-                "plus",
-                slot === plusSlot ? "Add send" : "Insert send here",
-                (e) =>
-                  slot === plusSlot
-                    ? menu("AddSend", c, e.currentTarget)
-                    : insertAt(
-                        insertion("send", slot, leading),
-                        e.currentTarget,
-                      ),
-                { class: "add-send" },
-              ),
-            ),
-          );
-          continue;
-        }
+        const virtual = slot < leading;
+        const sendContainer = virtual ? sendVirtual : sendContent;
         const id = sendSlots[slot],
           s = c.sends.find((s) => s.discriminator === id);
         if (!s) {
@@ -826,14 +801,18 @@ export function mountMixer(
             continue;
           }
           sendContainer.append(
-            el("div", {
-              class: "send-empty",
-              "data-drop-kind": "send",
-              "data-channel": c.id,
-              "data-slot": slot,
-              "data-leading": leading,
-              "data-order": sendOrder,
-            }),
+            el(
+              "div",
+              {
+                class: "send-empty",
+                "data-drop-kind": "send",
+                "data-channel": c.id,
+                "data-slot": slot,
+                "data-leading": leading,
+                "data-order": sendOrder,
+              },
+              addSlotButton(insertion("send", slot, leading), virtual),
+            ),
           );
           continue;
         }
@@ -910,8 +889,8 @@ export function mountMixer(
         });
         bindSendLevel(level, c, s);
         row.append(enable, label, level);
-        if (bottom || sendSlots[slot + 1])
-          bindInsert(row, insertion("send", slot, leading), bottom);
+        if (sendSlots[slot + 1])
+          bindInsert(row, insertion("send", slot, leading));
         bindDelete(row, {
           kind: "send",
           channel: c.id,

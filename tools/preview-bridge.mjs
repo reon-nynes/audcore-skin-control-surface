@@ -179,6 +179,14 @@ export async function bootPreview() {
     },
     settings: { async open() {} },
     appearance: {
+      async setTheme(theme) {
+        calls.push({ method: "appearance.setTheme", value: theme });
+        raw.appearance = { ...raw.appearance, theme };
+        emit("change", {
+          key: "appearance",
+          value: structuredClone(raw.appearance),
+        });
+      },
       async setScale(scale) {
         raw.appearance = { ...raw.appearance, scale };
         emit("change", {

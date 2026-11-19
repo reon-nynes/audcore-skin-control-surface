@@ -1,0 +1,89 @@
+import { el } from "../ui/dom.mjs";
+import { t } from "../ui/i18n.mjs";
+
+const deleteFx = ["Alt + Click", "Delete FX"],
+  deleteSend = ["Alt + Click", "Delete send"],
+  fxMenu = ["Right-click", "FX menu"],
+  sendMenu = ["Right-click", "Send menu"];
+
+// Put nested controls before their parent rows so the hints match the hit target.
+const hints = [
+  [".slot-insert.above", ["Click", "Insert effect here"]],
+  [".slot-insert.below", ["Click", "Insert send here"]],
+  [".add-effect", ["Click", "Add effect"]],
+  [".add-send", ["Click", "Add send"]],
+  [
+    ".effect-dot:not(.send-enable):enabled",
+    ["Click / Drag", "Toggle FX bypass"],
+    deleteFx,
+    fxMenu,
+  ],
+  [
+    ".effect-name",
+    ["Double-click", "Open FX window"],
+    deleteFx,
+    ["Ctrl + Click", "Replace FX"],
+    ["Drag", "Move FX"],
+    fxMenu,
+  ],
+  [".effect-row[data-occupied]", deleteFx, fxMenu],
+  [".send-enable", ["Click / Drag", "Toggle send"], deleteSend, sendMenu],
+  [
+    ".send-level",
+    ["Drag", "Adjust send level"],
+    ["Click", "Enter send level"],
+    deleteSend,
+    sendMenu,
+  ],
+  [
+    ".send-name",
+    ["Click", "Change send destination"],
+    ["Drag", "Move send"],
+    deleteSend,
+    sendMenu,
+  ],
+  [".send-row[data-occupied]", deleteSend, sendMenu],
+  [".channel-fader", ["Drag", "Adjust gain"], ["Double-click", "Reset gain to 0 dB"]],
+  [".routing-divider", ["Drag", "Resize FX and sends"]],
+  [".channel-input", ["Click", "Input"], ["Right-click", "Input menu"]],
+  [
+    ".channel-footer",
+    ["Click", "Channel settings"],
+    ["Drag", "Move track"],
+    ["Right-click", "Channel menu"],
+  ],
+  [".spacer-handle", ["Drag", "Move spacer"], ["Right-click", "Configure spacer"]],
+  [".mixer-spacer", ["Right-click", "Configure spacer"]],
+];
+
+export function mountShortcutHelp(mixer, bar) {
+  const group = el("div", { class: "shortcut-hints", "aria-live": "polite" });
+  bar.prepend(group);
+  let shown;
+  const update = (next) => {
+    if (shown === next) return;
+    shown = next;
+    group.replaceChildren(
+      ...(next?.slice(1) || []).map(([gesture, description]) =>
+        el("span", {}, [el("kbd", { text: t(gesture) }), ` ${t(description)}`]),
+      ),
+    );
+  };
+  const onHover = (event) => {
+    const target = event.target;
+    if (mixer.dataset.dragging || target.closest("[inert]")) update(undefined);
+    else update(hints.find(([selector]) => target.closest(selector)));
+  };
+  const clear = () => update(undefined);
+  mixer.addEventListener("pointerover", onHover);
+  mixer.addEventListener("pointermove", onHover);
+  mixer.addEventListener("pointerleave", clear);
+  window.addEventListener("blur", clear);
+  return () => {
+    mixer.removeEventListener("pointerover", onHover);
+    mixer.removeEventListener("pointermove", onHover);
+    mixer.removeEventListener("pointerleave", clear);
+    window.removeEventListener("blur", clear);
+    clear();
+  };
+}

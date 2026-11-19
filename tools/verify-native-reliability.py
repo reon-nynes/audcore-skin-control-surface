@@ -10,7 +10,7 @@ with sync_playwright() as p:
   finally:page.close()
  def blanks(page,frame):
   plus=page.locator('.add-effect').first;row=plus.locator('..').bounding_box();page.mouse.click(row['x']+3,row['y']+12);frame();assert page.evaluate('previewHost.calls.filter(c=>c.method==="window.startDrag").length')==1,'beside FX + must move window'
-  plus=page.locator('.add-send').first;box=plus.bounding_box();parent=plus.locator('..').bounding_box();page.mouse.click(parent['x']+2,box['y']+8);frame();assert page.evaluate('previewHost.calls.filter(c=>c.method==="window.startDrag").length')==2,'beside send + must move window'
+  plus=page.locator('.send-content .add-send').first;box=plus.bounding_box();parent=plus.locator('..').bounding_box();page.mouse.click(parent['x']+2,box['y']+8);frame();assert page.evaluate('previewHost.calls.filter(c=>c.method==="window.startDrag").length')==2,'beside send + must move window'
   page.locator('#mixer').evaluate('e=>e.scrollLeft=0');gap=page.locator('#mixer').evaluate('e=>{const a=[...e.querySelectorAll(".channel-strip:not(.align-right)")].at(-1).getBoundingClientRect(),b=e.querySelector(".channel-strip.align-right").getBoundingClientRect();return {x:(a.right+b.left)/2,y:a.top+180,width:b.left-a.right}}');assert gap['width']>2;page.mouse.click(gap['x'],gap['y']);frame();assert page.evaluate('previewHost.calls.filter(c=>c.method==="window.startDrag").length')==3,'alignment gap must move window'
  def mute(page,frame):
   button=page.locator('.mute-button').first;expect(button).to_have_attribute('aria-pressed','false');before=button.locator('svg path').first.get_attribute('d');button.click();expect(button).to_have_attribute('aria-pressed','true');assert button.locator('svg path').first.get_attribute('d')!=before

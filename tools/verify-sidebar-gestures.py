@@ -26,7 +26,7 @@ with sync_playwright() as p:
   page.evaluate('''()=>{const s=previewHost.getState();s.audio.sampleRate=48000;s.channels[0].fxBypass=false;s.channels[0].rack[0].bypass=false;s.effectInfo={...s.effectInfo,1:{latencySamples:480}};previewHost.patch({audio:s.audio,channels:s.channels,effectInfo:s.effectInfo});}''');frame();label=page.locator('.channel-strip').first.locator('.fx-delay');assert label.inner_text()=='10ms';assert 'high' in label.get_attribute('class')
   page.evaluate('''()=>{const s=previewHost.getState();s.effectInfo[1].latencySamples=24;previewHost.patch({effectInfo:s.effectInfo});}''');frame();assert label.inner_text()=='0.5ms'
  def blank(page,frame):
-  page.locator('.fx-empty:not(:has(button))').first.click(position={'x':3,'y':4});frame();n=page.evaluate('previewHost.calls.filter(c=>c.method==="window.startDrag").length');assert n==1,'empty FX cell should drag window'
+  page.locator('.fx-empty').first.click(position={'x':3,'y':4});frame();n=page.evaluate('previewHost.calls.filter(c=>c.method==="window.startDrag").length');assert n==1,'beside an empty FX cell button should drag window'
   page.locator('.panel-body').click(position={'x':10,'y':100});frame();assert page.evaluate('previewHost.calls.filter(c=>c.method==="window.startDrag").length')==n+1,'docked panel background should drag window'
   page.locator('.send-virtual').first.click(position={'x':2,'y':4});frame();assert page.evaluate('previewHost.calls.filter(c=>c.method==="window.startDrag").length')==n+2
   edge=page.locator('.channel-strip').first.bounding_box();page.mouse.click(edge['x']+edge['width']-.4,edge['y']+200);frame();assert page.evaluate('previewHost.calls.filter(c=>c.method==="window.startDrag").length')==n+3,'track border/gap should move window'

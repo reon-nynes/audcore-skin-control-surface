@@ -33,3 +33,7 @@ The colorful Audcore menu mark stays inline and does not use `mixer.svg`. Close 
 | `tracksHidden.svg` | `line/regular/eye-off.svg`               |
 | `undo.svg`         | `line/regular/undo.svg`                  |
 | `volume.svg`       | `line/regular/volume-high.svg`           |
+| `zoom-in.svg`      | `line/regular/zoom-in.svg`               |
+| `zoom-out.svg`     | `line/regular/zoom-out.svg`              |
+| `sun.svg`          | `line/regular/sun.svg`                   |
+| `moon.svg`         | `line/regular/moon.svg`                  |
