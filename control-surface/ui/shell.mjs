@@ -10,7 +10,8 @@ export function placeContextMenu(anchor, menuSize, viewport, gap = 4) {
     fitsAbove = above >= margin,
     roomBelow = viewport.height - anchor.bottom,
     roomAbove = anchor.y,
-    direction = fitsBelow || (!fitsAbove && roomBelow >= roomAbove) ? "down" : "up",
+    direction =
+      fitsBelow || (!fitsAbove && roomBelow >= roomAbove) ? "down" : "up",
     maxTop = Math.max(margin, viewport.height - menuSize.height - margin),
     top = Math.max(
       margin,
@@ -32,8 +33,6 @@ export function mountShell(
     store,
     adapter,
     actionHistory = adapter.bridge.history,
-    onUndo,
-    canUndo,
     onError,
     getRecoveries = () => [],
     onRecover = () => {},

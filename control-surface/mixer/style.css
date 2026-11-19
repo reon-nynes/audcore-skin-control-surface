@@ -711,6 +711,12 @@
 .slot-insert.below {
   bottom: -4px;
 }
+.slot-insert.above.edge {
+  top: 0;
+}
+.slot-insert.below.edge {
+  bottom: 0;
+}
 .slot-insert:hover,
 .slot-insert:focus-visible {
   opacity: 1;
@@ -751,12 +757,21 @@
   min-height: 50px;
 }
 .fx-delay {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 3px;
   text-align: center;
   font-size: 12px;
   line-height: 18px;
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   user-select: none;
+}
+.fx-delay svg {
+  width: 12px;
+  height: 12px;
+  color: var(--accent);
 }
 .fx-delay.high {
   color: var(--danger);

@@ -23,9 +23,12 @@ test("FX delay uses active samples and colors the exact ten millisecond boundary
     milliseconds: 10,
     text: "10ms",
     high: true,
+    ignored: false,
   });
   host.raw.effectInfo[c.effects[0].identity.instance].latencySamples = 22;
   assert.equal(presentation.fxDelay(c, host.raw).text, "0.5ms");
+  c.identity.ignore_latency = true;
+  assert.equal(presentation.fxDelay(c, host.raw).ignored, true);
   c.effects[0].bypass = true;
   assert.equal(presentation.fxDelay(c, host.raw), null);
 });
@@ -76,7 +79,9 @@ test("a spacer crosses alignment groups when the boundary keeps the same item or
   const before = presentation
       .mixerItems(p, host)
       .map((i) =>
-        i.kind === "channel" ? `channel:${i.channel.id}` : `spacer:${i.spacer.id}`,
+        i.kind === "channel"
+          ? `channel:${i.channel.id}`
+          : `spacer:${i.spacer.id}`,
       ),
     plan = presentation.planMixerItemDrop(
       p,
@@ -87,7 +92,12 @@ test("a spacer crosses alignment groups when the boundary keeps the same item or
   assert.deepEqual(plan.order, ids);
   assert.deepEqual(
     plan.spacers.find((s) => s.id === "moving"),
-    { id: "moving", fraction: 0.5, beforeChannel: firstRight, alignRight: true },
+    {
+      id: "moving",
+      fraction: 0.5,
+      beforeChannel: firstRight,
+      alignRight: true,
+    },
   );
   assert.deepEqual(
     plan.spacers.find((s) => s.id === "other"),
@@ -99,7 +109,9 @@ test("a spacer crosses alignment groups when the boundary keeps the same item or
     presentation
       .mixerItems(next, host)
       .map((i) =>
-        i.kind === "channel" ? `channel:${i.channel.id}` : `spacer:${i.spacer.id}`,
+        i.kind === "channel"
+          ? `channel:${i.channel.id}`
+          : `spacer:${i.spacer.id}`,
       ),
     before,
   );

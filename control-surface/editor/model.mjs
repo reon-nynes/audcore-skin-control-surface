@@ -44,12 +44,12 @@ export function createEditorModel({
     onChange();
   };
   return {
-    getState: () => ({
-      buttonId,
-      list,
-      button: current(),
-      recording: recorder.isRecording(),
-    }),
+    getState() {
+      const button = current();
+      if (button && !Array.isArray(button[list]))
+        list = button.type === "toggle" ? "on" : "actions";
+      return { buttonId, list, button, recording: recorder.isRecording() };
+    },
     open(id) {
       stop();
       buttonId = id;

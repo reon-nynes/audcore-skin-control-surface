@@ -46,6 +46,7 @@ export function readEvent(event, previous) {
           "name",
           "phase",
           "fxBypass",
+          "ignore_latency",
           "solo",
           "solo_safe",
           "recording",

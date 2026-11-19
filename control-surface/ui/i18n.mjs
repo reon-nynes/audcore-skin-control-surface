@@ -58,6 +58,11 @@ const messages = {
   "Surface scale (%)": ["控制面板缩放 (%)", "サーフェスの拡大率 (%)"],
   "Add channel": ["添加轨道", "チャンネルを追加"],
   "Move spacer": ["移动间隔", "スペーサーを移動"],
+  "FX delay: {delay} (compensation ignored)": [
+    "效果器延迟：{delay}（已忽略延迟补偿）",
+    "FXレイテンシー：{delay}（補正を無視）",
+  ],
+  "Delay compensation ignored": ["已忽略延迟补偿", "レイテンシー補正を無視"],
   "FX delay: {delay}": ["效果器延迟：{delay}", "FXレイテンシー：{delay}"],
   "Configure spacer": ["配置间隔", "スペーサーを設定"],
   "Spacer width": ["间隔宽度", "スペーサーの幅"],

@@ -1,0 +1,140 @@
+"""Browser checks for mixer edge slots, bypass painting and surface undo/redo."""
+from playwright.sync_api import sync_playwright, expect
+
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch(channel="msedge", headless=True)
+    page = browser.new_page(viewport={"width": 1280, "height": 1000})
+    page.set_default_timeout(3500)
+    page.goto("http://127.0.0.1:54700/", wait_until="networkidle")
+    strip = (
+        page.locator(".channel-strip")
+        .filter(has=page.locator(".effect-row"))
+        .filter(has=page.locator(".send-row"))
+        .first
+    )
+    expect(strip.locator('.effect-row').first.get_by_role('button', name='Insert effect here')).to_have_count(1, timeout=1500)
+    expect(strip.locator('.send-row').last.get_by_role('button', name='Insert send here')).to_have_count(1)
+    channel = strip.locator(".effect-row").first.get_attribute("data-channel")
+    page.evaluate("""channel => {
+        const raw = previewHost.getState();
+        const c = raw.channels.find(c => c.chain_uuid === channel);
+        const fx = c.rack.find(e => !e.offline);
+        c.fxBypass = c.fx_bypass = false;
+        fx.bypass = false;
+        c.sends[0].enabled = true;
+        raw.audio.sampleRate = 48000;
+        raw.effectInfo[fx.instance] = { ...raw.effectInfo[fx.instance], latencySamples: 480 };
+        previewHost.patch({ channels: raw.channels, audio: raw.audio, effectInfo: raw.effectInfo });
+    }""", channel)
+    delay = strip.locator(".fx-delay")
+    expect(delay).to_be_visible()
+    expect(delay.locator("svg")).to_have_count(0)
+    page.evaluate("""channel => {
+        const raw = previewHost.getState();
+        raw.channels.find(c => c.chain_uuid === channel).ignore_latency = true;
+        previewHost.patch({ channels: raw.channels });
+    }""", channel)
+    expect(delay.locator("svg")).to_be_visible()
+    expect(delay).to_have_accessible_name("FX delay: 10ms (compensation ignored)")
+
+    first = strip.locator(".effect-dot:not(.send-enable):not([disabled])").first
+    send = strip.locator(".send-enable").first
+
+    def center(locator):
+        box = locator.bounding_box()
+        return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+    start, end = center(first), center(send)
+    expect(first).to_have_attribute("aria-pressed", "false")
+    expect(send).to_have_attribute("aria-pressed", "true")
+    page.mouse.move(*start)
+    page.mouse.down()
+    page.mouse.move(*end, steps=20)
+    page.mouse.move(*start, steps=20)
+    page.mouse.up()
+    expect(first).to_have_attribute("aria-pressed", "true")
+    expect(send).to_have_attribute("aria-pressed", "false")
+    page.wait_for_function('previewHost.calls.some(c => c.method === "history.endEdit")')
+    assert page.evaluate('previewHost.calls.filter(c => c.method === "history.beginEdit").length') == 1
+    assert page.evaluate('previewHost.calls.filter(c => c.method === "channel.setSendEnabled").length') == 1
+    page.keyboard.press("Control+z")
+    expect(first).to_have_attribute("aria-pressed", "false")
+    expect(send).to_have_attribute("aria-pressed", "true")
+    page.get_by_role("button", name="Redo", exact=True).click()
+    expect(first).to_have_attribute("aria-pressed", "true")
+    expect(send).to_have_attribute("aria-pressed", "false")
+    page.keyboard.press("Control+z")
+    expect(first).to_have_attribute("aria-pressed", "false")
+    start, end = center(first), center(send)
+    first.evaluate("e => e.addEventListener('pointerdown', ev => { e.dataset.testPointer = ev.pointerId; }, {once: true})")
+    page.mouse.move(*start)
+    page.mouse.down()
+    page.mouse.move(*end, steps=10)
+    first.evaluate("e => e.releasePointerCapture(Number(e.dataset.testPointer))")
+    page.mouse.up()
+    expect(first).to_have_attribute("aria-pressed", "false")
+    expect(send).to_have_attribute("aria-pressed", "true")
+    first.press("Space")
+    expect(first).to_have_attribute("aria-pressed", "true")
+    expect(send).to_have_attribute("aria-pressed", "true")
+
+    page.evaluate("""() => {
+        audcore.effect.openBrowser = async (id) => {
+            const raw = previewHost.getState(), c = raw.channels.find(c => c.id === id);
+            const added = { ...c.rack[0], effect_uuid: crypto.randomUUID(), instance: 888, alias: 'Inserted at front' };
+            c.rack.push(added);
+            previewHost.patch({ channels: raw.channels });
+        };
+        audcore.menu.openAddSend = async (id) => {
+            const raw = previewHost.getState(), c = raw.channels.find(c => c.id === id);
+            c.sends.unshift({ id: 'edge-added-send', dest: { kind: 'chain', id: 8 }, enabled: true, level_db: 0, tap: 2 });
+            previewHost.patch({ channels: raw.channels });
+        };
+    }""")
+    picker = strip.locator(".effect-row").first.get_by_role("button", name="Insert effect here")
+    picker.click()
+    expect(strip.locator(".effect-name").first).to_have_text("Inserted at front")
+    fx_first = f'previewHost.getState().channels.find(c => c.chain_uuid === "{channel}").rack[0].instance === 888'
+    assert page.evaluate(fx_first)
+    page.keyboard.press("Control+z")
+    expect(strip.get_by_text("Inserted at front", exact=True)).to_have_count(0)
+    page.keyboard.press("Control+y")
+    expect(strip.locator(".effect-name").first).to_have_text("Inserted at front")
+    strip.locator(".send-row").last.get_by_role("button", name="Insert send here").click()
+    send_last = f'previewHost.getState().channels.find(c => c.chain_uuid === "{channel}").sends.at(-1).id === "edge-added-send"'
+    page.wait_for_function(send_last)
+    expect(strip.locator(".send-name").last).to_have_text(
+        page.evaluate("previewHost.getState().channelLabels[8]"))
+    page.keyboard.press("Control+z")
+    assert not page.evaluate(send_last)
+    page.keyboard.press("Control+y")
+    page.wait_for_function(send_last)
+
+    last = strip.locator(".effect-row").last
+    old_slot = int(last.get_attribute("data-slot"))
+    placeholder = strip.locator(f'.fx-empty[data-slot="{old_slot + 1}"]')
+    expect(placeholder).to_be_visible()
+    n_moves = page.evaluate('previewHost.calls.filter(c => c.method === "effect.move").length')
+    start, end = center(last.locator(".effect-name")), center(placeholder)
+    page.mouse.move(*start)
+    page.mouse.down()
+    page.mouse.move(*end, steps=10)
+    page.mouse.up()
+    expect(last).to_have_attribute("data-slot", str(old_slot + 1))
+    page.keyboard.press("Control+z")
+    expect(last).to_have_attribute("data-slot", str(old_slot))
+    page.keyboard.press("Control+Shift+z")
+    expect(last).to_have_attribute("data-slot", str(old_slot + 1))
+    assert n_moves == page.evaluate('previewHost.calls.filter(c => c.method === "effect.move").length')
+
+    page.get_by_role("button", name="Add button", exact=True).click()
+    page.get_by_label("Button text", exact=True).fill("Renamed scenario")
+    page.get_by_role("button", name="Done", exact=True).click()
+    expect(page.get_by_text("Renamed scenario", exact=True)).to_be_visible()
+    page.get_by_role("button", name="Undo", exact=True).click()
+    expect(page.get_by_text("Renamed scenario", exact=True)).to_have_count(0)
+    page.keyboard.press("Control+Shift+z")
+    expect(page.get_by_text("Renamed scenario", exact=True)).to_be_visible()
+    expect(page.locator("#status")).to_be_hidden()
+    print("PASS: edge insertion, ignored-delay marker, grouped bypass, gap and button undo/redo")
+    browser.close()

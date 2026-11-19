@@ -55,7 +55,10 @@ with sync_playwright() as p:
   a=level.bounding_box();page.mouse.move(a['x']+10,a['y']+8);page.mouse.down();page.mouse.move(a['x']+30,a['y']+8,steps=5);page.mouse.up()
   page.wait_for_function('previewHost.calls.some(c=>c.method==="channel.setSendLevel")')
   page.locator('.send-enable').first.click();page.wait_for_function('previewHost.calls.some(c=>c.method==="channel.setSendEnabled")')
-  dot=page.locator('.send-enable').first.bounding_box();fx=page.locator('.effect-dot').first.bounding_box();assert abs(dot['width']-fx['width'])<.1 and abs(dot['height']-fx['height'])<.1
+  # Wait for queued reconciliation, then measure both controls in one DOM frame.
+  page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
+  dot,fx=page.evaluate("""() => ['.send-enable','.effect-dot:not(.send-enable)'].map(sel => document.querySelector(sel).getBoundingClientRect().toJSON())""")
+  assert abs(dot['width']-fx['width'])<.1 and abs(dot['height']-fx['height'])<.1
   print('PASS hover/drag send level and matching enable dot')
   # Divider persisted through export; resize all channel boundaries together.
   page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')

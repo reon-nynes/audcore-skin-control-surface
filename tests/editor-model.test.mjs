@@ -114,3 +114,19 @@ test("completed icon upload belongs to its original button after editor selectio
   assert.equal(project.buttons[0].icon, "asset");
   assert.equal(project.buttons[1].icon, null);
 });
+
+test("an open editor selects a valid list after the button type is restored by history", () => {
+  let project = createProject(state);
+  const button = createButton("toggle");
+  project.buttons = [button];
+  const model = createEditorModel({
+    getProject: () => project,
+    editProject: (update) => (project = update(project)),
+    store: { getState: () => state },
+    recorder: { stop() {}, isRecording: () => false },
+  });
+  model.open(button.id);
+  model.setField("type", "normal");
+  project = { ...project, buttons: [button] };
+  assert.equal(model.getState().list, "on");
+});

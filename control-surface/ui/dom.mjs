@@ -39,6 +39,7 @@ const paths = {
   export: "M4 3h16v18H4V3M12 17V7m-4 4 4-4 4 4",
   recLabel:
     "M2 17V3H8Q13 3 13 7T8 11H2M8 11 14 17M27 3H18V17H27M18 10H25M39 4Q36 2 33 3Q29 5 29 10Q29 16 34 17Q37 18 39 15",
+  lightning: "M13 2 4 14h7l-1 8 10-12h-7l1-8z",
   link: "M10 14 14 10M8 16l-1 1a4 4 0 0 1-6-6l5-5a4 4 0 0 1 6 0M16 8l1-1a4 4 0 0 1 6 6l-5 5a4 4 0 0 1-6 0",
   settings:
     Array.from({ length: 32 }, (_, i) => {

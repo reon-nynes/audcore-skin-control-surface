@@ -111,6 +111,12 @@ function setup(type = "toggle", options = {}) {
     button,
     project: () => project,
     host: () => host,
+    edit: (update) => {
+      const before = project;
+      commitProject(update(structuredClone(before)));
+      history.recordProject(before, project);
+    },
+    setHost: publish,
     groups: () => groups,
     replaceContext: () => {
       project = { ...project, id: "replacement" };
@@ -221,4 +227,104 @@ test("transport-only press undo redo restores playing without consuming native a
   assert.equal(s.host().playing, before);
   await s.history.redo();
   assert.equal(s.host().playing, !before);
+});
+
+test("button edits and gap-only moves interleave with native edits in both directions", async () => {
+  const s = setup(),
+    channel = [...s.host().channels.keys()][0];
+  const original = s.project().channels[channel].fxSlots;
+  s.edit((p) => {
+    p.channels[channel].fxSlots.unshift(null);
+    return p;
+  });
+  await s.manual();
+  s.edit((p) => {
+    p.buttons[0].text = "Renamed";
+    return p;
+  });
+  await s.history.undo();
+  assert.equal(s.project().buttons[0].text, s.button.text);
+  assert.equal(s.host().channels.get(channel).gainDb, -12);
+  await s.history.undo();
+  assert.equal(s.host().channels.get(channel).gainDb, 0);
+  await s.history.undo();
+  assert.deepEqual(s.project().channels[channel].fxSlots, original);
+  await s.history.redo();
+  assert.deepEqual(s.project().channels[channel].fxSlots, [null, ...original]);
+  await s.history.redo();
+  await s.history.redo();
+  assert.equal(s.project().buttons[0].text, "Renamed");
+  assert.equal(s.host().channels.get(channel).gainDb, -12);
+});
+test("one undo or redo restores the native order and sparse slot layout together", async () => {
+  const s = setup();
+  const channel = [...s.host().channels.values()].find(
+    (c) => c.effects.length > 1,
+  );
+  const order = channel.effects.map((e) => e.instance);
+  const sparse = [order[0], null, ...order.slice(1)];
+  s.edit((p) => {
+    p.channels[channel.id].fxSlots = sparse;
+    return p;
+  });
+  const moved = [...order.slice(1), null, order[0]];
+  await s.history.runEdit(async () => {
+    const next = structuredClone(s.host());
+    next.channels
+      .get(channel.id)
+      .effects.push(next.channels.get(channel.id).effects.shift());
+    s.setHost(next);
+    s.edit((p) => {
+      p.channels[channel.id].fxSlots = moved;
+      return p;
+    });
+  });
+  await s.history.undo();
+  assert.deepEqual(s.project().channels[channel.id].fxSlots, sparse);
+  assert.deepEqual(
+    s
+      .host()
+      .channels.get(channel.id)
+      .effects.map((e) => e.instance),
+    order,
+  );
+  await s.history.redo();
+  assert.deepEqual(s.project().channels[channel.id].fxSlots, moved);
+  assert.deepEqual(
+    s
+      .host()
+      .channels.get(channel.id)
+      .effects.map((e) => e.instance),
+    moved.filter(Boolean),
+  );
+});
+test("a fresh button edit discards the previously undone native redo", async () => {
+  const s = setup(),
+    channel = [...s.host().channels.keys()][0];
+  await s.manual();
+  await s.history.undo();
+  s.edit((p) => {
+    p.buttons[0].text = "New branch";
+    return p;
+  });
+  await s.history.redo();
+  assert.equal(s.host().channels.get(channel).gainDb, 0);
+});
+
+test("undo can reach older Audcore edits without losing redo for a skin edit", async () => {
+  const s = setup(),
+    channel = [...s.host().channels.keys()][0];
+  await s.manual();
+  s.history.clear(); // Audcore can already have history when the skin opens.
+  s.edit((p) => {
+    p.buttons[0].text = "Later skin edit";
+    return p;
+  });
+  await s.history.undo();
+  await s.history.undo();
+  assert.equal(s.host().channels.get(channel).gainDb, 0);
+  await s.history.redo();
+  assert.equal(s.host().channels.get(channel).gainDb, -12);
+  await s.history.redo();
+  assert.equal(s.project().buttons[0].text, "Later skin edit");
 });

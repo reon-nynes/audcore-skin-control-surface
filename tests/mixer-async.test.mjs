@@ -190,3 +190,20 @@ test("a pending copy cannot reintroduce a concurrently Alt-deleted target FX", a
   assert.ok(!slots.includes(victim.instance));
   h.actions.dispose();
 });
+
+test("keyboard FX reorder does not swap back slots already reconciled from Audcore", async () => {
+  const h = harness(),
+    channel = h.source.id;
+  const next = structuredClone(h.get().state);
+  const effects = next.channels.get(channel).effects;
+  const run = h.actions.keyboard(h.payload, 1);
+  [effects[0], effects[1]] = [effects[1], effects[0]];
+  h.publish(next);
+  h.waiting.resolve();
+  await run;
+  assert.deepEqual(
+    h.get().project.channels[channel].fxSlots,
+    effects.map((e) => e.instance),
+  );
+  h.actions.dispose();
+});

@@ -19,6 +19,7 @@ export function mountMixer(
     getProject,
     editProject,
     adapter,
+    runHistoryEdit = (edit) => edit(() => {}),
     onError = () => {},
     onEditSpacer = () => {},
     getGeneration = () => 0,
@@ -115,20 +116,17 @@ export function mountMixer(
       root.setAttribute("aria-busy", String(value));
       if (!value) render();
     },
-    onDrop: actions.drop,
-    onKeyboard: actions.keyboard,
+    onDrop: (...args) => runHistoryEdit(() => actions.drop(...args)),
+    onKeyboard: (...args) => runHistoryEdit(() => actions.keyboard(...args)),
     canDrop: actions.canDrop,
   });
   const removals = new Set();
-  function bindInsert(row, payload) {
-    const add = iconButton(
-      "plus",
-      t(payload.kind === "effect" ? "Insert effect here" : "Insert send here"),
-      () => {},
-      {
-        class: `slot-insert ${payload.kind === "effect" ? "above" : "below"}`,
-      },
-    );
+  const insertLabel = (kind) =>
+    kind === "effect" ? "Insert effect here" : "Insert send here";
+  function bindInsert(row, payload, edge = false) {
+    const add = iconButton("plus", insertLabel(payload.kind), () => {}, {
+      class: `slot-insert ${payload.kind === "effect" ? "above" : "below"}${edge ? " edge" : ""}`,
+    });
     add.onpointerdown = (e) => {
       e.preventDefault();
       e.stopPropagation();
@@ -136,9 +134,129 @@ export function mountMixer(
     add.onclick = (e) => {
       e.preventDefault();
       e.stopPropagation();
-      safe(() => actions.insert(payload, row.getBoundingClientRect()));
+      insertAt(payload, row);
     };
     row.append(add);
+  }
+  function insertAt(payload, anchor) {
+    const bounds = anchor.getBoundingClientRect();
+    safe(() => runHistoryEdit(() => actions.insert(payload, bounds)));
+  }
+  const bypassDots = new WeakMap();
+  let paint;
+  function bindBypass(node, target, current, apply) {
+    bypassDots.set(node, { ...target, apply });
+    node.onclick = (event) => {
+      // Mouse clicks are handled on pointerdown/up. Keep keyboard and touch activation.
+      if (!event.detail || ["touch", "pen"].includes(event.pointerType))
+        safe(() => apply(!current));
+    };
+    node.onpointerdown = (event) => {
+      if (
+        event.pointerType !== "mouse" ||
+        event.button !== 0 ||
+        event.altKey ||
+        node.disabled ||
+        paint ||
+        gesture ||
+        dragging
+      )
+        return;
+      event.preventDefault();
+      node.focus({ preventScroll: true });
+      const { channel } = target;
+      const value = !current;
+      const valid = epochGuard.capture();
+      const generation = getGeneration();
+      const seen = new Map();
+      const listeners = new AbortController();
+      const options = { signal: listeners.signal };
+      let x = event.clientX,
+        y = event.clientY;
+      const visit = (dot) => {
+        const entry = bypassDots.get(dot);
+        if (
+          !entry ||
+          dot.disabled ||
+          entry.channel !== channel ||
+          seen.has(entry.id)
+        )
+          return;
+        seen.set(entry.id, entry);
+        dot.classList.toggle("bypassed", value);
+        dot.setAttribute("aria-pressed", String(entry.send ? !value : value));
+        if (entry.send) dot.parentElement.classList.toggle("inactive", value);
+      };
+      const trace = (event) => {
+        const steps = Math.max(
+          1,
+          Math.ceil(Math.hypot(event.clientX - x, event.clientY - y) / 5),
+        );
+        for (let i = 1; i <= steps; i++)
+          visit(
+            root.ownerDocument.elementFromPoint(
+              x + ((event.clientX - x) * i) / steps,
+              y + ((event.clientY - y) * i) / steps,
+            ),
+          );
+        x = event.clientX;
+        y = event.clientY;
+      };
+      const finish = (commit) => {
+        listeners.abort();
+        if (!commit || !valid() || getGeneration() !== generation) {
+          paint = undefined;
+          render();
+          return;
+        }
+        safe(() =>
+          runHistoryEdit(async (check) => {
+            for (const entry of seen.values()) {
+              if (!valid() || getGeneration() !== generation) return;
+              check();
+              await entry.apply(value);
+            }
+          }),
+        ).finally(() => {
+          // Let the host-state frame redraw instead of replacing the dots
+          // immediately under the pointer and then replacing them again.
+          paint = undefined;
+          requestAnimationFrame(() => {
+            if (node.isConnected) render();
+          });
+        });
+      };
+      paint = () => finish(false);
+      node.setPointerCapture(event.pointerId);
+      node.addEventListener("lostpointercapture", paint, options);
+      visit(node);
+      window.addEventListener(
+        "pointermove",
+        (e) => {
+          if (e.pointerId !== event.pointerId) return;
+          if (!(e.buttons & 1)) finish(true);
+          else trace(e);
+        },
+        options,
+      );
+      window.addEventListener(
+        "pointerup",
+        (e) => {
+          if (e.pointerId !== event.pointerId || e.button !== 0) return;
+          trace(e);
+          finish(true);
+        },
+        options,
+      );
+      window.addEventListener(
+        "pointercancel",
+        (e) => {
+          if (e.pointerId === event.pointerId) finish(false);
+        },
+        options,
+      );
+      window.addEventListener("blur", () => finish(false), options);
+    };
   }
   function bindDelete(row, payload) {
     row.addEventListener(
@@ -170,10 +288,12 @@ export function mountMixer(
         const key = `${payload.kind}:${payload.channel}:${payload.id}`;
         if (removals.has(key)) return;
         removals.add(key);
-        safe(() => actions.remove(payload)).finally(() => {
-          removals.delete(key);
-          render();
-        });
+        safe(() => runHistoryEdit(() => actions.remove(payload))).finally(
+          () => {
+            removals.delete(key);
+            render();
+          },
+        );
       },
       true,
     );
@@ -383,6 +503,7 @@ export function mountMixer(
     if (
       disposed ||
       gesture ||
+      paint ||
       dragging ||
       root.querySelector(".send-level-input:focus")
     )
@@ -466,6 +587,17 @@ export function mountMixer(
         e.stopPropagation();
         menu("InputContext", c, input);
       };
+      const fxOrder = JSON.stringify(c.effects.map((e) => e.instance));
+      const sendOrder = JSON.stringify(c.sends.map((s) => s.discriminator));
+      const insertion = (kind, slot, leading) => ({
+        kind,
+        channel: c.id,
+        slot,
+        leading,
+        order: kind === "effect" ? fxOrder : sendOrder,
+        epoch: state.epoch,
+        generation: getGeneration(),
+      });
       const fx = el("div", { class: "fx-list" });
       const fxContent = el("div", { class: "fx-content" }),
         fxVirtual = el("div", { class: "fx-virtual" });
@@ -489,7 +621,7 @@ export function mountMixer(
               "data-drop-kind": "effect",
               "data-channel": c.id,
               "data-slot": i,
-              "data-order": JSON.stringify(c.effects.map((e) => e.instance)),
+              "data-order": fxOrder,
               "data-occupied": "true",
             }),
             dot = el("button", {
@@ -499,13 +631,29 @@ export function mountMixer(
               "aria-pressed": effect.bypass,
               disabled: effect.offline,
             });
-          dot.onclick = () =>
-            send({
-              kind: "effect.bypass",
-              channel: c.id,
-              instance,
-              value: !effect.bypass,
-            });
+          bindBypass(
+            dot,
+            { channel: c.id, id: `fx:${instance}` },
+            effect.bypass,
+            (value) => {
+              const latest = store
+                .getState()
+                .channels.get(c.id)
+                ?.effects.find((e) => e.instance === instance);
+              if (!latest || latest.offline || latest.bypass === value) return;
+              const op = {
+                id: "mixer",
+                kind: "effect.bypass",
+                channel: c.id,
+                instance,
+                value,
+              };
+              return adapter.execute(
+                op,
+                resolveOperation(op, store.getState()),
+              );
+            },
+          );
           const name = el("button", {
             class: "effect-name",
             text: effect.name,
@@ -514,7 +662,11 @@ export function mountMixer(
               if (!event.ctrlKey) return;
               event.preventDefault();
               event.stopPropagation();
-              safe(() => actions.selectEffect({ channel: c.id, instance }));
+              safe(() =>
+                runHistoryEdit(() =>
+                  actions.selectEffect({ channel: c.id, instance }),
+                ),
+              );
             },
             onDblclick: () =>
               safe(() => adapter.openEffectEditor({ channel: c.id, instance })),
@@ -525,7 +677,7 @@ export function mountMixer(
             id: instance,
             epoch: state.epoch,
             generation: getGeneration(),
-            order: JSON.stringify(c.effects.map((e) => e.instance)),
+            order: fxOrder,
           });
           if (effect.offline)
             dot.append(
@@ -536,15 +688,8 @@ export function mountMixer(
               }),
             );
           row.append(dot, name);
-          if (i > 0 && slots[i - 1])
-            bindInsert(row, {
-              kind: "effect",
-              channel: c.id,
-              slot: i,
-              order: JSON.stringify(c.effects.map((e) => e.instance)),
-              epoch: state.epoch,
-              generation: getGeneration(),
-            });
+          if (i === 0 || slots[i - 1])
+            bindInsert(row, insertion("effect", i), i === 0);
           bindDelete(row, {
             kind: "effect",
             channel: c.id,
@@ -572,7 +717,7 @@ export function mountMixer(
             "data-drop-kind": "effect",
             "data-channel": c.id,
             "data-slot": i,
-            "data-order": JSON.stringify(c.effects.map((e) => e.instance)),
+            "data-order": fxOrder,
           });
           if (i === plusFxSlot) {
             gap.append(
@@ -587,13 +732,33 @@ export function mountMixer(
             if (delay) {
               gap.classList.add("with-delay");
               gap.append(
-                el("div", {
-                  class: `fx-delay${delay.high ? " high" : ""}`,
-                  text: delay.text,
-                  "aria-label": t("FX delay: {delay}", { delay: delay.text }),
-                }),
+                el(
+                  "div",
+                  {
+                    class: `fx-delay${delay.high ? " high" : ""}`,
+                    "aria-label": t(
+                      delay.ignored
+                        ? "FX delay: {delay} (compensation ignored)"
+                        : "FX delay: {delay}",
+                      { delay: delay.text },
+                    ),
+                    title: delay.ignored
+                      ? t("Delay compensation ignored")
+                      : undefined,
+                  },
+                  [delay.text, delay.ignored ? icon("lightning") : null],
+                ),
               );
             }
+          } else if (i === 0) {
+            gap.append(
+              iconButton(
+                "plus",
+                "Insert effect here",
+                (e) => insertAt(insertion("effect", i), e.currentTarget),
+                { class: "add-effect" },
+              ),
+            );
           }
           container.append(gap);
         }
@@ -618,7 +783,8 @@ export function mountMixer(
       for (let slot = 0; slot < sendSlots.length; slot++) {
         const sendContainer =
           slot < requiredSendStart ? sendVirtual : sendContent;
-        if (slot === plusSlot && sendSlots[slot] === null) {
+        const bottom = slot === sendSlots.length - 1;
+        if ((slot === plusSlot || bottom) && sendSlots[slot] === null) {
           sendContainer.append(
             el(
               "div",
@@ -628,14 +794,18 @@ export function mountMixer(
                 "data-channel": c.id,
                 "data-slot": slot,
                 "data-leading": leading,
-                "data-order": JSON.stringify(
-                  c.sends.map((s) => s.discriminator),
-                ),
+                "data-order": sendOrder,
               },
               iconButton(
                 "plus",
-                t("Add send"),
-                (e) => menu("AddSend", c, e.currentTarget),
+                slot === plusSlot ? "Add send" : "Insert send here",
+                (e) =>
+                  slot === plusSlot
+                    ? menu("AddSend", c, e.currentTarget)
+                    : insertAt(
+                        insertion("send", slot, leading),
+                        e.currentTarget,
+                      ),
                 { class: "add-send" },
               ),
             ),
@@ -662,7 +832,7 @@ export function mountMixer(
               "data-channel": c.id,
               "data-slot": slot,
               "data-leading": leading,
-              "data-order": JSON.stringify(c.sends.map((s) => s.discriminator)),
+              "data-order": sendOrder,
             }),
           );
           continue;
@@ -678,7 +848,7 @@ export function mountMixer(
           "data-channel": c.id,
           "data-slot": slot,
           "data-leading": leading,
-          "data-order": JSON.stringify(c.sends.map((s) => s.discriminator)),
+          "data-order": sendOrder,
           "data-occupied": "true",
         });
         const enable = el("button", {
@@ -687,37 +857,50 @@ export function mountMixer(
           "aria-label": t("{name} enabled", { name }),
           "aria-pressed": s.enabled,
         });
-        enable.onclick = () =>
-          safe(() =>
-            adapter.setSendValue(
+        bindBypass(
+          enable,
+          { channel: c.id, id: `send:${s.discriminator}`, send: true },
+          !s.enabled,
+          (bypassed) => {
+            const current = store
+              .getState()
+              .channels.get(c.id)
+              ?.sends.find((send) => send.discriminator === s.discriminator);
+            if (!current || current.enabled === !bypassed) return;
+            return adapter.setSendValue(
               {
                 channel: c.id,
                 send: s.discriminator,
                 destination: s.targetChannelId,
               },
               "enabled",
-              !s.enabled,
-            ),
-          );
+              !bypassed,
+            );
+          },
+        );
         const label = el("button", {
           class: "send-name",
           text: name,
           title: name,
         });
-        label.onclick = () =>
+        label.onclick = () => {
+          const bounds = label.getBoundingClientRect();
           safe(() =>
-            actions.selectSend(
-              { channel: c.id, send: s.discriminator },
-              label.getBoundingClientRect(),
+            runHistoryEdit(() =>
+              actions.selectSend(
+                { channel: c.id, send: s.discriminator },
+                bounds,
+              ),
             ),
           );
+        };
         drag.bind(label, {
           kind: "send",
           channel: c.id,
           id: s.discriminator,
           epoch: state.epoch,
           generation: getGeneration(),
-          order: JSON.stringify(c.sends.map((s) => s.discriminator)),
+          order: sendOrder,
         });
         const level = el("button", {
           class: "send-level",
@@ -727,16 +910,8 @@ export function mountMixer(
         });
         bindSendLevel(level, c, s);
         row.append(enable, label, level);
-        if (sendSlots[slot + 1])
-          bindInsert(row, {
-            kind: "send",
-            channel: c.id,
-            slot,
-            leading,
-            order: JSON.stringify(c.sends.map((s) => s.discriminator)),
-            epoch: state.epoch,
-            generation: getGeneration(),
-          });
+        if (bottom || sendSlots[slot + 1])
+          bindInsert(row, insertion("send", slot, leading), bottom);
         bindDelete(row, {
           kind: "send",
           channel: c.id,
@@ -930,7 +1105,10 @@ export function mountMixer(
     root.classList.toggle("compact-height", root.clientHeight < 260);
     paintMeters();
   }
-  const hide = () => end();
+  const hide = () => {
+    paint?.();
+    end();
+  };
   root.oncontextmenu = (e) => {
     e.preventDefault();
     if (!e.target.closest(".channel-strip"))
@@ -951,11 +1129,12 @@ export function mountMixer(
       list.scrollHeight > list.clientHeight + 1
     )
       return;
-    const unit = event.deltaMode === WheelEvent.DOM_DELTA_LINE
-        ? 16
-        : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
-          ? root.clientWidth
-          : 1,
+    const unit =
+        event.deltaMode === WheelEvent.DOM_DELTA_LINE
+          ? 16
+          : event.deltaMode === WheelEvent.DOM_DELTA_PAGE
+            ? root.clientWidth
+            : 1,
       delta =
         Math.abs(event.deltaY) >= Math.abs(event.deltaX)
           ? event.deltaY
@@ -982,7 +1161,7 @@ export function mountMixer(
       drag.dispose();
       actions.dispose();
       cancelAnimationFrame(meterFrame);
-      end();
+      hide();
       root.removeEventListener("wheel", routeWheel);
       window.removeEventListener("pagehide", hide);
       root.replaceChildren();

@@ -26,7 +26,16 @@ export function mountShortcuts(
         await commands.flush();
         await adapter.window.close();
       };
-    else if (!typing && !mod && !e.shiftKey && key === " ")
+    else if (
+      !typing &&
+      !mod &&
+      !e.shiftKey &&
+      key === " " &&
+      !(
+        e.target instanceof Element &&
+        e.target.closest('button,[role="button"]')
+      )
+    )
       action = () =>
         adapter.bridge.transport.setPlaying(!adapter.currentState().playing);
     if (!action) return;

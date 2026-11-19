@@ -17,6 +17,7 @@ export function fxDelay(channel, raw) {
     milliseconds,
     text: `${Number(milliseconds.toFixed(1)) || "<0.1"}ms`,
     high: milliseconds >= 10,
+    ignored: channel.identity?.ignore_latency === true,
   };
 }
 const itemKey = (item) =>
@@ -48,8 +49,7 @@ export function planMixerItemDrop(
     resolvedAlignRight =
       targetAlignRight ?? !!(targetItem || items.at(-1))?.alignRight,
     alignmentChanged =
-      payload.kind === "spacer" &&
-      sourceItem.alignRight !== resolvedAlignRight;
+      payload.kind === "spacer" && sourceItem.alignRight !== resolvedAlignRight;
   if (JSON.stringify(keys) === JSON.stringify(next) && !alignmentChanged)
     return {
       order: [...state.channels.keys()],

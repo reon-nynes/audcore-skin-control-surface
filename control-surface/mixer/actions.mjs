@@ -157,6 +157,13 @@ export function createMixerActions({
         ];
       if (JSON.stringify(before) !== payload.order)
         throw Error("Track order changed");
+      const options = {
+        copy: true,
+        insert: effect ? "before" : "after",
+        direction: effect ? 1 : -1,
+      };
+      // Do not open a picker if the target cannot hold another display item.
+      planSlotDrop(original, Symbol(), payload.slot, before, options);
       if (effect) await adapter.addEffect(source.id);
       else await adapter.openMenu("AddSend", { target: source.id, anchor });
       check();
@@ -181,11 +188,13 @@ export function createMixerActions({
       )
         throw Error("Track order changed");
       const beforeMove = structuredClone(getProject());
-      const plan = planSlotDrop(original, added[0], payload.slot, before, {
-        copy: true,
-        insert: effect ? "before" : "after",
-        direction: effect ? 1 : -1,
-      });
+      const plan = planSlotDrop(
+        original,
+        added[0],
+        payload.slot,
+        before,
+        options,
+      );
       const expectedOrder = [...before];
       expectedOrder.splice(plan.index, 0, added[0]);
       if (plan.index !== fresh.indexOf(added[0])) {
@@ -321,9 +330,7 @@ export function createMixerActions({
         );
       if (!original) throw Error("Effect is missing");
       const originalProject = structuredClone(getProject()),
-        originalSlots = [
-          ...(originalProject.channels[channel]?.fxSlots || []),
-        ],
+        originalSlots = [...(originalProject.channels[channel]?.fxSlots || [])],
         originalSlot = originalSlots.indexOf(instance),
         originalOrder = source.effects.map((effect) => effect.instance),
         originalIndex = originalOrder.indexOf(instance),
@@ -366,7 +373,9 @@ export function createMixerActions({
             throw Error("Effect layout changed; replacement cancelled");
         };
       if (originalSlot < 0) throw Error("Effect display slot is missing");
-      let replacement, replacementSignature, originalRemoved = false;
+      let replacement,
+        replacementSignature,
+        originalRemoved = false;
       try {
         check();
         await adapter.addEffect(channel);
@@ -397,7 +406,11 @@ export function createMixerActions({
           beforeMoveOrder = current.effects.map((effect) => effect.instance),
           from = beforeMoveOrder.indexOf(replacement.instance),
           afterMoveOrder = [...beforeMoveOrder];
-        if (from < 0 || originalIndex < 0 || originalIndex >= afterMoveOrder.length)
+        if (
+          from < 0 ||
+          originalIndex < 0 ||
+          originalIndex >= afterMoveOrder.length
+        )
           throw Error("Replacement effect is missing");
         afterMoveOrder.splice(from, 1);
         afterMoveOrder.splice(originalIndex, 0, replacement.instance);
@@ -679,8 +692,7 @@ export function createMixerActions({
       const state = store.getState(),
         c = state.channels.get(payload.channel);
       if (!c) throw Error("Channel is missing");
-      const key = payload.kind === "effect" ? "fxSlots" : "sendSlots",
-        order =
+      const order =
           payload.kind === "effect"
             ? c.effects.map((e) => e.instance)
             : c.sends.map((s) => s.discriminator),
@@ -696,13 +708,7 @@ export function createMixerActions({
         );
       else await adapter.moveSend({ channel: c.id, send: payload.id }, target);
       check();
-      editProject((p) => {
-        const slots = p.channels[c.id][key],
-          a = slots.indexOf(payload.id),
-          b = slots.indexOf(order[target]);
-        if (a >= 0 && b >= 0) [slots[a], slots[b]] = [slots[b], slots[a]];
-        return p;
-      });
+      // Reconciliation already applies the native order to the occupied slots.
     },
     async drop(payload, node) {
       const check = lease(payload);

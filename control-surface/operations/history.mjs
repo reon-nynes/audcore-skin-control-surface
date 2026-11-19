@@ -1,6 +1,27 @@
-// Native project storage is not undoable. Keep latch associations alongside the
-// live native history, never infer them from the values assigned by a button.
+// Audcore owns graph history, not embedded surface data. Track surface changes
+// alongside native transitions so gaps and button latches can be replayed with them.
 import { readOperationValue, resolveOperation } from "./catalog.mjs";
+const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+function changedFields(before, after) {
+  return [...new Set([...Object.keys(before), ...Object.keys(after)])]
+    .filter((key) => !equal(before[key], after[key]))
+    .map((key) => ({ key, before: before[key], after: after[key] }));
+}
+function projectChange(before, after) {
+  const fields = changedFields(before, after).filter(
+    ({ key }) => key !== "channels",
+  );
+  const channels = changedFields(before.channels, after.channels);
+  return fields.length || channels.length ? { fields, channels } : undefined;
+}
+function applyFields(current, changes, side) {
+  const next = { ...current };
+  for (const change of changes) {
+    if (change[side] === undefined) delete next[change.key];
+    else next[change.key] = change[side];
+  }
+  return next;
+}
 function fingerprint(state) {
   return JSON.stringify(
     [...state.channels.values()].map((c) => ({
@@ -14,6 +35,7 @@ function fingerprint(state) {
       safe: c.soloSafe,
       phase: c.phase,
       bypass: c.fxBypass,
+      ignoreLatency: c.identity.ignore_latency,
       right: c.alignRight,
       inputs: c.identity.inputs,
       effects: c.effects.map((e) => [
@@ -39,9 +61,12 @@ export function createActionHistory({
   commitProject,
   onError = () => {},
   idle = async () => {},
+  beforeNavigate = () => {},
+  restoreProject = commitProject,
 }) {
   let entries = [],
     cursor = 0,
+    nativeRedoDiscarded = false,
     active,
     replaying = false,
     tail = Promise.resolve(),
@@ -56,7 +81,8 @@ export function createActionHistory({
     });
   };
   const append = (entry) => {
-    entries.splice(cursor);
+    if (entries.splice(cursor).some((entry) => entry.native))
+      nativeRedoDiscarded = true;
     entries.push(entry);
     if (entries.length > 256) entries.shift();
     cursor = entries.length;
@@ -72,6 +98,13 @@ export function createActionHistory({
         await adapter.execute(op, resolveOperation(op, store.getState()));
     }
     if (ticket !== generation) throw Error("Native project changed");
+    if (entry.project) {
+      const p = getProject();
+      restoreProject({
+        ...applyFields(p, entry.project.fields, to),
+        channels: applyFields(p.channels, entry.project.channels, to),
+      });
+    }
     if (entry.buttonId)
       latch(
         entry.buttonId,
@@ -110,7 +143,7 @@ export function createActionHistory({
     }
     append({ before: a, after: b, native: true });
   });
-  const navigate = (direction) => {
+  const enqueue = (action) => {
     const epoch = store.getState().epoch,
       projectId = getProject().id,
       ticket = generation,
@@ -130,11 +163,39 @@ export function createActionHistory({
       check();
       await idle();
       check();
+      return action(check);
+    };
+    const result = tail.catch(() => {}).then(run);
+    tail = result;
+    return result;
+  };
+  const navigate = (direction) =>
+    enqueue(async (check) => {
+      beforeNavigate();
+      const epoch = store.getState().epoch;
       const entry = entries[direction === "undo" ? cursor - 1 : cursor],
         from = direction === "undo" ? "after" : "before",
         to = direction === "undo" ? "before" : "after";
-      if (!entry?.surface || entry[from] !== fingerprint(store.getState()))
-        return adapter.bridge.history[direction]();
+      if (!entry && direction === "redo" && nativeRedoDiscarded) return;
+      if (!entry && direction === "undo") {
+        // Audcore may have older history from before this surface was opened.
+        // Discover it without truncating the surface entries already undone.
+        const before = fingerprint(store.getState());
+        replaying = true;
+        try {
+          await adapter.bridge.history.undo();
+          check();
+          const after = fingerprint(store.getState());
+          if (before !== after)
+            entries.unshift({ before: after, after: before, native: true });
+        } finally {
+          replaying = false;
+        }
+        return;
+      }
+      if (!entry?.surface) return adapter.bridge.history[direction]();
+      if (entry.native && entry[from] !== fingerprint(store.getState()))
+        throw Error("History state was not confirmed");
       replaying = true;
       try {
         if (entry.native) {
@@ -168,23 +229,53 @@ export function createActionHistory({
             finish();
           }
         }
-        if (
-          ticket !== generation ||
-          store.getState().epoch !== epoch ||
-          getProject().id !== projectId
-        )
-          throw Error("Native project changed");
+        check();
         await restore(entry, to);
         cursor += direction === "undo" ? -1 : 1;
       } finally {
         replaying = false;
       }
-    };
-    const result = tail.catch(() => {}).then(run);
-    tail = result;
-    return result;
-  };
+    });
+  const runEdit = (edit) =>
+    enqueue(async (check) => {
+      if (active) throw Error("Another history edit is in progress");
+      const before = fingerprint(store.getState()),
+        beforeProject = getProject();
+      const transaction = (active = { mixerEdit: true });
+      try {
+        await adapter.beginEdit();
+        try {
+          check();
+          return await edit(check);
+        } finally {
+          await adapter.endEdit();
+        }
+      } finally {
+        if (active === transaction) {
+          active = undefined;
+          check();
+          const after = fingerprint(store.getState());
+          const project = projectChange(beforeProject, getProject());
+          if (before !== after || project)
+            append({
+              before,
+              after,
+              native: before !== after,
+              surface: true,
+              project,
+            });
+        }
+      }
+    });
   return {
+    recordProject(before, after) {
+      if (disposed || active?.mixerEdit || replaying) return;
+      const project = projectChange(before, after);
+      if (!project) return;
+      const state = fingerprint(store.getState());
+      append({ before: state, after: state, surface: true, project });
+    },
+    runEdit,
     beginBundle(button, ops = []) {
       if (active || replaying)
         throw Error("Another history edit is in progress");
@@ -242,6 +333,7 @@ export function createActionHistory({
       generation++;
       entries = [];
       cursor = 0;
+      nativeRedoDiscarded = false;
       active = undefined;
     },
     dispose() {

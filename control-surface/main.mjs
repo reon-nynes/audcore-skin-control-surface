@@ -77,7 +77,6 @@ if (!host) {
     editorModel,
     surfaceGeneration = 0;
   const views = [],
-    history = [],
     recoveries = [],
     resources = createResourceScope(showError);
   const getProject = () => project;
@@ -166,7 +165,6 @@ if (!host) {
     editorModel?.close();
     executor?.cancel("Native project changed");
     editing = false;
-    history.length = 0;
     schedule();
     try {
       const saved = await documentPersistence.load();
@@ -250,10 +248,9 @@ if (!host) {
   const editProject = (update) => {
     try {
       const next = updateProject(project, update);
-      const previous = structuredClone(project);
+      const previous = project;
       commitProject(next);
-      history.push(previous);
-      if (history.length > 40) history.shift();
+      actionHistory?.recordProject(previous, project);
     } catch (error) {
       showError(error);
       throw error;
@@ -330,6 +327,13 @@ if (!host) {
           commitProject,
           onError: showError,
           idle: () => executor?.idle(),
+          beforeNavigate() {
+            if (documentLoading || commands.busy || storageBlocked)
+              throw Error("Waiting for project storage");
+            recorder?.stop();
+          },
+          restoreProject: (next) =>
+            commitProject(reconcileMixer(next, store.getState())),
         });
         executor = createExecutor({
           adapter,
@@ -343,7 +347,7 @@ if (!host) {
           store,
           definitions: getOperationDefinitions(adapter.capabilities),
           getProject,
-          commitProject,
+          commitProject: (next) => editProject(() => next),
           onStatus: (s) => {
             if (!s.recording) transientMode = null;
             schedule();
@@ -375,13 +379,14 @@ if (!host) {
           editing = false;
           executor.cancel("Surface replaced");
           actionHistory.clear();
-          history.push(structuredClone(project));
+          const previous = project;
           documentLoading = false;
           documentPersistence.rebind();
           storageBlocked = false;
           // Explicit import/reset is a successful binding to the current document.
           documentPersistence.allowReplacement();
           commitProject(replacement);
+          actionHistory.recordProject(previous, project);
         };
         const files = createFileActions({
           getProject,
@@ -404,6 +409,7 @@ if (!host) {
           getProject,
           editProject,
           adapter,
+          runHistoryEdit: actionHistory.runEdit,
           onError: showError,
           onEditSpacer: (id, anchor) => shellView?.openSpacer(id, anchor),
           getGeneration: () => surfaceGeneration,
@@ -460,16 +466,6 @@ if (!host) {
             store,
             adapter,
             actionHistory,
-            onUndo: () => {
-              const previous = history.pop();
-              if (previous) {
-                surfaceGeneration++;
-                editorModel.close();
-                executor.cancel("Surface undo");
-                commitProject(previous);
-              }
-            },
-            canUndo: () => history.length > 0,
             onError: showError,
             getRecoveries: () => recoveries,
             onRecover: (id) => {
