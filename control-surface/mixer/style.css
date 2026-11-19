@@ -161,6 +161,9 @@
   cursor: ns-resize;
   border: 0;
   touch-action: none;
+  --fader-grip:
+    linear-gradient(#525c62, #525c62) center calc(50% - 3px) / 10px 1px no-repeat,
+    linear-gradient(#525c62, #525c62) center calc(50% + 1px) / 10px 1px no-repeat;
 }
 .channel-fader::-webkit-slider-runnable-track {
   width: 12px;
@@ -173,7 +176,7 @@
   width: 22px;
   height: 33px;
   border-radius: 7px;
-  background: var(--fader);
+  background: var(--fader-grip), var(--fader);
   border: 1px solid var(--text);
   box-shadow: inset 0 -12px
     color-mix(in srgb, var(--track-color) 22%, transparent);
@@ -187,7 +190,7 @@
   width: 22px;
   height: 33px;
   border-radius: 7px;
-  background: var(--fader);
+  background: var(--fader-grip), var(--fader);
 }
 .fader-marks {
   position: absolute;
@@ -382,14 +385,14 @@
   font-size: 8px;
   line-height: 10px;
 }
-.add-effect,
-.add-send {
-  width: 32px;
 .fx-empty,
 .send-empty {
   display: grid;
   place-items: center;
 }
+.add-effect,
+.add-send {
+  width: 32px;
   height: 24px;
   min-height: 24px;
   padding: 0;
@@ -693,7 +696,8 @@
   place-items: center;
 }
 .slot-insert.above {
-  top: -4px;
+  /* FX rows have a 2px gap, so center the hit area 1px above the row. */
+  top: -5px;
 }
 .slot-insert.below {
   bottom: -4px;
@@ -701,15 +705,16 @@
 .slot-insert.above.edge {
   top: 0;
 }
-.slot-insert.below.edge {
-  bottom: 0;
-}
 .slot-insert:hover,
 .slot-insert:focus-visible {
   opacity: 1;
   background: var(--surface);
 }
 .slot-insert svg {
+  position: absolute;
+  left: 50%;
+  top: 50%;
+  transform: translate(-50%, -50%);
   width: 12px;
   height: 12px;
   pointer-events: none;
@@ -743,14 +748,14 @@
   height: 50px;
   min-height: 50px;
 }
+.fx-empty.delay-hover {
+  overflow: visible;
+}
 .fx-delay {
   display: flex;
   align-items: center;
   justify-content: center;
   gap: 3px;
-.fx-empty.delay-hover {
-  overflow: visible;
-}
   text-align: center;
   font-size: 12px;
   line-height: 18px;

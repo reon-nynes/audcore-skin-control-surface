@@ -53,11 +53,20 @@ export function mountShell(
     document.activeElement?.blur();
     renderPopover(true);
   };
+  const toolbarTrigger = () =>
+    root.querySelector(
+      popup === "tracks" ? "[data-track-list]" : "[data-add-spacer]",
+    );
+  const toolbarPopup = () => popup === "tracks" || popup === "spacer-add";
   const dismissPopover = (event) => {
     const insidePopover = popover.contains(event.target),
       layoutTrigger = root.parentElement?.querySelector(".panel-layout"),
       panel = root.parentElement?.querySelector(".surface-panel");
-    if (popup === "spacer" && !insidePopover) {
+    if (
+      !insidePopover &&
+      (popup === "spacer" ||
+        (toolbarPopup() && !toolbarTrigger()?.contains(event.target)))
+    ) {
       popup = null;
       renderPopover();
     } else if (
@@ -68,7 +77,11 @@ export function mountShell(
       if (!panel?.contains(event.target)) closeLayout();
     }
   };
-  const dismissLayoutClick = (event) => {
+  const dismissClick = (event) => {
+    if (toolbarPopup()) {
+      dismissPopover(event);
+      return;
+    }
     const layoutTrigger = root.parentElement?.querySelector(".panel-layout");
     if (
       popup === "layout" &&
@@ -78,7 +91,7 @@ export function mountShell(
       closeLayout();
   };
   document.addEventListener("pointerdown", dismissPopover, true);
-  document.addEventListener("click", dismissLayoutClick, true);
+  document.addEventListener("click", dismissClick, true);
   const editMixer = (change) =>
     editProject((p) => ({
       ...p,
@@ -100,17 +113,25 @@ export function mountShell(
     const anchor =
         popup === "layout"
           ? document.querySelector(".panel-layout")
-          : root.querySelector(
-              popup === "tracks" ? "[data-track-list]" : "[data-add-spacer]",
-            ),
+          : toolbarTrigger(),
       rect = popupAnchor || anchor?.getBoundingClientRect(),
       app = root.parentElement,
       bounds = app.getBoundingClientRect(),
       scale = bounds.width / app.offsetWidth,
       top = rect ? (rect.bottom - bounds.top) / scale + 4 : 56;
-    popover.style.left = `${Math.max(8, Math.min(app.clientWidth - 268, rect ? (rect.right - bounds.left) / scale - 260 : 8))}px`;
-    popover.style.top = `${Math.min(top, Math.max(8, app.clientHeight - 120))}px`;
-    popover.style.maxHeight = `${Math.max(80, app.clientHeight - parseFloat(popover.style.top) - 8)}px`;
+    const centered = toolbarPopup(),
+      width = popover.offsetWidth,
+      anchorX = rect
+        ? centered
+          ? (rect.left + rect.width / 2 - bounds.left) / scale - width / 2
+          : (rect.right - bounds.left) / scale - width
+        : 8,
+      menuTop = centered
+        ? top
+        : Math.min(top, Math.max(8, app.clientHeight - 120));
+    popover.style.left = `${Math.max(8, Math.min(app.clientWidth - width - 8, anchorX))}px`;
+    popover.style.top = `${menuTop}px`;
+    popover.style.maxHeight = `${Math.max(centered ? 0 : 80, app.clientHeight - menuTop - 8)}px`;
   }
   function renderPopover(force = false) {
     if (
@@ -337,6 +358,7 @@ export function mountShell(
     root.replaceChildren();
     const state = store.getState(),
       audio = state.raw?.audio || {},
+      appearance = state.raw?.appearance || {},
       rate = audio.sampleRate / 1000,
       rateText =
         Number.isFinite(rate) && rate > 0
@@ -358,7 +380,6 @@ export function mountShell(
       command("open", "Open project", () => projectCommands.run("open")),
       command("save", "Save project", () => {
         document.activeElement?.blur();
-      appearance = state.raw?.appearance || {},
         return projectCommands.run("save");
       }),
       command("undo", "Undo", () => actionHistory.undo()),
@@ -427,35 +448,14 @@ export function mountShell(
             ? `${Number(audio.latencyMs.toFixed(1))}ms`
             : "—ms",
         }),
-      ],
-    );
-    root.append(
-      iconButton("mixer", t("Audcore menu"), (e) =>
-        safe(() =>
-          adapter.openMenu("System", {
-            anchor: e.currentTarget.getBoundingClientRect(),
-          }),
-        ),
-      ),
-      actions,
-      el("span", { class: "toolbar-space" }),
-      el("div", { class: "toolbar-right" }, [
-        ...appearanceControls,
-        iconButton(
-          "settings",
-          t("Audcore settings"),
-          () => safe(() => adapter.bridge.settings.open()),
-          { class: "icon-button host-settings" },
-        ),
-        command("close", "Hide audcore", async () => {
         el("span", {
           class: "audio-buffer",
           text: Number.isFinite(audio.bufferFrames)
             ? `${audio.bufferFrames}f`
             : "—f",
         }),
-          await projectCommands.flush();
-          await adapter.window.close();
+      ],
+    );
     const footer = document.querySelector("#shortcut-help"),
       existingReadout = footer?.querySelector(".sample-rate");
     if (existingReadout) existingReadout.replaceWith(readout);
@@ -481,6 +481,27 @@ export function mountShell(
           "data-appearance-control": "zoom-out",
         }),
       ];
+    root.append(
+      iconButton("mixer", t("Audcore menu"), (e) =>
+        safe(() =>
+          adapter.openMenu("System", {
+            anchor: e.currentTarget.getBoundingClientRect(),
+          }),
+        ),
+      ),
+      actions,
+      el("span", { class: "toolbar-space" }),
+      el("div", { class: "toolbar-right" }, [
+        ...appearanceControls,
+        iconButton(
+          "settings",
+          t("Audcore settings"),
+          () => safe(() => adapter.bridge.settings.open()),
+          { class: "icon-button host-settings" },
+        ),
+        command("close", "Hide audcore", async () => {
+          await projectCommands.flush();
+          await adapter.window.close();
         }),
       ]),
       input,
@@ -508,12 +529,20 @@ export function mountShell(
   }
   const escape = (e) => {
     if (e.key === "Escape" && popup) {
+      const trigger = toolbarPopup() ? toolbarTrigger() : null;
       popup = null;
       document.activeElement?.blur();
       renderPopover();
+      trigger?.focus();
     }
   };
   popover.addEventListener("keydown", escape);
+  const escapeToolbar = (event) => {
+    if (toolbarPopup()) escape(event);
+  };
+  document.addEventListener("keydown", escapeToolbar);
+  window.addEventListener("resize", positionPopover);
+  root.addEventListener("scroll", positionPopover);
   return {
     render,
     toggleLayout() {
@@ -522,9 +551,7 @@ export function mountShell(
       document.activeElement?.blur();
       renderPopover();
     },
-    repositionPopover() {
-      if (popup === "layout") positionPopover();
-    },
+    repositionPopover: positionPopover,
     openSpacer(id, anchor) {
       selectedSpacer = id;
       popupAnchor = anchor;
@@ -534,7 +561,10 @@ export function mountShell(
     },
     dispose() {
       document.removeEventListener("pointerdown", dismissPopover, true);
-      document.removeEventListener("click", dismissLayoutClick, true);
+      document.removeEventListener("click", dismissClick, true);
+      document.removeEventListener("keydown", escapeToolbar);
+      window.removeEventListener("resize", positionPopover);
+      root.removeEventListener("scroll", positionPopover);
       popover.remove();
       root.replaceChildren();
     },

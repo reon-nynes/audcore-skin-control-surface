@@ -1,5 +1,6 @@
 """Top toolbar, direct panel gestures and contiguous slot edits in the preview bridge."""
 import json
+import traceback
 from playwright.sync_api import sync_playwright,expect
 failures=[]
 with sync_playwright() as p:
@@ -7,7 +8,7 @@ with sync_playwright() as p:
  def run(name,test):
   page=b.new_page(viewport={'width':1100,'height':750});page.set_default_timeout(2500);page.goto('http://127.0.0.1:54700/',wait_until='networkidle');frame=lambda:page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
   try:test(page,frame);print('PASS '+name)
-  except Exception as e:failures.append(name+': '+str(e));print('FAIL '+name+': '+str(e))
+  except Exception as e:failures.append(name+': '+str(e));print('FAIL '+name+': '+repr(e)+'\n'+traceback.format_exc())
   finally:page.close()
  def fixture(page,mode='docked'):
   data=page.evaluate('''async(mode)=>{const {normalizeState}=await import('./host/adapter.mjs'),{createProject,createButton}=await import('./project/model.mjs'),{reconcileMixer}=await import('./mixer/model.mjs');const p=reconcileMixer(createProject(normalizeState(previewHost.getState(),1,1)),normalizeState(previewHost.getState(),1,1));p.panel.mode=mode;p.panel.columns=2;p.panel.dockWidth=480;p.panel.floating={x:40,y:40,width:480,height:500};p.buttons=Array.from({length:3},(_,i)=>({...createButton(),text:'Key '+i}));return p}''',mode)
@@ -16,8 +17,11 @@ with sync_playwright() as p:
   fixture(page);frame()
   bar=page.locator('#toolbar').bounding_box();work=page.locator('#workspace').bounding_box();assert bar['width']>1000 and bar['height']<65 and work['y']>=bar['y']+bar['height']-.5
   labels=['Audcore menu','New project','Open project','Save project','Undo','Redo','Control surface','Tracks'];xs=[page.get_by_role('button',name=s,exact=True).bounding_box()['x'] for s in labels];assert xs==sorted(xs)
-  assert page.locator('.sample-rate').bounding_box()['x']>800
-  page.get_by_role('button',name='Undo',exact=True).click();page.get_by_role('button',name='Redo',exact=True).click();assert page.evaluate('previewHost.calls.slice(-2).map(c=>c.method)')==['history.undo','history.redo']
+  assert page.locator('#toolbar .sample-rate').count()==0
+  assert page.locator('#shortcut-help .sample-rate').bounding_box()['x']>800
+  assert page.locator('.surface-key').count()==3
+  page.get_by_role('button',name='Undo',exact=True).click();expect(page.locator('.surface-key')).to_have_count(0)
+  page.get_by_role('button',name='Redo',exact=True).click();expect(page.locator('.surface-key')).to_have_count(3)
   page.get_by_role('button',name='Control surface',exact=True).click();expect(page.locator('#panel')).to_be_hidden();page.keyboard.press('Control+s');page.wait_for_function('document.querySelector("#toolbar").getAttribute("aria-busy")!=="true"');page.reload(wait_until='networkidle');expect(page.locator('#panel')).to_be_hidden();page.get_by_role('button',name='Control surface',exact=True).click();expect(page.locator('#panel')).to_be_visible()
   assert page.locator('#toolbar [title="Layout settings"]').count()==0
   assert page.locator('#panel .panel-scale,#panel .panel-columns').count()==0;panel_before=page.locator('#panel').bounding_box();header_before=page.locator('#panel .icon-button').first.bounding_box();key_before=page.locator('.surface-key').first.bounding_box();text_before=float(page.locator('.key-text').first.evaluate('e=>getComputedStyle(e).fontSize').replace('px',''));page.locator('#panel').get_by_role('button',name='Layout settings',exact=True).click();popover=page.locator('.shell-popover');scale=popover.get_by_label('Surface scale (%)',exact=True);columns=popover.get_by_label('Columns per row',exact=True);expect(scale).to_be_visible();expect(columns).to_be_visible();assert scale.evaluate('e=>e.tagName')=='SELECT';assert page.get_by_label('Surface name',exact=True).count()==0;scale.select_option('2');frame();panel_scaled=page.locator('#panel').bounding_box();header_scaled=page.locator('#panel .icon-button').first.bounding_box();key_scaled=page.locator('.surface-key').first.bounding_box();text_scaled=float(page.locator('.key-text').first.evaluate('e=>getComputedStyle(e).fontSize').replace('px',''));assert abs(panel_scaled['width']-panel_before['width'])<.2 and abs(panel_scaled['height']-panel_before['height'])<.2;assert abs(header_scaled['width']-header_before['width'])<.2;assert abs(key_scaled['width']-key_before['width'])<.2 and abs(key_scaled['height']-key_before['height'])<.2;assert abs(text_scaled/text_before-2)<.05;body=page.locator('.panel-body');assert body.evaluate('e=>e.scrollWidth===e.clientWidth&&e.scrollHeight===e.clientHeight');columns.select_option('3');frame();page.get_by_role('button',name='Close settings',exact=True).click();page.evaluate('audcore.appearance.setScale(2)');frame();assert abs(page.locator('#panel .icon-button').first.bounding_box()['width']/header_scaled['width']-2)<.05;assert page.locator('.button-grid').evaluate('e=>getComputedStyle(e).gridTemplateColumns.split(" ").length')==3
