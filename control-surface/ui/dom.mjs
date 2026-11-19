@@ -65,8 +65,87 @@ const paths = {
   undo: "M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6",
   resize: "m10 21 11-11M16 21l5-5",
 };
+const svgNamespace = "http://www.w3.org/2000/svg";
+const assetIcons = new Map();
+// Close has no replacement; the colorful Audcore menu mark is always inline.
+const assetNames = Object.keys(paths).filter(
+  (name) => name !== "close" && name !== "recLabel",
+);
+const pathAttributes = new Set([
+  "d",
+  "fill",
+  "fill-rule",
+  "clip-rule",
+  "stroke",
+  "stroke-width",
+  "stroke-linecap",
+  "stroke-linejoin",
+]);
+let iconLoad;
+
+export function loadIcons() {
+  return (iconLoad ??= Promise.all(
+    assetNames.map(async (name) => {
+      try {
+        const url = new URL(`../assets/${name}.svg`, import.meta.url);
+        const response = await fetch(url);
+        if (!response.ok) return;
+        const { documentElement: svg } = new DOMParser().parseFromString(
+          await response.text(),
+          "image/svg+xml",
+        );
+        if (svg.localName !== "svg" || svg.namespaceURI !== svgNamespace)
+          return;
+
+        // Only copy the static path geometry and paint used by these assets.
+        if (![...svg.children].every((node) => node.localName === "path"))
+          return;
+        const paint = (value) =>
+          /^(?:none|currentColor|#[0-9a-f]{3,8})$/i.test(value);
+        const shapes = [...svg.children].map((node) =>
+          [...node.attributes].filter(
+            ({ name, value }) =>
+              pathAttributes.has(name) &&
+              (!["fill", "stroke"].includes(name) || paint(value)),
+          ),
+        );
+        if (!shapes.length) return;
+        const template = document.createElementNS(svgNamespace, "svg");
+        template.setAttribute(
+          "viewBox",
+          svg.getAttribute("viewBox") || "0 0 24 24",
+        );
+        template.setAttribute(
+          "fill",
+          paint(svg.getAttribute("fill"))
+            ? svg.getAttribute("fill")
+            : "currentColor",
+        );
+        if (paint(svg.getAttribute("stroke")))
+          template.setAttribute("stroke", svg.getAttribute("stroke"));
+        for (const attrs of shapes) {
+          const node = document.createElementNS(svgNamespace, "path");
+          for (const { name, value } of attrs) node.setAttribute(name, value);
+          template.append(node);
+        }
+        assetIcons.set(name, template);
+      } catch {
+        // A missing or unreadable asset must not block the skin's first frame.
+      }
+    }),
+  ));
+}
 export function icon(name) {
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const asset = assetIcons.get(name === "recLabel" ? "record" : name);
+  if (asset) {
+    const svg = asset.cloneNode(true);
+    svg.setAttribute("width", "20");
+    svg.setAttribute("height", "20");
+    svg.setAttribute("aria-hidden", "true");
+    if (name === "recLabel") svg.setAttribute("viewBox", "0 4 24 16");
+    return svg;
+  }
+  const svg = document.createElementNS(svgNamespace, "svg");
   for (const [k, v] of Object.entries({
     viewBox: name === "recLabel" ? "0 0 40 20" : "0 0 24 24",
     width: 20,

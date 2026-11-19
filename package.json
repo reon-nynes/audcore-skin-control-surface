@@ -1,0 +1,11 @@
+{
+  "name": "audcore-control-surface-tools",
+  "private": true,
+  "scripts": {
+    "package:skin": "node tools/package-skin.mjs",
+    "test": "node --test"
+  },
+  "devDependencies": {
+    "fflate": "0.8.3"
+  }
+}

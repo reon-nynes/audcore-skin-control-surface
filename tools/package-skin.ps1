@@ -1,6 +1,11 @@
 param([Parameter(Mandatory)][string]$SourceDirectory, [Parameter(Mandatory)][string]$Destination)
 $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path -LiteralPath $SourceDirectory).Path
+if ($source -eq (Join-Path (Split-Path -Parent $PSScriptRoot) 'control-surface')) {
+  node (Join-Path $PSScriptRoot 'package-skin.mjs') $Destination
+  if ($LASTEXITCODE -ne 0) { throw 'Node skin packaging failed.' }
+  return
+}
 $manifestPath = Join-Path $source 'manifest.json'
 if (!(Test-Path -LiteralPath $manifestPath -PathType Leaf)) { throw 'Skin manifest.json is missing.' }
 $manifest = Get-Content -LiteralPath $manifestPath -Raw | ConvertFrom-Json

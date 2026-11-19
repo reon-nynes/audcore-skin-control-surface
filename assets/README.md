@@ -1,0 +1,35 @@
+# Skin icons
+
+The skin uses the SVGs in this directory in the matching controls. The table records the files sourced from [Coolicons by Kryston Schwarze](https://github.com/krystonschwarze/coolicons/tree/802d7a831eb3e978b742d3b3e3bf974441e70d80) (MIT; see `LICENSE`). The supplied `record.svg` is used for REC, and `polarity.svg` is available for future use.
+
+The colorful Audcore menu mark stays inline and does not use `mixer.svg`. Close has no approved asset, so it retains the existing inline cross. The operation-order buttons retain their text arrows because no up/down SVGs are supplied. Most Coolicons use the regular line variant; transport Play/Pause use filled glyphs.
+
+| Local file         | Source under `icons/svg/`                |
+| ------------------ | ---------------------------------------- |
+| `dock.svg`         | `line/regular/panel-right.svg`           |
+| `edit.svg`         | `line/regular/pencil.svg`                |
+| `export.svg`       | `line/regular/upload.svg`                |
+| `float.svg`        | `line/regular/picture-in-picture.svg`    |
+| `full.svg`         | `line/regular/fullscreen.svg`            |
+| `grip.svg`         | `line/regular/drag-vertical.svg`         |
+| `import.svg`       | `line/regular/download.svg`              |
+| `keyboard.svg`     | `line/regular/keyboard.svg`              |
+| `lightning.svg`    | `line/regular/zap.svg`                   |
+| `link.svg`         | `line/regular/link.svg`                  |
+| `lock.svg`         | `line/regular/lock.svg`                  |
+| `mixer.svg`        | `line/regular/slider-vertical-2.svg`     |
+| `mute.svg`         | `line/regular/volume-off.svg`            |
+| `new.svg`          | `line/regular/file-plus.svg`             |
+| `open.svg`         | `line/regular/folder-open.svg`           |
+| `pause.svg`        | `fill/regular/pause.svg`                 |
+| `play.svg`         | `fill/regular/play.svg`                  |
+| `plus.svg`         | `line/regular/plus.svg`                  |
+| `redo.svg`         | `line/regular/redo.svg`                  |
+| `resize.svg`       | `line/regular/move-diagonal-2.svg`       |
+| `save.svg`         | `line/regular/save.svg`                  |
+| `settings.svg`     | `line/regular/settings.svg`              |
+| `spacer.svg`       | `line/regular/distribute-horizontal.svg` |
+| `tracks.svg`       | `line/regular/eye.svg`                   |
+| `tracksHidden.svg` | `line/regular/eye-off.svg`               |
+| `undo.svg`         | `line/regular/undo.svg`                  |
+| `volume.svg`       | `line/regular/volume-high.svg`           |

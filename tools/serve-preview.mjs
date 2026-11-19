@@ -11,6 +11,7 @@ const types = {
   ".css": "text/css",
   ".json": "application/json",
   ".png": "image/png",
+  ".svg": "image/svg+xml",
 };
 const server = http.createServer(async (req, res) => {
   try {
@@ -21,6 +22,9 @@ const server = http.createServer(async (req, res) => {
     if (name === "/dev/preview-bridge.mjs") {
       base = path.join(root, "tools");
       relative = "preview-bridge.mjs";
+    } else if (name.startsWith("/assets/")) {
+      base = path.join(root, "assets");
+      relative = name.slice(8);
     } else if (name.startsWith("/fixtures/")) {
       base = fixtures;
       relative = name.slice(10);
@@ -49,6 +53,9 @@ const server = http.createServer(async (req, res) => {
     res.end("Not found");
   }
 });
-server.listen(54700, "127.0.0.1", () =>
-  console.log("Preview (simulated bridge): http://127.0.0.1:54700/"),
+const port = Number(process.env.AUDCORE_PREVIEW_PORT || 54700);
+server.listen(port, "127.0.0.1", () =>
+  console.log(
+    `Preview (simulated bridge): http://127.0.0.1:${server.address().port}/`,
+  ),
 );

@@ -1063,7 +1063,7 @@ export function mountMixer(
         ),
         record,
         iconButton(
-          "mute",
+          c.muted ? "mute" : "volume",
           t("{name} mute", { name: c.name }),
           () => send({ kind: "channel.mute", channel: c.id, value: !c.muted }),
           {

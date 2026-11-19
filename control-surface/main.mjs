@@ -18,7 +18,7 @@ import { mountEditor } from "./editor/view.mjs";
 import { mountNotices } from "./ui/notices.mjs";
 import { mountShell } from "./ui/shell.mjs";
 import { createFileActions } from "./ui/files.mjs";
-import { el, iconButton } from "./ui/dom.mjs";
+import { el, iconButton, loadIcons } from "./ui/dom.mjs";
 import { setLanguage, getLanguage, t } from "./ui/i18n.mjs";
 import { uiScale } from "./ui/scale.mjs";
 import {
@@ -281,6 +281,7 @@ if (!host) {
       adapter,
       store,
       renderFirstFrame: async () => {
+        const iconsReady = loadIcons();
         setLanguage(
           store.getState().raw?.i18n?.language || host.i18n?.getLanguage(),
         );
@@ -520,6 +521,7 @@ if (!host) {
         await resources.add(
           adapter.subscribeMeters((frame) => mixer.updateMeters(frame)),
         );
+        await iconsReady;
         persist();
         render();
         await document.fonts.ready;

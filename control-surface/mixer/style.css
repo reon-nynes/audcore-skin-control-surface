@@ -785,18 +785,9 @@
   height: var(--icon-size);
 }
 .spacer-handle svg {
-  display: none;
-}
-.spacer-handle::after {
-  content: "";
-  display: block;
   width: 16px;
-  height: 1px;
-  border-radius: 1px;
-  background: currentColor;
-  box-shadow:
-    0 -4px currentColor,
-    0 4px currentColor;
+  height: 16px;
+  pointer-events: none;
 }
 .mixer-spacer:hover .spacer-handle,
 .spacer-handle:focus-visible,
