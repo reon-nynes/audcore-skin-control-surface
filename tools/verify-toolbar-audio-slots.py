@@ -207,7 +207,8 @@ def zero_send_channel(page):
     load_project(page, project, "zero-sends.audctl")
     strip = page.locator(f'.channel-strip[data-channel="{channel["id"]}"]')
     assert strip.locator(".send-row").count() == 0
-    assert strip.locator(".send-virtual .add-send").count() > 0
+    assert strip.locator(".send-virtual > .send-empty").count() == 1
+    assert strip.locator(".send-virtual .add-send").count() == 1
     assert strip.locator(".send-content > .send-empty").count() == 0
 
 
@@ -218,8 +219,38 @@ def populated_send_channel(page):
     load_project(page, project, "populated-sends.audctl")
     strip = page.locator(f'.channel-strip[data-channel="{channel["id"]}"]')
     assert strip.locator(".send-row").count() == 1
-    assert strip.locator(".send-virtual .add-send").count() > 0
+    assert strip.locator(".send-virtual > .send-empty").count() == 1
+    assert strip.locator(".send-virtual .add-send").count() == 1
     assert strip.locator(".send-content > .send-empty").count() == 0
+
+
+def leading_send_slot_survives_overflow(page):
+    project = project_fixture(page)
+    channel = next(channel for channel in channels(page) if len(channel["sends"]) == 1)
+    project["channels"][channel["id"]]["sendSlots"] = [channel["sends"][0]]
+    load_project(page, project, "overflowing-sends.audctl")
+    strip = page.locator(f'.channel-strip[data-channel="{channel["id"]}"]')
+    send_list = strip.locator(".send-list")
+    send_list.evaluate("e => { e.style.maxHeight = '24px'; e.style.flex = 'none'; }")
+    send_list.locator(".send-content").evaluate("e => { e.style.height = '120px'; }")
+    frame(page)
+    slot = send_list.locator(".send-virtual > .send-empty")
+    assert slot.count() == 1
+    bounds = slot.bounding_box()
+    list_bounds = send_list.bounding_box()
+    details = send_list.evaluate(
+        """e => ({
+          list: e.getBoundingClientRect().toJSON(),
+          virtual: e.querySelector('.send-virtual').getBoundingClientRect().toJSON(),
+          slot: e.querySelector('.send-empty')?.getBoundingClientRect().toJSON(),
+          virtualFlex: getComputedStyle(e.querySelector('.send-virtual')).flex,
+        })"""
+    )
+    assert bounds and bounds["height"] > 0, details
+    assert list_bounds
+    assert bounds["y"] >= list_bounds["y"] - 1
+    assert bounds["y"] + bounds["height"] <= list_bounds["y"] + list_bounds["height"] + 1
+    assert send_list.evaluate("e => e.scrollHeight > e.clientHeight")
 
 
 def saved_send_gaps(page):
@@ -302,6 +333,7 @@ with sync_playwright() as playwright:
     run(browser, "bottom-right audio readout order and persistence", audio_readout)
     run(browser, "zero-send insertion slot without a trailing placeholder", zero_send_channel)
     run(browser, "populated-send leading slot without a trailing placeholder", populated_send_channel)
+    run(browser, "one leading send slot remains visible under overflow", leading_send_slot_survives_overflow)
     run(browser, "explicit interior and trailing send gaps", saved_send_gaps)
     run(browser, "FX delay hover relocation and restoration", delay_hover)
     browser.close()

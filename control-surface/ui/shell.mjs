@@ -402,7 +402,7 @@ export function mountShell(
         { "data-add-spacer": "" },
       ),
       command(
-        state.playing ? "pause" : "play",
+        state.playing ? "play" : "pause",
         state.playing ? "Pause" : "Play",
         () => adapter.bridge.transport.setPlaying(!store.getState().playing),
       ),

@@ -778,11 +778,7 @@ export function mountMixer(
       const stored = [
         ...(p.channels[c.id].sendSlots || c.sends.map((s) => s.discriminator)),
       ];
-      const rows = Math.max(1, Math.ceil(routingBudget / 24));
-      const leading = Math.min(
-        Math.max(0, 128 - stored.length),
-        Math.max(stored.length < 128 ? 1 : 0, rows - stored.length),
-      );
+      const leading = stored.length < 128 ? 1 : 0;
       const sendSlots = [...Array(leading).fill(null), ...stored];
       for (let slot = 0; slot < sendSlots.length; slot++) {
         const virtual = slot < leading;
