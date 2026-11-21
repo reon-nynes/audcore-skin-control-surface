@@ -134,6 +134,11 @@ export function readEvent(event, previous) {
 export function normalizeState(raw, revision, epoch) {
   const channels = new Map();
   const effectsByInstance = new Map();
+  const validEffectId = (id) =>
+    typeof id === "string" &&
+    id.length > 0 &&
+    id.length <= 256 &&
+    !["__proto__", "prototype", "constructor"].includes(id);
   for (const c of raw.channels)
     for (const e of c.rack) {
       if (effectsByInstance.has(e.instance))
@@ -153,6 +158,13 @@ export function normalizeState(raw, revision, epoch) {
     )
       throw Error("Ambiguous channel identity");
     const id = c.chain_uuid;
+    const uuids = new Set();
+    const rack = c.rack.filter((e) => {
+      if (!validEffectId(e.effect_uuid) || uuids.has(e.effect_uuid))
+        return false;
+      uuids.add(e.effect_uuid);
+      return true;
+    });
     channels.set(id, {
       id,
       name:
@@ -172,7 +184,8 @@ export function normalizeState(raw, revision, epoch) {
       fxBypass: !!c.fxBypass,
       alignRight: !!c.align_right,
       identity: c,
-      effects: c.rack.map((e) => ({
+      effectIdentityPending: rack.length !== c.rack.length,
+      effects: rack.map((e) => ({
         instance: e.effect_uuid,
         name: raw.effectLabels?.[e.instance] || e.alias || e.name,
         bypass: !!e.bypass,

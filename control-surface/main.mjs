@@ -66,7 +66,10 @@ if (!host) {
     documentLoading = false,
     storageBlocked = false,
     checking = false,
-    checkAgain = false;
+    checkAgain = false,
+    loadBinding,
+    drainingHistory = false,
+    lastSnapshotRevision;
   let project,
     editing = false,
     transientMode = null,
@@ -137,7 +140,7 @@ if (!host) {
     recorder?.stop();
     editorModel?.close();
     executor?.cancel("Native project changed");
-    actionHistory?.clear();
+    actionHistory?.invalidatePending();
     const draft = documentPersistence.rebind();
     if (draft) {
       const text = JSON.stringify(draft);
@@ -158,7 +161,7 @@ if (!host) {
     schedule();
   };
   const loadNativeSurface = async () => {
-    actionHistory?.clear();
+    const binding = loadBinding;
     documentLoading = true;
     storageBlocked = false;
     const generation = ++surfaceGeneration;
@@ -196,6 +199,10 @@ if (!host) {
     } finally {
       if (generation === surfaceGeneration) {
         documentLoading = false;
+        if (binding && !storageBlocked && binding === loadBinding) {
+          actionHistory?.bindDocument(binding);
+          loadBinding = undefined;
+        }
         schedule();
       }
     }
@@ -208,8 +215,11 @@ if (!host) {
       schedule();
       return;
     }
-    if (JSON.stringify(next.channels) !== JSON.stringify(project.channels))
+    if (JSON.stringify(next.channels) !== JSON.stringify(project.channels)) {
+      const previous = project;
       commitProject(next);
+      actionHistory?.recordDerived(previous, project);
+    }
     schedule();
   };
   const syncEmbeddedDocument = async () => {
@@ -238,7 +248,11 @@ if (!host) {
     }
   };
   const commitProject = (next) => {
-    if (documentLoading || commands?.busy || storageBlocked)
+    if (
+      documentLoading ||
+      (commands?.busy && !drainingHistory) ||
+      storageBlocked
+    )
       throw Error("Waiting for project storage");
     if (next === project) return;
     updateProject(next, (p) => p);
@@ -300,19 +314,29 @@ if (!host) {
             persist();
             return documentPersistence.flush();
           },
-          load: loadNativeSurface,
-          onBusy: (value, kind) => {
+          beforeDispatch: async (kind) => {
+            drainingHistory = true;
+            try {
+              await actionHistory?.idle();
+            } finally {
+              drainingHistory = false;
+            }
+            if (kind !== "save") {
+              surfaceGeneration++;
+              recorder?.stop();
+              editorModel?.close();
+              executor?.cancel("Native project action");
+            }
+          },
+          load: async () => {
+            if (checkAgain) await loadNativeSurface();
+          },
+          onBusy: (value) => {
             if (value) {
               for (const id of ["panel", "editor", "mixer"])
                 document.getElementById(id).inert = true;
               for (const popup of document.querySelectorAll(".shell-popover"))
                 popup.inert = true;
-            }
-            if (value && kind !== "save") {
-              surfaceGeneration++;
-              recorder?.stop();
-              editorModel?.close();
-              executor?.cancel("Native project action");
             }
             document
               .querySelector("#toolbar")
@@ -327,8 +351,8 @@ if (!host) {
           store,
           getProject,
           commitProject,
-          onError: showError,
-          idle: () => executor?.idle(),
+          onStatusChange: schedule,
+          beginRecording: (ownsChange) => recorder?.beginGesture(ownsChange),
           beforeNavigate() {
             if (documentLoading || commands.busy || storageBlocked)
               throw Error("Waiting for project storage");
@@ -380,7 +404,7 @@ if (!host) {
           editorModel.close();
           editing = false;
           executor.cancel("Surface replaced");
-          actionHistory.clear();
+          actionHistory.invalidatePending();
           const previous = project;
           documentLoading = false;
           documentPersistence.rebind();
@@ -412,6 +436,7 @@ if (!host) {
           editProject,
           adapter,
           runHistoryEdit: actionHistory.runEdit,
+          beginHistoryGesture: actionHistory.beginGesture,
           onError: showError,
           onEditSpacer: (id, anchor) => shellView?.openSpacer(id, anchor),
           getGeneration: () => surfaceGeneration,
@@ -494,7 +519,7 @@ if (!host) {
           }),
         );
         await resources.add(
-          store.subscribe(({ before, after, reason, error }) => {
+          store.subscribe(({ before, after, reason, error, hostEvent }) => {
             if (reason === "gap" && !error?.transient)
               showError(error || Error("Waiting for audcore state"));
             if (reason === "gap") {
@@ -502,12 +527,21 @@ if (!host) {
               return;
             }
             if (after.ready) {
+              if (reason === "snapshot") lastSnapshotRevision = after.revision;
+              // 4317 publishes a loaded snapshot followed by a document change.
+              // Resync alone supplies only the snapshot.
+              const loaded =
+                hostEvent?.documentLoaded === true ||
+                (hostEvent?.type === "change" &&
+                  hostEvent.key === "document" &&
+                  lastSnapshotRevision === after.revision - 1);
+              if (loaded) loadBinding = {};
               const changedName =
                 before.raw?.document?.name !== after.raw?.document?.name;
               const boundary =
-                reason === "snapshot" || changedName || !before.ready;
+                reason === "snapshot" || loaded || changedName || !before.ready;
               if (boundary) beginDocumentTransition();
-              if (commands.busy) {
+              if (commands.busy && !drainingHistory) {
                 checkAgain = true;
               } else if (boundary) {
                 syncEmbeddedDocument().catch(showError);

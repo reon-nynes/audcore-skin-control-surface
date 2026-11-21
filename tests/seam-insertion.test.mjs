@@ -4,6 +4,28 @@ import { state } from "./helpers/host.mjs";
 import { createProject } from "../control-surface/project/model.mjs";
 import { createMixerActions } from "../control-surface/mixer/actions.mjs";
 import { reconcileMixer } from "../control-surface/mixer/model.mjs";
+import { normalizeState } from "../control-surface/host/adapter.mjs";
+import { validateProject } from "../control-surface/project/codec.mjs";
+
+test("main-mix picker patch without an effect UUID never invalidates saved slots", () => {
+  const before = state(),
+    raw = structuredClone(before.raw);
+  const channel = raw.channels.find((c) => c.purpose === "mix");
+  const project = createProject(before);
+  project.channels[channel.chain_uuid].fxSlots.push(null, null);
+  const slots = [...project.channels[channel.chain_uuid].fxSlots];
+  const { effect_uuid, ...provisional } = channel.rack[0];
+  channel.rack.push({ ...provisional, instance: 999 });
+  const pending = normalizeState(raw, before.revision + 1, before.epoch);
+  const interim = reconcileMixer(project, pending);
+  assert.deepEqual(interim.channels[channel.chain_uuid].fxSlots, slots);
+  assert.doesNotThrow(() => validateProject(interim));
+  channel.rack.at(-1).effect_uuid = "selected";
+  const confirmed = normalizeState(raw, before.revision + 2, before.epoch);
+  const next = reconcileMixer(interim, confirmed);
+  assert.ok(next.channels[channel.chain_uuid].fxSlots.includes("selected"));
+  assert.doesNotThrow(() => validateProject(next));
+});
 function harness(kind = "effect") {
   const host = state(),
     c = [...host.channels.values()].find((c) =>

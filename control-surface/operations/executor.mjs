@@ -38,12 +38,11 @@ export function createExecutor({
         )
           throw Error(cancelReason);
       };
-      const run = async () => {
+      const run = async (edit) => {
         let applied = 0,
           total = 0,
           unknown = 0,
-          opened = false,
-          bundle;
+          opened = false;
         try {
           check();
           if (!button) throw Error("Button is missing");
@@ -66,25 +65,30 @@ export function createExecutor({
               throw Error(`Operation unavailable in this host: ${op.kind}`);
             resolveOperation(op, store.getState());
           }
-          bundle = actionHistory?.beginBundle(current, ops);
-          await adapter.beginEdit?.();
-          opened = true;
+          if (!edit) {
+            await adapter.beginEdit?.();
+            opened = true;
+          }
           for (const op of ops) {
             check();
             const target = resolveOperation(op, store.getState());
             unknown = 1;
-            await adapter.execute(op, target);
+            if (edit) await edit.operation(op);
+            else await adapter.execute(op, target);
             unknown = 0;
             applied++;
           }
           check();
-          if (button.type === "toggle")
-            commitProject({
-              ...getProject(),
-              buttons: getProject().buttons.map((b) =>
+          if (button.type === "toggle") {
+            const latch = (project) => ({
+              ...project,
+              buttons: project.buttons.map((b) =>
                 b.id === buttonId ? { ...b, state: nextState } : b,
               ),
             });
+            if (edit) edit.project(latch);
+            else commitProject(latch(getProject()));
+          }
           return { applied, total };
         } catch (cause) {
           const error = new Error(
@@ -105,12 +109,12 @@ export function createExecutor({
           } catch (error) {
             onError(error);
             throw error;
-          } finally {
-            if (bundle) actionHistory.endBundle(bundle);
           }
         }
       };
-      const result = tail.catch(() => {}).then(run);
+      const result = actionHistory
+        ? actionHistory.runEdit(run)
+        : tail.catch(() => {}).then(() => run());
       tail = result;
       return result;
     },

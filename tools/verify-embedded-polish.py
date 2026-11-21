@@ -18,7 +18,7 @@ with sync_playwright() as p:
   node=page.locator('.routing-divider').first;a=node.bounding_box();page.mouse.move(a['x']+12,a['y']+2);page.mouse.down()
   for delta in [-220,-100,0,130,200]:
    page.mouse.move(a['x']+12,a['y']+delta,steps=3)
-   result=page.locator('.channel-strip').evaluate_all('es=>es.flatMap(e=>["fx","send"].map(k=>{const r=e.querySelector(`.${k}-list`),c=e.querySelector(`.${k}-content`);return {k,available:r.clientHeight,actual:c.offsetHeight,scroll:r.scrollHeight}}))')
+   result=page.locator('.channel-strip').evaluate_all('es=>es.flatMap(e=>["fx","send"].map(k=>{const r=e.querySelector(`.${k}-list`),c=e.querySelector(`.${k}-content`),insert=r.querySelector(`.${k}-empty`)?.offsetHeight||0;return {k,available:r.clientHeight,actual:c.offsetHeight+insert,scroll:r.scrollHeight}}))')
    assert all(r['scroll']<=r['available']+1 for r in result if r['actual']<=r['available']),result
   page.mouse.up();frame();footer=page.locator('.channel-footer').first;assert footer.evaluate('e=>{const r=e.getBoundingClientRect();return document.elementFromPoint(r.x+r.width/2,r.y+r.height/2)?.closest(".channel-footer")===e}')
  def hover(page,frame):
@@ -34,7 +34,7 @@ with sync_playwright() as p:
   for size in [{'width':1100,'height':750},{'width':320,'height':240}]:
    page.set_viewport_size(size);page.evaluate('previewHost.notify({level:"recording_saved",name:"Saved recording.wav",token:12})');frame();box=page.locator('#notices').bounding_box();assert abs(box['x']+box['width']/2-size['width']/2)<.6
  def keys(page,frame):
-  page.keyboard.press('Control+z');page.keyboard.press('Control+y');page.keyboard.press('Control+Shift+z');page.keyboard.press('Control+p');frame();methods=page.evaluate('previewHost.calls.map(c=>c.method)');assert 'history.undo' in methods and methods.count('history.redo')==2 and 'performance.open' in methods
+  page.keyboard.press('Control+z');page.keyboard.press('Control+y');page.keyboard.press('Control+Shift+z');page.keyboard.press('Control+p');frame();methods=page.evaluate('previewHost.calls.map(c=>c.method)');assert 'history.undo' not in methods and 'history.redo' not in methods and 'performance.open' in methods
   page.get_by_role('button',name='Add button',exact=True).click();field=page.get_by_label('Button text',exact=True);field.fill('Text edit');before=page.evaluate('previewHost.calls.length');field.press('Control+z');assert page.evaluate('previewHost.calls.length')==before,'text undo must stay in the field'
   page.evaluate('document.dispatchEvent(new KeyboardEvent("keydown",{key:"s",ctrlKey:true,repeat:true,bubbles:true,cancelable:true}))');frame();assert not page.evaluate('previewHost.calls.some(c=>c.method==="document.save")'),'held shortcuts must not repeat native commands'
   field.press('Control+s');page.wait_for_function('document.querySelector("#toolbar").getAttribute("aria-busy")!=="true"');assert page.evaluate('previewHost.calls.filter(c=>c.method==="document.save").length')==1

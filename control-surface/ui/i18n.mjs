@@ -68,6 +68,10 @@ const messages = {
     ],
   "New project": ["新建工程", "新規プロジェクト"],
   Undo: ["撤销", "元に戻す"],
+  "Skin edits can no longer be undone. Restart the skin.": [
+    "皮肤编辑已无法撤销。请重新加载皮肤。",
+    "スキンの編集を元に戻せません。スキンを再起動してください。",
+  ],
   Redo: ["重做", "やり直す"],
   "Control surface": ["控制面板", "コントロールサーフェス"],
   "Switch to light mode": ["切换到浅色模式", "ライトモードに切り替え"],

@@ -750,14 +750,11 @@
     background-color 100ms ease,
     color 100ms ease;
 }
-.fx-empty.with-delay {
-  height: 50px;
-  min-height: 50px;
-}
-.fx-empty.delay-hover {
-  overflow: visible;
+.fx-empty > :is(.add-effect, .fx-delay) {
+  grid-area: 1 / 1;
 }
 .fx-delay {
+  pointer-events: none;
   display: flex;
   align-items: center;
   justify-content: center;
@@ -768,6 +765,9 @@
   color: var(--muted);
   font-variant-numeric: tabular-nums;
   user-select: none;
+}
+.fx-empty:is(:hover, :focus-within) > .fx-delay {
+  visibility: hidden;
 }
 .fx-delay svg {
   width: 12px;

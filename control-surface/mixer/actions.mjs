@@ -5,6 +5,10 @@ import {
   reconcileMixer,
 } from "./model.mjs";
 import { createEpochGuard } from "../host/store.mjs";
+import {
+  rackExpectation,
+  trackOrderExpectation,
+} from "../operations/history.mjs";
 import { mixerItems, planMixerItemDrop } from "./presentation.mjs";
 const pluginKey = (e) =>
   JSON.stringify([
@@ -15,13 +19,77 @@ const pluginKey = (e) =>
   ]);
 export function createMixerActions({
   store,
-  adapter,
+  adapter: host,
   getProject,
-  editProject,
+  editProject: updateProject,
   getGeneration,
+  runEdit,
 }) {
   const guard = createEpochGuard(store),
     waiters = new Set();
+  function mutationTools(edit) {
+    if (!edit) return { adapter: host, editProject: updateProject };
+    const rack = (channel, key, action, id, index, invoke, picker) =>
+      edit.native(
+        rackExpectation(channel, key, action, id, index, picker),
+        invoke,
+      );
+    return {
+      editProject: edit.project,
+      adapter: {
+        addEffect: (channel) =>
+          rack(
+            channel,
+            "effects",
+            "add",
+            null,
+            undefined,
+            () => host.addEffect(channel),
+            true,
+          ),
+        openMenu: (kind, args) =>
+          rack(
+            args.target,
+            "sends",
+            "add",
+            null,
+            undefined,
+            () => host.openMenu(kind, args),
+            true,
+          ),
+        moveEffect: (target, index) =>
+          rack(target.channel, "effects", "move", target.instance, index, () =>
+            host.moveEffect(target, index),
+          ),
+        moveSend: (target, index) =>
+          rack(target.channel, "sends", "move", target.send, index, () =>
+            host.moveSend(target, index),
+          ),
+        removeEffect: (target) =>
+          rack(
+            target.channel,
+            "effects",
+            "remove",
+            target.instance,
+            undefined,
+            () => host.removeEffect(target),
+          ),
+        removeSend: (target) =>
+          rack(target.channel, "sends", "remove", target.send, undefined, () =>
+            host.removeSend(target),
+          ),
+        copyEffect: (source, target, index) =>
+          rack(target, "effects", "add", null, index, () =>
+            host.copyEffect(source, target, index),
+          ),
+        setSendValue: edit.sendValue,
+        reorderTracks: (order) =>
+          edit.native(trackOrderExpectation(order), () =>
+            host.reorderTracks(order),
+          ),
+      },
+    };
+  }
   function lease(payload) {
     const valid = guard.capture();
     return () => {
@@ -97,7 +165,8 @@ export function createMixerActions({
     Object.hasOwn(node.dataset, "targetAlignRight")
       ? node.dataset.targetAlignRight === "true"
       : undefined;
-  async function moveHorizontal(payload, beforeKey, targetAlignRight) {
+  async function moveHorizontal(payload, beforeKey, targetAlignRight, edit) {
+    const { adapter, editProject } = mutationTools(edit);
     const check = lease(payload);
     check();
     const state = store.getState(),
@@ -137,8 +206,9 @@ export function createMixerActions({
       }));
     }
   }
-  return {
-    async insert(payload, anchor) {
+  const actions = {
+    async insert(payload, anchor, edit) {
+      const { adapter, editProject } = mutationTools(edit);
       const check = lease(payload);
       check();
       const source = store.getState().channels.get(payload.channel);
@@ -291,7 +361,8 @@ export function createMixerActions({
         return false;
       }
     },
-    async remove(payload) {
+    async remove(payload, edit) {
+      const { adapter, editProject } = mutationTools(edit);
       const check = lease(payload);
       check();
       const channel = store.getState().channels.get(payload.channel);
@@ -322,7 +393,8 @@ export function createMixerActions({
         return p;
       });
     },
-    async selectEffect({ channel, instance }) {
+    async selectEffect({ channel, instance }, edit) {
+      const { adapter, editProject } = mutationTools(edit);
       const initial = store.getState(),
         source = initial.channels.get(channel),
         original = structuredClone(
@@ -497,7 +569,8 @@ export function createMixerActions({
         throw error;
       }
     },
-    async selectSend({ channel, send }, anchor) {
+    async selectSend({ channel, send }, anchor, edit) {
+      const { adapter, editProject } = mutationTools(edit);
       const initial = store.getState(),
         source = initial.channels.get(channel),
         old = structuredClone(
@@ -665,7 +738,8 @@ export function createMixerActions({
         throw error;
       }
     },
-    async keyboard(payload, direction) {
+    async keyboard(payload, direction, edit) {
+      const { adapter } = mutationTools(edit);
       if (horizontal(payload)) {
         const keys = mixerItems(getProject(), store.getState()).map(
             (i) =>
@@ -685,6 +759,8 @@ export function createMixerActions({
         return moveHorizontal(
           payload,
           keys[index + (direction > 0 ? 2 : -1)] || null,
+          undefined,
+          edit,
         );
       }
       const check = lease(payload);
@@ -710,7 +786,8 @@ export function createMixerActions({
       check();
       // Reconciliation already applies the native order to the occupied slots.
     },
-    async drop(payload, node) {
+    async drop(payload, node, edit) {
+      const { adapter, editProject } = mutationTools(edit);
       const check = lease(payload);
       check();
       const state = store.getState(),
@@ -720,6 +797,7 @@ export function createMixerActions({
           payload,
           keyForNode(state, node),
           alignmentForNode(node),
+          edit,
         );
       const source = state.channels.get(payload.channel),
         target = state.channels.get(targetId),
@@ -824,5 +902,17 @@ export function createMixerActions({
       for (const cancel of [...waiters]) cancel();
       guard.dispose();
     },
+  };
+  if (!runEdit) return actions;
+  return {
+    ...actions,
+    ...Object.fromEntries(
+      Object.entries(actions)
+        .filter(([method]) => !["canDrop", "dispose"].includes(method))
+        .map(([method, invoke]) => [
+          method,
+          (...args) => runEdit((edit) => invoke(...args, edit)),
+        ]),
+    ),
   };
 }

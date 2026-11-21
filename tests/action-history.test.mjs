@@ -1,7 +1,11 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { createActionHistory } from "../control-surface/operations/history.mjs";
+import {
+  createActionHistory,
+  rackExpectation,
+} from "../control-surface/operations/history.mjs";
 import { createExecutor } from "../control-surface/operations/executor.mjs";
+import { createRecorder } from "../control-surface/operations/recorder.mjs";
 import {
   createProject,
   createButton,
@@ -13,7 +17,8 @@ function setup(type = "toggle", options = {}) {
     past = [],
     future = [],
     start,
-    groups = 0;
+    groups = 0,
+    closes = 0;
   const listeners = new Set(),
     c = [...host.channels.keys()][0],
     button = createButton(type);
@@ -37,6 +42,7 @@ function setup(type = "toggle", options = {}) {
       f({
         before,
         after: host,
+        reason: "change",
         hostEvent: {
           type,
           changes: type === "patch" ? { graph: {} } : undefined,
@@ -49,11 +55,19 @@ function setup(type = "toggle", options = {}) {
   };
   const adapter = {
     capabilities: {},
+    classifyHistoryEvent: (event) =>
+      event?.type === "verified-forward" ? "forward" : undefined,
     beginEdit: async () => {
       start = structuredClone(host);
       groups++;
     },
     endEdit: async () => {
+      closes++;
+      if (
+        JSON.stringify([...start.channels]) ===
+        JSON.stringify([...host.channels])
+      )
+        return;
       past.push(start);
       future = [];
     },
@@ -97,6 +111,13 @@ function setup(type = "toggle", options = {}) {
     getProject: () => project,
     commitProject,
     idle: options.idle,
+    beginRecording: (ownsChange) => recorder.beginGesture(ownsChange),
+    beforeNavigate: () => recorder.stop(),
+  });
+  const recorder = createRecorder({
+    store,
+    getProject: () => project,
+    commitProject,
   });
   const executor = createExecutor({
     adapter,
@@ -118,6 +139,8 @@ function setup(type = "toggle", options = {}) {
     },
     setHost: publish,
     groups: () => groups,
+    closes: () => closes,
+    recorder,
     replaceContext: () => {
       project = { ...project, id: "replacement" };
       publish({ ...host, epoch: host.epoch + 1 });
@@ -128,7 +151,7 @@ function setup(type = "toggle", options = {}) {
       past.push(structuredClone(host));
       const next = structuredClone(host);
       next.channels.get(c).gainDb = -12;
-      publish(next);
+      publish(next, "verified-forward");
     },
   };
 }
@@ -268,13 +291,16 @@ test("one undo or redo restores the native order and sparse slot layout together
     return p;
   });
   const moved = [...order.slice(1), null, order[0]];
-  await s.history.runEdit(async () => {
+  await s.history.runEdit(async (edit) => {
     const next = structuredClone(s.host());
     next.channels
       .get(channel.id)
       .effects.push(next.channels.get(channel.id).effects.shift());
-    s.setHost(next);
-    s.edit((p) => {
+    await edit.native(
+      { inspect: (_, after) => (after === next ? "applied" : "unexpected") },
+      () => s.setHost(next),
+    );
+    edit.project((p) => {
       p.channels[channel.id].fxSlots = moved;
       return p;
     });
@@ -311,7 +337,7 @@ test("a fresh button edit discards the previously undone native redo", async () 
   assert.equal(s.host().channels.get(channel).gainDb, 0);
 });
 
-test("undo can reach older Audcore edits without losing redo for a skin edit", async () => {
+test("skin history stops at the untracked Audcore boundary", async () => {
   const s = setup(),
     channel = [...s.host().channels.keys()][0];
   await s.manual();
@@ -322,9 +348,121 @@ test("undo can reach older Audcore edits without losing redo for a skin edit", a
   });
   await s.history.undo();
   await s.history.undo();
-  assert.equal(s.host().channels.get(channel).gainDb, 0);
-  await s.history.redo();
   assert.equal(s.host().channels.get(channel).gainDb, -12);
   await s.history.redo();
   assert.equal(s.project().buttons[0].text, "Later skin edit");
+});
+
+test("an ambiguous graph restoration never replays a local latch", async () => {
+  const s = setup(),
+    before = s.host();
+  await s.executor.press(s.button.id);
+  s.setHost(before, "patch");
+  assert.equal(s.project().buttons[0].state, true);
+  assert.deepEqual(s.history.getStatus(), {
+    disabled: true,
+    canUndo: false,
+    canRedo: false,
+  });
+  let calls = 0;
+  s.adapter.bridge.history.undo = s.adapter.bridge.history.redo = async () =>
+    calls++;
+  s.history.invalidatePending();
+  await s.history.undo();
+  await s.history.redo();
+  assert.equal(calls, 0);
+  assert.equal(s.history.getStatus().disabled, true);
+  s.history.bindDocument({});
+  assert.equal(s.history.getStatus().disabled, false);
+});
+
+test("a project-only runEdit never opens a native edit group", async () => {
+  const s = setup();
+  await s.history.runEdit((edit) =>
+    edit.project((p) => ({ ...p, name: "Local" })),
+  );
+  assert.equal(s.project().name, "Local");
+  assert.equal(s.groups(), 0);
+  await s.history.undo();
+  assert.notEqual(s.project().name, "Local");
+  await s.history.redo();
+  assert.equal(s.project().name, "Local");
+});
+
+test("a recorded drag drains once and restores both gain and macro", async () => {
+  const s = setup("normal"),
+    channel = [...s.host().channels.keys()][0];
+  s.button.actions = [];
+  s.recorder.start({ buttonId: s.button.id, list: "actions" });
+  s.history.beginGesture().finish();
+  assert.equal(s.groups(), 0);
+  const group = s.history.beginGesture();
+  const op = { id: "gain", kind: "channel.gain", channel };
+  for (const value of [-2, -3, -9])
+    group.write((edit) => edit.operation({ ...op, value }));
+  const finished = group.finish();
+  assert.equal(group.finish(), finished);
+  await finished;
+  assert.deepEqual([s.groups(), s.closes()], [1, 1]);
+  assert.deepEqual(
+    s.project().buttons[0].actions.map((op) => op.value),
+    [-9],
+  );
+  await s.history.undo();
+  assert.equal(s.host().channels.get(channel).gainDb, 0);
+  assert.deepEqual(s.project().buttons[0].actions, []);
+  await s.history.redo();
+  assert.equal(s.host().channels.get(channel).gainDb, -9);
+  assert.deepEqual(
+    s.project().buttons[0].actions.map((op) => op.value),
+    [-9],
+  );
+});
+
+test("a confirmed native add survives a rejected skin placement", async () => {
+  const s = setup(),
+    channel = [...s.host().channels.keys()][0];
+  const original = structuredClone(s.host().channels.get(channel).effects);
+  const inserting = s.history.runEdit(async (edit) => {
+    await edit.native(
+      rackExpectation(channel, "effects", "add", null, undefined, true),
+      async () => {
+        const draft = structuredClone(s.host());
+        draft.channels.get(channel).effectIdentityPending = true;
+        s.setHost(draft, "patch");
+        setImmediate(() => {
+          assert.equal(s.closes(), 0);
+          const identified = structuredClone(s.host()),
+            rack = identified.channels.get(channel);
+          rack.effectIdentityPending = false;
+          rack.effects.push({ ...rack.effects[0], instance: "selected" });
+          s.setHost(identified, "patch");
+        });
+      },
+    );
+    edit.project(() => {
+      throw Error("Placement rejected");
+    });
+  });
+  await assert.rejects(inserting, /Placement rejected/);
+  assert.equal(s.history.getStatus().canUndo, true);
+  assert.equal(s.closes(), 1);
+  await s.history.undo();
+  assert.deepEqual(s.host().channels.get(channel).effects, original);
+});
+
+test("split native replay waits for the final state before restoring the latch", async () => {
+  const s = setup();
+  await s.executor.press(s.button.id);
+  const originalUndo = s.adapter.bridge.history.undo;
+  s.adapter.bridge.history.undo = async () => {
+    const intermediate = structuredClone(s.host());
+    intermediate.channels.values().next().value.gainDb = 0;
+    s.setHost(intermediate, "patch");
+    assert.equal(s.project().buttons[0].state, true);
+    await originalUndo();
+  };
+  await s.history.undo();
+  assert.equal(s.project().buttons[0].state, false);
+  assert.equal(s.history.getStatus().disabled, false);
 });

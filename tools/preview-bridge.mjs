@@ -158,7 +158,7 @@ export async function bootPreview() {
         persistDocument();
         raw.document = { name: "Untitled" };
         calls.push({ method: "document.new" });
-        emit("snapshot", { state: structuredClone(raw) });
+        emit("snapshot", { state: structuredClone(raw), documentLoaded: true });
       },
     },
     performance: {
@@ -368,7 +368,9 @@ export async function bootPreview() {
       persistDocument();
       raw.document = { name };
       if (channels) raw.channels = structuredClone(channels);
-      emit("snapshot", { state: structuredClone(raw) });
+      past = [];
+      future = [];
+      emit("snapshot", { state: structuredClone(raw), documentLoaded: true });
     },
     notify(event) {
       for (const f of notifications) f(event);

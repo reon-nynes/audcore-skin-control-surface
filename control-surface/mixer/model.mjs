@@ -1,6 +1,8 @@
 export function reconcileMixer(project, hostState) {
   const next = structuredClone(project);
   for (const [id, c] of hostState.channels) {
+    // A picker can publish the new rack before assigning its persistent UUID.
+    if (c.effectIdentityPending && next.channels[id]) continue;
     const effectIds = new Set(c.effects.map((e) => e.instance));
     if (next.channels[id])
       for (const instance of [...next.channels[id].fxSlots])

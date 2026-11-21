@@ -47,6 +47,12 @@ export function mountShell(
     }
   };
   const popover = el("aside", { class: "shell-popover", hidden: true });
+  const historyWarning = el("div", {
+    class: "history-warning",
+    role: "status",
+    "aria-atomic": "true",
+    hidden: true,
+  });
   root.parentElement.append(popover);
   const closeLayout = () => {
     popup = null;
@@ -364,8 +370,9 @@ export function mountShell(
         Number.isFinite(rate) && rate > 0
           ? String(Number(rate.toFixed(1)))
           : "—";
-    const command = (glyph, label, action) =>
-      iconButton(glyph, t(label), () => safe(action));
+    const history = actionHistory.getStatus();
+    const command = (glyph, label, action, disabled = false) =>
+      iconButton(glyph, t(label), () => safe(action), { disabled });
     const input = el("input", {
       type: "file",
       accept: ".audctl,application/json",
@@ -382,8 +389,18 @@ export function mountShell(
         document.activeElement?.blur();
         return projectCommands.run("save");
       }),
-      command("undo", "Undo", () => actionHistory.undo()),
-      command("redo", "Redo", () => actionHistory.redo()),
+      command(
+        "undo",
+        "Undo",
+        () => actionHistory.undo(),
+        !history.canUndo || projectCommands.busy || !state.ready,
+      ),
+      command(
+        "redo",
+        "Redo",
+        () => actionHistory.redo(),
+        !history.canRedo || projectCommands.busy || !state.ready,
+      ),
       iconButton("plus", t("Add channel"), (e) =>
         safe(() =>
           adapter.openMenu("AddChannel", {
@@ -460,6 +477,16 @@ export function mountShell(
       existingReadout = footer?.querySelector(".sample-rate");
     if (existingReadout) existingReadout.replaceWith(readout);
     else footer?.append(readout);
+    if (footer) {
+      if (!historyWarning.isConnected) readout.before(historyWarning);
+      footer.classList.toggle("has-history-warning", history.disabled);
+      historyWarning.hidden = !history.disabled;
+      const message = history.disabled
+        ? t("Skin edits can no longer be undone. Restart the skin.")
+        : "";
+      if (historyWarning.textContent !== message)
+        historyWarning.textContent = message;
+    }
     const currentTheme = appearance.theme === "light" ? "light" : "dark",
       targetTheme = currentTheme === "light" ? "dark" : "light",
       currentScale = Number.isFinite(appearance.scale) ? appearance.scale : 1,

@@ -22,6 +22,20 @@ export function createRecorder({
     session = undefined;
     onStatus({ recording: false, reason });
   };
+  const apply = (project, changes, current) => {
+    for (const change of changes) {
+      if (!current.baselines.has(change.key))
+        current.baselines.set(change.key, change.before);
+      project = authorOperation(project, {
+        buttonId: current.buttonId,
+        list: current.list,
+        operation: { kind: change.kind, ...change.target, value: change.after },
+        before: current.baselines.get(change.key),
+        source: "recorded",
+      });
+    }
+    return project;
+  };
   const unlisten = store.subscribe(({ before, after, reason }) => {
     if (!session) return;
     if (
@@ -83,20 +97,42 @@ export function createRecorder({
       stop("button removed");
       return;
     }
-    for (const change of diffRecordable(before, after, definitions)) {
-      if (!session.baselines.has(change.key))
-        session.baselines.set(change.key, change.before);
-      project = authorOperation(project, {
-        buttonId: session.buttonId,
-        list: session.list,
-        operation: { kind: change.kind, ...change.target, value: change.after },
-        before: session.baselines.get(change.key),
-        source: "recorded",
-      });
+    const changes = diffRecordable(before, after, definitions);
+    if (session.gesture?.ownsChange()) {
+      const updates = session.gesture.updates;
+      for (const change of changes) {
+        const first = updates.get(change.key);
+        updates.set(
+          change.key,
+          first ? { ...first, after: change.after } : change,
+        );
+      }
+      return;
     }
+    project = apply(project, changes, session);
     if (project !== getProject()) commitProject(project);
   });
   return {
+    beginGesture(ownsChange) {
+      const current = session;
+      if (!current) return;
+      const group = (current.gesture = { ownsChange, updates: new Map() });
+      const discard = () => {
+        if (current.gesture === group) current.gesture = undefined;
+      };
+      return {
+        commit(edit) {
+          if (session !== current || current.gesture !== group) return;
+          discard();
+          const changes = [...group.updates.values()].filter(
+            (c) => c.before !== c.after,
+          );
+          if (changes.length)
+            edit.project((project) => apply(project, changes, current));
+        },
+        discard,
+      };
+    },
     start({ buttonId, list }) {
       stop("restart");
       const state = store.getState(),

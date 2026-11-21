@@ -2,6 +2,7 @@ export function createProjectCommands({
   document,
   flush,
   load,
+  beforeDispatch = () => {},
   onBusy = () => {},
 }) {
   let active;
@@ -16,6 +17,7 @@ export function createProjectCommands({
         return Promise.reject(Error("Unknown project action"));
       onBusy(true, kind);
       active = (async () => {
+        await beforeDispatch(kind);
         await flush(kind);
         await document[kind]();
         if (kind !== "save") await load();

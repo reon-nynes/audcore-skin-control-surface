@@ -232,6 +232,30 @@ button[aria-pressed="true"].selected {
   margin-left: auto;
   gap: 12px;
 }
+.shortcut-help.has-history-warning {
+  flex: 0 0 auto;
+  min-height: 24px;
+  gap: 10px;
+}
+.history-warning {
+  min-width: 0;
+  padding: 3px 0;
+  color: var(--danger);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  line-height: 1.2;
+}
+@media (max-width: 720px) {
+  .has-history-warning .shortcut-hints {
+    display: none;
+  }
+  .has-history-warning .history-warning {
+    margin-left: auto;
+  }
+  .shortcut-help.has-history-warning .sample-rate {
+    margin-left: 0;
+  }
+}
 .status {
   position: absolute;
   z-index: 60;

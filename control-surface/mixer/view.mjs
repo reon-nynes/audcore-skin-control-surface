@@ -7,7 +7,6 @@ import {
 import { windowDragHandler } from "../ui/window-drag.mjs";
 import { t } from "../ui/i18n.mjs";
 import { el, icon, iconButton, surfaceScale } from "../ui/dom.mjs";
-import { resolveOperation } from "../operations/catalog.mjs";
 import { createMixerDrag } from "./drag.mjs";
 import { createMixerActions } from "./actions.mjs";
 import { normalizeMeters, meterFraction } from "./meters.mjs";
@@ -19,7 +18,8 @@ export function mountMixer(
     getProject,
     editProject,
     adapter,
-    runHistoryEdit = (edit) => edit(() => {}),
+    runHistoryEdit,
+    beginHistoryGesture,
     onError = () => {},
     onEditSpacer = () => {},
     getGeneration = () => 0,
@@ -73,8 +73,7 @@ export function mountMixer(
   }
   let disposed = false,
     gesture = false,
-    queue = Promise.resolve(),
-    gestureLease = () => false;
+    liveEdit;
   const safe = (action) => {
     try {
       return Promise.resolve(
@@ -85,19 +84,10 @@ export function mountMixer(
       return Promise.resolve();
     }
   };
-  const send = (op) => {
-    try {
-      return safe(
-        adapter.execute(
-          { ...op, id: "mixer" },
-          resolveOperation({ ...op, id: "mixer" }, store.getState()),
-        ),
-      );
-    } catch (error) {
-      onError(error);
-      return Promise.resolve();
-    }
-  };
+  const send = (op) =>
+    safe(() =>
+      runHistoryEdit((edit) => edit.operation({ ...op, id: "mixer" })),
+    );
   const menu = (kind, target, node) =>
     safe(() =>
       adapter.openMenu(kind, { target, anchor: node.getBoundingClientRect() }),
@@ -108,6 +98,7 @@ export function mountMixer(
     getProject,
     editProject,
     getGeneration,
+    runEdit: runHistoryEdit,
   });
   const drag = createMixerDrag(root, {
     onError,
@@ -116,8 +107,8 @@ export function mountMixer(
       root.setAttribute("aria-busy", String(value));
       if (!value) render();
     },
-    onDrop: (...args) => runHistoryEdit(() => actions.drop(...args)),
-    onKeyboard: (...args) => runHistoryEdit(() => actions.keyboard(...args)),
+    onDrop: actions.drop,
+    onKeyboard: actions.keyboard,
     canDrop: actions.canDrop,
   });
   const removals = new Set();
@@ -140,7 +131,7 @@ export function mountMixer(
   }
   function insertAt(payload, anchor) {
     const bounds = anchor.getBoundingClientRect();
-    safe(() => runHistoryEdit(() => actions.insert(payload, bounds)));
+    safe(() => actions.insert(payload, bounds));
   }
   function addSlotButton(payload, virtual) {
     const effect = payload.kind === "effect";
@@ -162,7 +153,7 @@ export function mountMixer(
     node.onclick = (event) => {
       // Mouse clicks are handled on pointerdown/up. Keep keyboard and touch activation.
       if (!event.detail || ["touch", "pen"].includes(event.pointerType))
-        safe(() => apply(!current));
+        safe(() => runHistoryEdit((edit) => apply(!current, edit)));
     };
     node.onpointerdown = (event) => {
       if (
@@ -223,11 +214,11 @@ export function mountMixer(
           return;
         }
         safe(() =>
-          runHistoryEdit(async (check) => {
+          runHistoryEdit(async (edit) => {
             for (const entry of seen.values()) {
               if (!valid() || getGeneration() !== generation) return;
-              check();
-              await entry.apply(value);
+              edit.check();
+              await entry.apply(value, edit);
             }
           }),
         ).finally(() => {
@@ -301,12 +292,10 @@ export function mountMixer(
         const key = `${payload.kind}:${payload.channel}:${payload.id}`;
         if (removals.has(key)) return;
         removals.add(key);
-        safe(() => runHistoryEdit(() => actions.remove(payload))).finally(
-          () => {
-            removals.delete(key);
-            render();
-          },
-        );
+        safe(() => actions.remove(payload)).finally(() => {
+          removals.delete(key);
+          render();
+        });
       },
       true,
     );
@@ -382,13 +371,10 @@ export function mountMixer(
     const write = (next) => {
       value = Math.round(Math.max(-60, Math.min(6, next)) * 10) / 10;
       node.textContent = `${value.toFixed(1)} dB`;
-      const valid = gestureLease,
-        db = value;
-      queue = queue
-        .then(() =>
-          valid() ? adapter.setSendValue(target, "level", db) : undefined,
-        )
-        .catch(onError);
+      const db = value;
+      liveEdit
+        ?.write((edit) => edit.sendValue(target, "level", db))
+        ?.catch(() => {});
     };
     node.onpointerdown = (e) => {
       if (e.button !== 0) return;
@@ -412,12 +398,14 @@ export function mountMixer(
         node.removeEventListener("pointermove", move);
         node.removeEventListener("pointerup", finish);
         node.removeEventListener("pointercancel", finish);
+        node.removeEventListener("lostpointercapture", finish);
         node.classList.remove("dragging");
         if (dragged) end();
       };
       node.addEventListener("pointermove", move);
       node.addEventListener("pointerup", finish);
       node.addEventListener("pointercancel", finish);
+      node.addEventListener("lostpointercapture", finish);
     };
     node.onclick = () => {
       if (dragged) {
@@ -492,25 +480,22 @@ export function mountMixer(
             (e.shiftKey ? 0.1 : 1),
       );
     };
-    node.onkeyup = end;
+    node.onkeyup = (event) => {
+      if (event.key.startsWith("Arrow")) end();
+    };
     node.onblur = end;
   }
   function begin() {
     if (gesture) return;
     gesture = true;
-    gestureLease = epochGuard.capture();
-    const valid = gestureLease;
-    queue = queue
-      .then(() => (valid() ? adapter.beginEdit() : undefined))
-      .catch(onError);
+    liveEdit = beginHistoryGesture();
   }
   function end() {
-    if (!gesture) return;
+    if (!liveEdit) return;
     gesture = false;
-    queue = queue
-      .then(() => adapter.endEdit())
-      .catch(onError)
-      .then(render);
+    const group = liveEdit;
+    liveEdit = undefined;
+    safe(() => group.finish()).then(render);
   }
   function render() {
     if (
@@ -623,13 +608,14 @@ export function mountMixer(
       const slots = p.channels[c.id].fxSlots,
         firstTrailingFx = slots.findLastIndex((id) => id !== null) + 1,
         delay = fxDelay(c, state.raw),
-        requiredFx = Math.max(
-          slots.length,
-          firstTrailingFx + (delay ? 2 : 1),
-        );
+        requiredFx = Math.max(slots.length, firstTrailingFx + 1);
       const fxCount = Math.min(
         128,
-        Math.max(requiredFx, Math.ceil(routingBudget / 32)),
+        Math.max(
+          requiredFx,
+          delay ? firstTrailingFx + 2 : 0,
+          Math.ceil(routingBudget / 32),
+        ),
       );
       for (let i = 0; i < fxCount; i++) {
         const container = i < requiredFx ? fxContent : fxVirtual;
@@ -655,7 +641,7 @@ export function mountMixer(
             dot,
             { channel: c.id, id: `fx:${instance}` },
             effect.bypass,
-            (value) => {
+            (value, edit) => {
               const latest = store
                 .getState()
                 .channels.get(c.id)
@@ -668,10 +654,7 @@ export function mountMixer(
                 instance,
                 value,
               };
-              return adapter.execute(
-                op,
-                resolveOperation(op, store.getState()),
-              );
+              return edit.operation(op);
             },
           );
           const name = el("button", {
@@ -682,11 +665,7 @@ export function mountMixer(
               if (!event.ctrlKey) return;
               event.preventDefault();
               event.stopPropagation();
-              safe(() =>
-                runHistoryEdit(() =>
-                  actions.selectEffect({ channel: c.id, instance }),
-                ),
-              );
+              safe(() => actions.selectEffect({ channel: c.id, instance }));
             },
             onDblclick: () =>
               safe(() => adapter.openEffectEditor({ channel: c.id, instance })),
@@ -741,38 +720,33 @@ export function mountMixer(
           });
           gap.append(addSlotButton(insertion("effect", i), i >= requiredFx));
           if (delay && i === firstTrailingFx) {
-            const findNextGap = () =>
-                fxContent.querySelector(`.fx-empty[data-slot="${i + 1}"]`),
-              indicator = el(
-                "div",
-                {
-                  class: `fx-delay${delay.high ? " high" : ""}`,
-                  "aria-label": t(
-                    delay.ignored
-                      ? "FX delay: {delay} (compensation ignored)"
-                      : "FX delay: {delay}",
-                    { delay: delay.text },
-                  ),
-                  title: delay.ignored
-                    ? t("Delay compensation ignored")
-                    : undefined,
-                },
-                [delay.text, delay.ignored ? icon("lightning") : null],
-              );
-            gap.classList.add("with-delay");
+            const indicator = el(
+              "div",
+              {
+                class: `fx-delay${delay.high ? " high" : ""}`,
+                "aria-label": t(
+                  delay.ignored
+                    ? "FX delay: {delay} (compensation ignored)"
+                    : "FX delay: {delay}",
+                  { delay: delay.text },
+                ),
+                title: delay.ignored
+                  ? t("Delay compensation ignored")
+                  : undefined,
+              },
+              [delay.text, delay.ignored ? icon("lightning") : null],
+            );
             gap.append(indicator);
             gap.addEventListener("pointerenter", () => {
-              const nextGap = findNextGap();
-              if (!nextGap?.isConnected) return;
-              nextGap.classList.add("with-delay", "delay-hover");
-              nextGap.append(indicator);
+              const next = fx.querySelector(`.fx-empty[data-slot="${i + 1}"]`);
+              if (!next) return;
+              const row = next.getBoundingClientRect(),
+                clip = fx.getBoundingClientRect();
+              if (row.top >= clip.top && row.bottom <= clip.bottom + 0.5)
+                next.append(indicator);
             });
             gap.addEventListener("pointerleave", () => {
-              const nextGap = findNextGap();
-              if (!gap.isConnected) return;
-              indicator.classList.remove("delay-hover");
-              gap.append(indicator);
-              nextGap?.classList.remove("with-delay", "delay-hover");
+              if (gap.isConnected) gap.append(indicator);
             });
           }
           container.append(gap);
@@ -850,13 +824,13 @@ export function mountMixer(
           enable,
           { channel: c.id, id: `send:${s.discriminator}`, send: true },
           !s.enabled,
-          (bypassed) => {
+          (bypassed, edit) => {
             const current = store
               .getState()
               .channels.get(c.id)
               ?.sends.find((send) => send.discriminator === s.discriminator);
             if (!current || current.enabled === !bypassed) return;
-            return adapter.setSendValue(
+            return edit.sendValue(
               {
                 channel: c.id,
                 send: s.discriminator,
@@ -875,11 +849,9 @@ export function mountMixer(
         label.onclick = () => {
           const bounds = label.getBoundingClientRect();
           safe(() =>
-            runHistoryEdit(() =>
-              actions.selectSend(
-                { channel: c.id, send: s.discriminator },
-                bounds,
-              ),
+            actions.selectSend(
+              { channel: c.id, send: s.discriminator },
+              bounds,
             ),
           );
         };
@@ -959,20 +931,21 @@ export function mountMixer(
       fader.onpointerdown = begin;
       fader.onpointerup = end;
       fader.onpointercancel = end;
+      fader.onlostpointercapture = end;
       fader.onblur = end;
       fader.onkeydown = (e) => {
-        if (e.key.startsWith("Arrow")) begin();
+        if (/^(Arrow|Home|End|Page)/.test(e.key)) begin();
       };
-      fader.onkeyup = end;
+      fader.onkeyup = (e) => {
+        if (/^(Arrow|Home|End|Page)/.test(e.key)) end();
+      };
       fader.oninput = () => {
         const value = Number(fader.value);
         gain.textContent = value.toFixed(1);
-        const valid = gestureLease;
-        queue = queue.then(() =>
-          valid()
-            ? send({ kind: "channel.gain", channel: c.id, value })
-            : undefined,
-        );
+        const op = { id: "mixer", kind: "channel.gain", channel: c.id, value };
+        if (liveEdit)
+          liveEdit.write((edit) => edit.operation(op))?.catch(() => {});
+        else send(op);
       };
       fader.ondblclick = () =>
         send({ kind: "channel.gain", channel: c.id, value: 0 });
