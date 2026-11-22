@@ -33,6 +33,7 @@ function graph(state) {
     name: c.identity.name,
     mode: c.identity.channel_mode,
     link: c.identity.link_group,
+    muteGroup: c.identity.mute_group,
     source: c.identity.source_uuid,
     icon: c.identity.icon,
     color: c.identity.color,
@@ -50,7 +51,12 @@ function graph(state) {
       e.instance,
       e.bypass,
       e.wet,
-      e.primaries?.map((p) => [p.id, p.normalized]),
+      // A default primary may arrive after the rack patch or be absent on redo.
+      e.primaries
+        ?.filter((p) => p.normalized !== p.defaultNormalized)
+        .map((p) => [p.id, p.normalized]),
+      e.offline,
+      e.identity.alias,
     ]),
     sends: c.sends.map((s) => [
       s.discriminator,
@@ -62,10 +68,32 @@ function graph(state) {
   }));
 }
 const fingerprint = (state) => JSON.stringify(graph(state));
+const hasPendingEffectIdentity = (state) =>
+  [...state.channels.values()].some((c) => c.effectIdentityPending);
 const authoritative = (event) =>
   ["channel", "channel_batch", "patch", "order", "primary"].includes(
     event?.type,
   );
+
+export function effectMenuExpectation({ channel, instance }) {
+  const find = (rows) =>
+    rows.find((c) => c.id === channel)?.effects.find(([id]) => id === instance);
+  return {
+    // Native toggle patches precede the menu reply; dismissal has no patch.
+    noop: () => true,
+    inspect(before, after, event) {
+      if (!authoritative(event) || hasPendingEffectIdentity(after))
+        return "unexpected";
+      const previous = graph(before), next = graph(after);
+      const old = find(previous), current = find(next);
+      if (!old || !current) return "unexpected";
+      const changed = [1, 4].filter((field) => old[field] !== current[field]);
+      if (changed.length !== 1) return "unexpected";
+      current[changed[0]] = old[changed[0]];
+      return equal(previous, next) ? "applied" : "unexpected";
+    },
+  };
+}
 
 export function rackExpectation(
   channel,
@@ -137,11 +165,49 @@ export function trackOrderExpectation(order) {
   };
 }
 
-// An expectation may ignore only the precise field the command owns.
+function muteExpectation(op) {
+  const seen = new Set();
+  return {
+    native: true,
+    inspect(before, after, event) {
+      const initial = graph(before),
+        next = graph(after);
+      const group = initial.find((c) => c.id === op.channel)?.muteGroup;
+      // Audcore's paired mute groups (A1/A2, etc.) are exclusive on unmute.
+      const pair = /^([A-Z])([12])$/.exec(group);
+      const opposite =
+        !op.value && pair ? pair[1] + (pair[2] === "1" ? "2" : "1") : null;
+      let remaining = false;
+      if (initial.length !== next.length) return "unexpected";
+      for (const [i, row] of initial.entries()) {
+        const current = next[i];
+        const linked = group && row.muteGroup === group;
+        const exclusive = opposite && row.muteGroup === opposite;
+        const desired =
+          row.id === op.channel || linked ? op.value : exclusive ? true : row.muted;
+        if (current.muted === row.muted) {
+          if (seen.has(row.id)) return "unexpected";
+          remaining ||= desired !== row.muted;
+        } else {
+          if (current.muted !== desired || !authoritative(event))
+            return "unexpected";
+          seen.add(row.id);
+        }
+        current.muted = row.muted;
+      }
+      if (!equal(initial, next)) return "unexpected";
+      if (!seen.size) return "pending";
+      return remaining ? "progress" : "applied";
+    },
+  };
+}
+
+// Other expectations may ignore only the precise field the command owns.
 function operationExpectation(
   op,
   read = (state) => readOperationValue(op, state),
 ) {
+  if (op.kind === "channel.mute") return muteExpectation(op);
   const native = !["transport.playing", "channel.recording"].includes(op.kind);
   function mask(state) {
     const rows = graph(state);
@@ -149,7 +215,6 @@ function operationExpectation(
     if (!channel) return rows;
     const field = {
       "channel.gain": "gain",
-      "channel.mute": "muted",
       "channel.solo": "solo",
       "channel.soloSafe": "safe",
       "channel.phase": "phase",
@@ -162,10 +227,7 @@ function operationExpectation(
     if (op.kind === "effect.bypass" && fx) fx[1] = null;
     if (op.kind === "effect.wet" && fx) fx[2] = null;
     if (op.kind === "effect.primary" && fx)
-      fx[3] = fx[3]?.map(([id, value]) => [
-        id,
-        id === op.parameter ? null : value,
-      ]);
+      fx[3] = fx[3]?.filter(([id]) => id !== op.parameter);
     const send = channel.sends.find(
       ([id, target]) => id === op.sendDiscriminator && target === op.sendTarget,
     );
@@ -269,9 +331,7 @@ export function createActionHistory({
     const a = fingerprint(before),
       b = fingerprint(after);
     const owner = active || replaying;
-    const draft = [...after.channels.values()].some(
-      (c) => c.effectIdentityPending,
-    );
+    const draft = hasPendingEffectIdentity(after);
     const graphPatch =
       hostEvent?.type === "patch" &&
       ["channels", "graph", "primary"].some((key) =>
@@ -286,7 +346,7 @@ export function createActionHistory({
     if (evidence === "neutral") return;
     if (!candidate) return;
     if (!owner && evidence === "forward" && a !== b)
-      append({ before: a, after: b, native: true });
+      append({ steps: [{ before: a, after: b, path: [] }] });
     else suspend();
   });
   async function observe(expectation, invoke, owner, check) {
@@ -308,6 +368,10 @@ export function createActionHistory({
         try {
           const next = expectation.inspect(before, after, event);
           if (next === "pending" && outcome === "pending") return;
+          if (next === "progress" && outcome === "pending") {
+            owner.pending.accepted = true;
+            return;
+          }
           outcome = next === "applied" ? next : "unexpected";
         } catch {
           outcome = "unexpected";
@@ -392,25 +456,25 @@ export function createActionHistory({
       verify.current = check.current;
       replaying = {};
       try {
-        if (entry.native) {
-          if (entry[from] !== fingerprint(store.getState()))
+        const steps = entry.steps || [];
+        const undo = direction === "undo";
+        for (const step of undo ? [...steps].reverse() : steps) {
+          if (step[from] !== fingerprint(store.getState()))
             throw Error("History state was not confirmed");
-          const path =
-            direction === "undo"
-              ? [...(entry.path || [])].reverse()
-              : entry.path || [];
+          const path = undo ? [...step.path].reverse() : step.path;
           let progress = -1;
           await observe(
             {
               inspect(_, after, event) {
                 const current = fingerprint(after);
-                if (current === entry[from] && current !== entry[to])
+                if (current === step[from])
                   return progress < 0 ? "pending" : "unexpected";
                 if (!authoritative(event)) return "unexpected";
-                if (current === entry[to]) return "applied";
-                const step = path.indexOf(current, Math.max(0, progress));
-                if (step < 0) return "unexpected";
-                progress = step;
+                if (current === step[to])
+                  return hasPendingEffectIdentity(after) ? "pending" : "applied";
+                const index = path.indexOf(current, Math.max(0, progress));
+                if (index < 0) return "unexpected";
+                progress = index;
                 return "pending";
               },
             },
@@ -433,20 +497,37 @@ export function createActionHistory({
   const transact = (work) =>
     enqueue(async (check) => {
       const transaction = (active = { project: { fields: [], channels: [] } });
-      const before = fingerprint(store.getState()),
-        extras = new Map(),
-        path = [];
-      let opened = false,
-        native = false,
-        netZeroKnown = true;
+      const extras = new Map(),
+        steps = [];
+      let group;
+      async function closeGroup() {
+        if (!group) return;
+        const { before, path, netZeroKnown } = group;
+        group = undefined;
+        try {
+          await adapter.endEdit();
+        } catch (error) {
+          if (check.current()) suspend();
+          throw error;
+        }
+        check();
+        if (!path.length) return;
+        const after = fingerprint(store.getState());
+        // Some hosts omit net-zero edits. Don't guess without a known contract.
+        if (before === after) {
+          if (!netZeroKnown) suspend();
+        } else steps.push({ before, after, path: path.slice(0, -1) });
+      }
       const edit = {
         check,
+        closeNativeGroup: closeGroup,
         async native(expectation, invoke) {
           check();
-          if (!opened && expectation.native !== false) {
+          if (!group && expectation.native !== false) {
+            const before = fingerprint(store.getState());
             try {
               await adapter.beginEdit();
-              opened = true;
+              group = { before, path: [], netZeroKnown: true };
             } catch (error) {
               if (check.current()) suspend();
               throw error;
@@ -456,9 +537,8 @@ export function createActionHistory({
           if (disabled && !expectation.waitWhenDisabled) return invoke();
           const result = await observe(expectation, invoke, transaction, check);
           if (expectation.native !== false && result.applied) {
-            native = true;
-            netZeroKnown &&= expectation.netZero === true;
-            path.push(fingerprint(store.getState()));
+            group.netZeroKnown &&= expectation.netZero === true;
+            group.path.push(fingerprint(store.getState()));
           }
           return result.response;
         },
@@ -519,10 +599,7 @@ export function createActionHistory({
         let recordingError;
         try {
           // Keep the old close ahead of any new begin on this same queue.
-          if (opened) await adapter.endEdit();
-        } catch (error) {
-          if (check.current()) suspend();
-          throw error;
+          await closeGroup();
         } finally {
           active = undefined;
           try {
@@ -535,23 +612,10 @@ export function createActionHistory({
           }
         }
         check();
-        const after = fingerprint(store.getState());
         const project = compactProject(transaction.project);
         const values = [...extras.values()].filter((e) => e.before !== e.after);
-        // Without a native step count this case cannot be replayed safely.
-        if (native && before === after) {
-          if (!netZeroKnown) suspend();
-          native = false;
-        }
-        if (native || project || values.length)
-          append({
-            before,
-            after,
-            native,
-            project,
-            extras: values,
-            path: path.slice(0, -1),
-          });
+        if (steps.length || project || values.length)
+          append({ steps, project, extras: values });
         if (recordingError) throw recordingError;
       }
     });

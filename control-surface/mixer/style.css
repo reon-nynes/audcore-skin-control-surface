@@ -215,15 +215,55 @@
   border-radius: 5px;
   overflow: hidden;
 }
+.meter-rail.stereo {
+  width: 16px;
+  left: 7px;
+  display: grid;
+  grid-template-columns: 1fr 2px 1fr;
+  gap: 1px;
+}
+.meter-peak {
+  position: absolute;
+  inset: 0;
+  z-index: 1;
+}
+.stereo .meter-peak {
+  position: relative;
+  background: color-mix(in srgb, var(--track-color) 73%, transparent)
+    linear-gradient(var(--meter), var(--meter)) top / 100%
+    calc(100% - var(--peak-level, 0%)) no-repeat;
+}
 .meter-fill {
   position: absolute;
-  bottom: 0;
+  bottom: var(--peak-level, 0%);
   left: 0;
   right: 0;
   height: 0;
   background: var(--track-color);
 }
-.meter-rail.clipping .meter-fill {
+.meter-peak.clipping .meter-fill {
+  background: var(--danger);
+}
+.meter-clip,
+.meter-clip:hover {
+  position: absolute;
+  z-index: 2;
+  left: 5px;
+  top: 0;
+  width: 20px;
+  height: 14px;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  background: transparent;
+}
+.meter-clip::before {
+  content: "";
+  display: block;
+  width: 12px;
+  height: 6px;
+  margin: auto;
   background: var(--danger);
 }
 .channel-tools {
@@ -515,6 +555,10 @@
 .fx-virtual {
   display: block;
 }
+.fx-content > .fx-empty:last-child {
+  height: 24px;
+  min-height: 24px;
+}
 .send-virtual {
   display: flex;
   flex-direction: column;
@@ -526,6 +570,10 @@
 .meter-rms {
   position: absolute;
   inset: 0 2px;
+}
+.stereo .meter-rms {
+  position: relative;
+  inset: auto;
 }
 .meter-rms-fill {
   position: absolute;
@@ -707,6 +755,7 @@
 }
 .slot-insert.above.edge {
   top: 0;
+  height: 12px;
 }
 .slot-insert.below.edge {
   bottom: 0;
@@ -724,6 +773,9 @@
   width: 12px;
   height: 12px;
   pointer-events: none;
+}
+.slot-insert.below.edge svg {
+  top: calc(50% - 2px);
 }
 .mixer[data-dragging] .slot-insert {
   pointer-events: none;
@@ -766,13 +818,14 @@
   font-variant-numeric: tabular-nums;
   user-select: none;
 }
-.fx-empty:is(:hover, :focus-within) > .fx-delay {
+.fx-empty:is(:hover, :has(> .add-effect:focus-visible)) > .fx-delay {
   visibility: hidden;
 }
 .fx-delay svg {
-  width: 12px;
-  height: 12px;
+  width: 14px;
+  height: 14px;
   color: var(--accent);
+  fill: currentColor;
 }
 .fx-delay.high {
   color: var(--danger);

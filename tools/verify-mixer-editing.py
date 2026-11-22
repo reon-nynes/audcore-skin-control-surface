@@ -32,7 +32,7 @@ with sync_playwright() as playwright:
     page.evaluate("""channel => {
         const raw = previewHost.getState();
         raw.channels.find(c => c.chain_uuid === channel).ignore_latency = true;
-        previewHost.patch({ channels: raw.channels });
+        previewHost.openDocument([], raw.document?.name, raw.channels);
     }""", channel)
     expect(delay.locator("svg")).to_be_visible()
     expect(delay).to_have_accessible_name("FX delay: 10ms (compensation ignored)")
@@ -106,7 +106,7 @@ with sync_playwright() as playwright:
     expect(strip.locator(".send-name").last).to_have_text(
         page.evaluate("previewHost.getState().channelLabels[8]"))
     page.keyboard.press("Control+z")
-    assert not page.evaluate(send_last)
+    page.wait_for_function(f'!({send_last})')
     page.keyboard.press("Control+y")
     page.wait_for_function(send_last)
 

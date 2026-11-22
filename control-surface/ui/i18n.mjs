@@ -272,6 +272,18 @@ const messages = {
   "{name} bypass": ["{name} 旁通", "{name} バイパス"],
   "{name} gain (dB)": ["{name} 增益 (dB)", "{name} ゲイン (dB)"],
   "{name} level (dBFS)": ["{name} 电平 (dBFS)", "{name} レベル (dBFS)"],
+  "{name} left peak (dBFS)": [
+    "{name} 左声道峰值 (dBFS)",
+    "{name} 左チャンネルピーク (dBFS)",
+  ],
+  "{name} right peak (dBFS)": [
+    "{name} 右声道峰值 (dBFS)",
+    "{name} 右チャンネルピーク (dBFS)",
+  ],
+  "Clear {name} clip indicator": [
+    "清除 {name} 削波指示",
+    "{name} のクリップ表示をクリア",
+  ],
   "{name} shortcut": ["{name} 快捷键", "{name} ショートカット"],
   "{name} recording": ["{name} 录音", "{name} 録音"],
   "{name} mute": ["{name} 静音", "{name} ミュート"],

@@ -11,6 +11,7 @@ import { createMixerDrag } from "./drag.mjs";
 import { createMixerActions } from "./actions.mjs";
 import { normalizeMeters, meterFraction } from "./meters.mjs";
 import { createEpochGuard } from "../host/store.mjs";
+import { effectMenuExpectation } from "../operations/history.mjs";
 export function mountMixer(
   root,
   {
@@ -33,43 +34,61 @@ export function mountMixer(
   );
   let dragging = false;
   const epochGuard = createEpochGuard(store);
+  const clipped = new Set();
   let levels = new Map(),
-    meterEpoch = store.getState().epoch,
+    meterEpoch,
+    meterGeneration,
     meterFrame;
+  function syncMeterContext(state) {
+    const generation = getGeneration();
+    if (
+      state.epoch !== meterEpoch ||
+      generation !== meterGeneration ||
+      !state.ready
+    ) {
+      levels.clear();
+      clipped.clear();
+      meterEpoch = state.epoch;
+      meterGeneration = generation;
+    }
+  }
+  function paintLevel(node, value) {
+    node.setAttribute(
+      "aria-valuenow",
+      String(value > 0 ? Math.max(-60, Math.min(12, 20 * Math.log10(value))) : -60),
+    );
+  }
   function paintMeters() {
-    meterFrame = undefined;
-    const state = store.getState();
-    if (state.epoch !== meterEpoch || !state.ready) levels = new Map();
-    for (const [id, { rail, rms }] of controls) {
-      const peak = levels.get(id)?.peak || 0;
-      rail.querySelector(".meter-fill").style.bottom =
-        `${100 * meterFraction(peak)}%`;
-      rail.querySelector(".meter-fill").hidden = meterFraction(peak) <= 0;
-      const value = levels.get(id)?.rms || 0;
+    syncMeterContext(store.getState());
+    for (const [id, { peaks, rms, rmsFill, clip }] of controls) {
+      const level = levels.get(id);
+      for (const { node, fill, field } of peaks) {
+        const peak = level?.[field] ?? 0;
+        const fraction = meterFraction(peak);
+        node.dataset.peak = String(peak);
+        node.style.setProperty("--peak-level", `${100 * fraction}%`);
+        node.classList.toggle("clipping", peak >= 1);
+        fill.hidden = fraction === 0;
+        paintLevel(node, peak);
+      }
+      const value = level?.rms ?? 0;
       rms.dataset.rms = String(value);
-      rms.setAttribute(
-        "aria-valuenow",
-        String(
-          value > 0 ? Math.max(-60, Math.min(12, 20 * Math.log10(value))) : -60,
-        ),
-      );
-      rms.querySelector(".meter-rms-fill").style.height =
-        `${100 * meterFraction(value)}%`;
-      rail.dataset.peak = String(peak);
-      rail.setAttribute(
-        "aria-valuenow",
-        String(
-          peak > 0 ? Math.max(-60, Math.min(12, 20 * Math.log10(peak))) : -60,
-        ),
-      );
-      rail.classList.toggle("clipping", peak > 1);
+      paintLevel(rms, value);
+      rmsFill.style.height = `${100 * meterFraction(value)}%`;
+      clip.hidden = !clipped.has(id);
     }
   }
   function updateMeters(frame) {
     const state = store.getState();
-    meterEpoch = state.epoch;
+    syncMeterContext(state);
     levels = normalizeMeters(frame, state);
-    if (!meterFrame) meterFrame = requestAnimationFrame(paintMeters);
+    // Keep a peak even if a quieter frame replaces it before the next paint.
+    for (const [id, { peak, peakL, peakR }] of levels)
+      if (Math.max(peak, peakL, peakR) >= 1) clipped.add(id);
+    meterFrame ??= requestAnimationFrame(() => {
+      meterFrame = undefined;
+      paintMeters();
+    });
   }
   let disposed = false,
     gesture = false,
@@ -88,10 +107,17 @@ export function mountMixer(
     safe(() =>
       runHistoryEdit((edit) => edit.operation({ ...op, id: "mixer" })),
     );
-  const menu = (kind, target, node) =>
-    safe(() =>
-      adapter.openMenu(kind, { target, anchor: node.getBoundingClientRect() }),
+  const menu = (kind, target, node) => {
+    const anchor = node.getBoundingClientRect();
+    const open = () => adapter.openMenu(kind, { target, anchor });
+    return safe(() =>
+      kind === "Effect"
+        ? runHistoryEdit((edit) =>
+            edit.native(effectMenuExpectation(target), open),
+          )
+        : open(),
     );
+  };
   const actions = createMixerActions({
     store,
     adapter,
@@ -608,14 +634,11 @@ export function mountMixer(
       const slots = p.channels[c.id].fxSlots,
         firstTrailingFx = slots.findLastIndex((id) => id !== null) + 1,
         delay = fxDelay(c, state.raw),
-        requiredFx = Math.max(slots.length, firstTrailingFx + 1);
+        // Saved trailing gaps remain addressable when visible, but never cause overflow.
+        requiredFx = firstTrailingFx + 1;
       const fxCount = Math.min(
         128,
-        Math.max(
-          requiredFx,
-          delay ? firstTrailingFx + 2 : 0,
-          Math.ceil(routingBudget / 32),
-        ),
+        Math.max(requiredFx, Math.ceil(routingBudget / 32)),
       );
       for (let i = 0; i < fxCount; i++) {
         const container = i < requiredFx ? fxContent : fxVirtual;
@@ -720,34 +743,24 @@ export function mountMixer(
           });
           gap.append(addSlotButton(insertion("effect", i), i >= requiredFx));
           if (delay && i === firstTrailingFx) {
-            const indicator = el(
-              "div",
-              {
-                class: `fx-delay${delay.high ? " high" : ""}`,
-                "aria-label": t(
-                  delay.ignored
-                    ? "FX delay: {delay} (compensation ignored)"
-                    : "FX delay: {delay}",
-                  { delay: delay.text },
-                ),
-                title: delay.ignored
-                  ? t("Delay compensation ignored")
-                  : undefined,
-              },
-              [delay.text, delay.ignored ? icon("lightning") : null],
+            gap.append(
+              el(
+                "div",
+                {
+                  class: `fx-delay${delay.high ? " high" : ""}`,
+                  "aria-label": t(
+                    delay.ignored
+                      ? "FX delay: {delay} (compensation ignored)"
+                      : "FX delay: {delay}",
+                    { delay: delay.text },
+                  ),
+                  title: delay.ignored
+                    ? t("Delay compensation ignored")
+                    : undefined,
+                },
+                [delay.ignored ? icon("lightning") : null, delay.text],
+              ),
             );
-            gap.append(indicator);
-            gap.addEventListener("pointerenter", () => {
-              const next = fx.querySelector(`.fx-empty[data-slot="${i + 1}"]`);
-              if (!next) return;
-              const row = next.getBoundingClientRect(),
-                clip = fx.getBoundingClientRect();
-              if (row.top >= clip.top && row.bottom <= clip.bottom + 0.5)
-                next.append(indicator);
-            });
-            gap.addEventListener("pointerleave", () => {
-              if (gap.isConnected) gap.append(indicator);
-            });
           }
           container.append(gap);
         }
@@ -954,31 +967,48 @@ export function mountMixer(
         { class: "fader-marks" },
         ["0", "12", "24", "36", "48"].map((text) => el("span", { text })),
       );
-      const rail = el(
-        "div",
-        {
-          class: "meter-rail",
-          role: "meter",
-          "aria-label": t("{name} level (dBFS)", { name: c.name }),
-          "aria-valuemin": -60,
-          "aria-valuemax": 12,
-          "aria-valuenow": -60,
+      const stereo = c.identity.channel_mode !== 1; // 1 is the native mono input mode.
+      const rail = el("div", { class: `meter-rail${stereo ? " stereo" : ""}` });
+      const meter = (label, className, fill) =>
+        el(
+          "div",
+          {
+            class: className,
+            role: "meter",
+            "aria-label": t(label, { name: c.name }),
+            "aria-valuemin": -60,
+            "aria-valuemax": 12,
+            "aria-valuenow": -60,
+          },
+          fill,
+        );
+      const peakLabels = stereo
+        ? [
+            ["peakL", "{name} left peak (dBFS)"],
+            ["peakR", "{name} right peak (dBFS)"],
+          ]
+        : [["peak", "{name} level (dBFS)"]];
+      const peaks = peakLabels.map(([field, label]) => {
+        const fill = el("div", { class: "meter-fill", hidden: true });
+        return { field, fill, node: meter(label, "meter-peak", fill) };
+      });
+      const rmsFill = el("div", { class: "meter-rms-fill" });
+      const rms = meter("{name} RMS level (dBFS)", "meter-rms", rmsFill);
+      rail.append(peaks[0].node, rms);
+      if (stereo) rail.append(peaks[1].node);
+      const clipLabel = t("Clear {name} clip indicator", { name: c.name });
+      const clip = el("button", {
+        class: "meter-clip",
+        type: "button",
+        hidden: true,
+        title: clipLabel,
+        "aria-label": clipLabel,
+        onClick: (event) => {
+          clipped.delete(c.id);
+          clip.hidden = true;
+          if (event.detail === 0) fader.focus();
         },
-        el("div", { class: "meter-fill" }),
-      );
-      const rms = el(
-        "div",
-        {
-          class: "meter-rms",
-          role: "meter",
-          "aria-label": t("{name} RMS level (dBFS)", { name: c.name }),
-          "aria-valuemin": -60,
-          "aria-valuemax": 12,
-          "aria-valuenow": -60,
-        },
-        el("div", { class: "meter-rms-fill" }),
-      );
-      rail.prepend(rms);
+      });
       const link = iconButton(
         "link",
         t("{name} link", { name: c.name }),
@@ -1038,7 +1068,7 @@ export function mountMixer(
           },
         ),
       ]);
-      lower.append(rail, fader, marks, gain, db, buttons);
+      lower.append(clip, rail, fader, marks, gain, db, buttons);
       const footer = el("button", {
         class: "channel-footer",
         text: `${c.icon} ${c.name}`,
@@ -1061,7 +1091,7 @@ export function mountMixer(
       });
       strip.append(input, routing, lower, footer);
       root.append(strip);
-      controls.set(c.id, { fader, gain, rail, rms });
+      controls.set(c.id, { fader, gain, peaks, rms, rmsFill, clip });
     }
     root.style.setProperty(
       "--fx-split",
@@ -1089,11 +1119,7 @@ export function mountMixer(
   };
   const routeWheel = (event) => {
     const list = event.target.closest?.(".fx-list, .send-list");
-    if (
-      list &&
-      root.contains(list) &&
-      list.scrollHeight > list.clientHeight + 2
-    )
+    if (list && root.contains(list) && list.scrollHeight > list.clientHeight)
       return;
     const unit =
         event.deltaMode === WheelEvent.DOM_DELTA_LINE

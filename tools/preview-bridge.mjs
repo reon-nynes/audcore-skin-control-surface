@@ -10,7 +10,8 @@ export async function bootPreview() {
   let past = [],
     future = [],
     editStart,
-    editDepth = 0;
+    editDepth = 0,
+    effectMenuAction;
   const historyState = () =>
     structuredClone({
       channels: raw.channels,
@@ -325,7 +326,6 @@ export async function bootPreview() {
     "Recording",
     "Channel",
     "ChannelSettings",
-    "Effect",
     "Send",
     "SendPrimary",
     "AddSend",
@@ -335,6 +335,22 @@ export async function bootPreview() {
     bridge.menu[`open${kind}`] = async (...args) => {
       calls.push({ method: `menu.open${kind}`, args });
     };
+  bridge.menu.openEffect = async (id, instance, rect, identity) => {
+    calls.push({
+      method: "menu.openEffect",
+      args: [id, instance, rect, identity],
+    });
+    const action = effectMenuAction;
+    effectMenuAction = undefined;
+    if (action) {
+      const effect = channel(id).rack.find((e) => e.instance === instance);
+      checkpoint();
+      if (action === "bypass") effect.bypass = !effect.bypass;
+      else effect.offline = action === "offline";
+      emit("patch", { changes: { channels: structuredClone(raw.channels) } });
+    }
+    return null;
+  };
   window.audcore = bridge;
   // Legacy export QA stand-in. Main project files always use native document commands.
   window.showSaveFilePicker = async (options) => ({
@@ -361,6 +377,9 @@ export async function bootPreview() {
   });
   window.previewHost = {
     calls,
+    chooseEffectMenu(action) {
+      effectMenuAction = action;
+    },
     openDocument(entries, name = "Untitled", channels) {
       documentData.clear();
       for (const [key, value] of entries)

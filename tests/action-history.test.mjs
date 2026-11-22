@@ -6,6 +6,8 @@ import {
 } from "../control-surface/operations/history.mjs";
 import { createExecutor } from "../control-surface/operations/executor.mjs";
 import { createRecorder } from "../control-surface/operations/recorder.mjs";
+import { createMixerActions } from "../control-surface/mixer/actions.mjs";
+import { reconcileMixer } from "../control-surface/mixer/model.mjs";
 import {
   createProject,
   createButton,
@@ -126,6 +128,12 @@ function setup(type = "toggle", options = {}) {
     commitProject,
     actionHistory: history,
   });
+  if (options.mixer)
+    store.subscribe(() => {
+      const before = project;
+      project = reconcileMixer(project, host);
+      history.recordDerived(before, project);
+    });
   return {
     history,
     executor,
@@ -138,6 +146,7 @@ function setup(type = "toggle", options = {}) {
       history.recordProject(before, project);
     },
     setHost: publish,
+    store,
     groups: () => groups,
     closes: () => closes,
     recorder,
@@ -170,6 +179,67 @@ test("toggle native bundle undo redo restores audio and latch, including interve
   await s.history.redo();
   assert.equal([...s.host().channels.values()][0].gainDb, -12);
 });
+function linkedMuteToggle(unexpectedField) {
+  const s = setup();
+  const [unlinked, , a1, target, peer, , mix] = [...s.host().channels.keys()];
+  const mute = (channel, value) => ({ id: channel, kind: "channel.mute", channel, value });
+  const gain = (value) => ({ id: mix, kind: "channel.gain", channel: mix, value });
+  s.button.on = [mute(target, true), mute(peer, true), mute(a1, false), gain(-7)];
+  s.button.off = [mute(target, false), mute(peer, false), mute(a1, true), gain(0)];
+  const writes = [];
+  const publish = (id, field, value) => {
+    const next = structuredClone(s.host());
+    next.channels.get(id)[field] = value;
+    s.setHost(next);
+  };
+  s.adapter.execute = async (op) => {
+    writes.push(op);
+    if (op.kind === "channel.gain") publish(mix, "gainDb", op.value);
+    else if (op.channel === a1) publish(a1, "muted", op.value);
+    else {
+      if (!op.value) {
+        publish(a1, "muted", true); // Native exclusivity patch before the target.
+        if (unexpectedField === "rollback") publish(a1, "muted", false);
+        else if (unexpectedField)
+          publish(unlinked, unexpectedField, unexpectedField === "muted" ? true : -4);
+      }
+      publish(target, "muted", op.value);
+      setImmediate(() => publish(peer, "muted", op.value)); // Reply first.
+    }
+  };
+  const values = () => [a1, target, peer, mix].map((id, i) =>
+    s.host().channels.get(id)[i === 3 ? "gainDb" : "muted"]);
+  return { ...s, writes, values };
+}
+test("linked mute toggle waits for the peer and groups Off into one native undo and redo", async () => {
+  const s = linkedMuteToggle();
+  assert.deepEqual(s.values(), [true, false, false, 0]);
+  await s.executor.press(s.button.id);
+  assert.deepEqual(s.values(), [false, true, true, -7]);
+  assert.equal(s.project().buttons[0].state, true);
+  await s.executor.press(s.button.id);
+  assert.deepEqual(s.values(), [true, false, false, 0]);
+  assert.equal(s.project().buttons[0].state, false);
+  assert.equal(s.groups(), 2);
+  assert.equal(s.closes(), 2);
+  assert.deepEqual(s.writes.slice(3).map((op) => op.kind), ["channel.mute", "channel.gain"]);
+  await s.history.undo();
+  assert.deepEqual(s.values(), [false, true, true, -7]);
+  assert.equal(s.project().buttons[0].state, true);
+  await s.history.redo();
+  assert.deepEqual(s.values(), [true, false, false, 0]);
+  assert.equal(s.project().buttons[0].state, false);
+  assert.equal(s.history.getStatus().disabled, false);
+});
+for (const field of ["muted", "gainDb", "rollback"]) {
+  test(`linked mute does not absorb an unexpected ${field} transition`, async () => {
+    const s = linkedMuteToggle(field);
+    await s.executor.press(s.button.id);
+    await assert.rejects(s.executor.press(s.button.id), /0\/4 accepted/);
+    assert.equal(s.history.getStatus().disabled, true);
+    assert.equal(s.project().buttons[0].state, true);
+  });
+}
 test("queued undo and redo cannot reach a replacement document after waiting for executor idle", async () => {
   let release;
   const waiting = new Promise((r) => (release = r)),
@@ -449,6 +519,152 @@ test("a confirmed native add survives a rejected skin placement", async () => {
   assert.equal(s.closes(), 1);
   await s.history.undo();
   assert.deepEqual(s.host().channels.get(channel).effects, original);
+});
+
+for (const kind of ["effect", "send"]) {
+  test(`one ${kind} insert replays both native steps and restores exact slots`, async () => {
+    const s = setup("toggle", { mixer: true });
+    const effect = kind === "effect",
+      list = effect ? "effects" : "sends",
+      key = effect ? "instance" : "discriminator",
+      slots = effect ? "fxSlots" : "sendSlots";
+    const c = [...s.host().channels.values()].find((c) => c[list].length >= 2);
+    const order = () => s.host().channels.get(c.id)[list].map((item) => item[key]);
+    const currentSlots = () => s.project().channels[c.id][slots];
+    const initial = order();
+    const originalSlots = effect
+      ? [null, ...initial, null, null]
+      : [...initial, null, null];
+    s.edit((p) => {
+      p.channels[c.id][slots] = originalSlots;
+      return p;
+    });
+    s.history.clear();
+    const add = async () => {
+      const next = structuredClone(s.host()),
+        items = next.channels.get(c.id)[list];
+      items.push({ ...items[0], [key]: "inserted", ...(effect && { primaries: [] }) });
+      s.setHost(next, "patch");
+      if (effect) {
+        const hydrated = structuredClone(next);
+        hydrated.channels.get(c.id).effects.at(-1).primaries = [
+          { id: "0", normalized: 0.5, defaultNormalized: 0.5 },
+        ];
+        s.setHost(hydrated, "primary");
+      }
+    };
+    const move = async (_, index) => {
+      const next = structuredClone(s.host()),
+        items = next.channels.get(c.id)[list];
+      items.splice(index, 0, items.pop());
+      s.setHost(next, "patch");
+    };
+    const actions = createMixerActions({
+      store: s.store,
+      adapter: { addEffect: add, openMenu: add, moveEffect: move, moveSend: move },
+      getProject: s.project,
+      getGeneration: () => 0,
+      runEdit: s.history.runEdit,
+    });
+    const insert = (slot, baseOrder) => actions.insert({
+      kind,
+      channel: c.id,
+      slot,
+      order: JSON.stringify(baseOrder),
+      generation: 0,
+      epoch: s.host().epoch,
+    }, {});
+    await insert(effect ? 1 : 0, initial);
+    assert.equal(s.groups(), 2, "placement must have its own native boundary");
+    const insertedOrder = effect
+      ? ["inserted", ...initial]
+      : [initial[0], "inserted", ...initial.slice(1)];
+    assert.deepEqual(order(), insertedOrder);
+    const placed = [...currentSlots()];
+    assert.notDeepEqual(placed, originalSlots);
+
+    let undoCalls = 0,
+      redoCalls = 0;
+    const { undo, redo } = s.adapter.bridge.history;
+    s.adapter.bridge.history.undo = async () => {
+      undoCalls++;
+      await undo();
+    };
+    s.adapter.bridge.history.redo = async () => {
+      redoCalls++;
+      await redo();
+      // Audcore can redo the insert without restoring the default primary metadata.
+      if (effect) {
+        const next = structuredClone(s.host());
+        next.channels
+          .get(c.id)
+          .effects.find((item) => item.instance === "inserted").primaries = [];
+        s.setHost(next, "patch");
+      }
+    };
+    await s.history.undo();
+    assert.equal(undoCalls, 2);
+    assert.deepEqual(order(), initial);
+    assert.deepEqual(currentSlots(), originalSlots);
+    assert.equal(s.history.getStatus().canUndo, false);
+    await s.history.redo();
+    assert.equal(redoCalls, 2);
+    assert.deepEqual(order(), insertedOrder);
+    assert.deepEqual(currentSlots(), placed);
+    assert.equal(s.history.getStatus().canRedo, false);
+
+    s.adapter.bridge.history.undo = async () => {
+      undoCalls++;
+      const unexpected = structuredClone(s.host());
+      unexpected.channels.get(c.id).gainDb -= 1;
+      s.setHost(unexpected, "patch");
+    };
+    await assert.rejects(s.history.undo(), /not confirmed/);
+    assert.equal(undoCalls, 3, "never replay the next step after a mismatch");
+    assert.equal(s.history.getStatus().disabled, true);
+    actions.dispose();
+  });
+}
+
+test("FX insertion at the end of the native rack uses only one undo step", async () => {
+  const s = setup("toggle", { mixer: true });
+  const c = [...s.host().channels.values()].find((c) => c.effects.length);
+  const order = c.effects.map((effect) => effect.instance);
+  const actions = createMixerActions({
+    store: s.store,
+    adapter: {
+      async addEffect() {
+        const next = structuredClone(s.host());
+        next.channels.get(c.id).effects.push({ ...c.effects[0], instance: "end" });
+        s.setHost(next, "patch");
+      },
+      moveEffect: () => assert.fail("Already at the requested native index"),
+    },
+    getProject: s.project,
+    getGeneration: () => 0,
+    runEdit: s.history.runEdit,
+  });
+  const originalSlots = [...s.project().channels[c.id].fxSlots];
+  await actions.insert({
+    kind: "effect",
+    channel: c.id,
+    slot: originalSlots.length + 1,
+    order: JSON.stringify(order),
+    generation: 0,
+    epoch: s.host().epoch,
+  }, {});
+  assert.deepEqual(s.project().channels[c.id].fxSlots, [...originalSlots, null, "end"]);
+  assert.equal(s.groups(), 1);
+  let undoCalls = 0;
+  const { undo } = s.adapter.bridge.history;
+  s.adapter.bridge.history.undo = async () => {
+    undoCalls++;
+    await undo();
+  };
+  await s.history.undo();
+  assert.equal(undoCalls, 1);
+  assert.deepEqual(s.project().channels[c.id].fxSlots, originalSlots);
+  actions.dispose();
 });
 
 test("split native replay waits for the final state before restoring the latch", async () => {

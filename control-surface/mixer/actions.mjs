@@ -268,6 +268,10 @@ export function createMixerActions({
       const expectedOrder = [...before];
       expectedOrder.splice(plan.index, 0, added[0]);
       if (plan.index !== fresh.indexOf(added[0])) {
+        // Audcore can commit the picker add separately from its placement.
+        // Separate the native groups deliberately, but keep one skin action.
+        await edit?.closeNativeGroup();
+        check();
         if (effect)
           await adapter.moveEffect(
             { channel: source.id, instance: added[0] },

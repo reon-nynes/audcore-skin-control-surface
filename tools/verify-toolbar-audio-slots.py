@@ -231,6 +231,72 @@ def populated_send_channel(page):
     assert insert.evaluate("e => getComputedStyle(e).height") == "8px"
 
 
+def send_scrollbar_threshold(page):
+    channel = next(channel for channel in channels(page) if len(channel["sends"]) == 1)
+    send_list = page.locator(f'.channel-strip[data-channel="{channel["id"]}"] .send-list')
+    for height, overflow in [(96, 0), (48, 0), (47, 1)]:
+        send_list.evaluate("(e, h) => e.style.height = `${h}px`", height)
+        assert send_list.evaluate("e => e.scrollHeight - e.clientHeight") == overflow, height
+
+
+def fx_scrollbar_threshold(page):
+    channel = next(
+        channel for channel in channels(page)
+        if not channel["fxBypass"] and len(channel["effects"]) == 1
+        and not channel["effects"][0]["bypass"] and not channel["effects"][0]["offline"]
+    )
+    project = project_fixture(page)
+    layout = project["channels"][channel["id"]]
+    layout["fxSlots"] = [None, *layout["fxSlots"], None, None, None, None]
+    load_project(page, project, "sparse-fx.audctl")
+    page.evaluate(
+        """instance => {
+          const state = previewHost.getState();
+          previewHost.patch({
+            audio: { ...state.audio, sampleRate: 48000, running: true },
+            effectInfo: { ...state.effectInfo, [instance]: { latencySamples: 240 } }
+          });
+        }""",
+        channel["effects"][0]["instance"],
+    )
+    fx_list = page.locator(f'.channel-strip[data-channel="{channel["id"]}"] .fx-list')
+    expect(fx_list.locator(".fx-delay")).to_be_visible()
+    # Interior gaps occupy room. Only one compact trailing row affects scrolling.
+    for height, overflow in [(118, 0), (88, 0), (87, 1)]:
+        fx_list.evaluate("(e, h) => e.style.height = `${h}px`", height)
+        assert fx_list.evaluate("e => e.scrollHeight - e.clientHeight") == overflow, height
+    assert fx_list.locator(".fx-content .fx-empty").evaluate_all(
+        "nodes => nodes.map(node => Number(node.dataset.slot))"
+    ) == [0, 2]
+    fx_list.evaluate("e => e.style.height = '118px'")
+    slot = fx_list.locator('.fx-empty[data-slot="2"]')
+    slot.hover()
+    expect(fx_list.locator(".fx-delay")).to_be_hidden()
+    expect(slot.locator(".add-effect svg")).to_have_css("opacity", "1")
+    assert fx_list.evaluate("e => e.scrollHeight - e.clientHeight") == 0
+    page.mouse.move(5, 5)
+    expect(slot.locator(".fx-delay")).to_be_visible()
+    add = slot.get_by_role("button", name="Add effect")
+    add.focus()
+    expect(slot.locator(".fx-delay")).to_be_hidden()
+    expect(add.locator("svg")).to_have_css("opacity", "1")
+    add.press("Enter")
+    page.wait_for_function('previewHost.calls.some(c => c.method === "effect.openBrowser")')
+
+
+def centered_first_fx_insert(page):
+    insert = page.locator(".effect-row .slot-insert.above.edge").first
+    insert.hover()
+    svg = insert.locator("svg").bounding_box()
+    row = insert.locator("..").bounding_box()
+    hit = insert.bounding_box()
+    assert abs(svg["x"] + svg["width"] / 2 - row["x"] - row["width"] / 2) < 1
+    assert abs(svg["y"] + svg["height"] / 2 - hit["y"] - hit["height"] / 2) < 0.5
+    assert svg["y"] >= row["y"] - 0.5, "the FX plus should fit on the first row's top edge"
+    insert.click()
+    page.wait_for_function('previewHost.calls.some(c => c.method === "effect.openBrowser")')
+
+
 def leading_send_slot_survives_overflow(page):
     project = project_fixture(page)
     channel = next(channel for channel in channels(page) if len(channel["sends"]) == 1)
@@ -281,9 +347,11 @@ def delay_hover(page):
     project["channels"][channel["id"]]["fxSlots"] = slots + [None, None]
     load_project(page, project, "delay-hover.audctl")
     page.evaluate(
-        """instance => {
+        """({channel, instance}) => {
           const state = previewHost.getState();
+          state.channels.find(c => c.chain_uuid === channel).ignore_latency = true;
           previewHost.patch({
+            channels: state.channels,
             audio: { ...state.audio, sampleRate: 48000, running: true },
             effectInfo: {
               ...state.effectInfo,
@@ -291,12 +359,16 @@ def delay_hover(page):
             }
           });
         }""",
-        effect["instance"],
+        {"channel": channel["id"], "instance": effect["instance"]},
     )
     frame(page)
     strip = page.locator(f'.channel-strip[data-channel="{channel["id"]}"]')
     delay = strip.locator(".fx-delay")
     expect(delay).to_have_count(1)
+    bolt = delay.locator("svg")
+    expect(bolt).to_have_css("width", "14px")
+    assert bolt.locator("path").evaluate("e => getComputedStyle(e).fill === getComputedStyle(e).color")
+    assert delay.evaluate("e => e.firstChild === e.querySelector('svg')")
     original = delay.evaluate('node => Number(node.closest(".fx-empty").dataset.slot)')
     assert original == len(slots)
     page.wait_for_function("async () => Boolean(await audcore.document.storage.get('surface.v1'))")
@@ -305,16 +377,15 @@ def delay_hover(page):
         channel["id"],
     )
     source = strip.locator(f'.fx-empty[data-slot="{original}"]')
-    target = strip.locator(f'.fx-empty[data-slot="{original + 1}"]')
     before = strip.locator(".effect-row, .fx-empty").evaluate_all(
         "nodes => nodes.map(node => node.dataset.slot)"
     )
     source.hover()
-    expect(target.locator(".fx-delay")).to_have_count(1)
-    assert delay.evaluate('node => Number(node.closest(".fx-empty").dataset.slot)') == original + 1
+    expect(delay).to_be_hidden()
+    expect(source.locator(".fx-delay")).to_have_count(1)
     page.mouse.move(5, 5)
     frame(page)
-    expect(source.locator(".fx-delay")).to_have_count(1)
+    expect(source.locator(".fx-delay")).to_be_visible()
     page.evaluate("previewHost.snapshot()")
     frame(page)
     assert delay.evaluate('node => Number(node.closest(".fx-empty").dataset.slot)') == original
@@ -333,9 +404,12 @@ with sync_playwright() as playwright:
     run(browser, "bottom-right audio readout order and persistence", audio_readout)
     run(browser, "zero-send insertion slot without a trailing placeholder", zero_send_channel)
     run(browser, "populated-send leading slot without a trailing placeholder", populated_send_channel)
+    run(browser, "send scrollbars only below the send stack plus one empty slot", send_scrollbar_threshold)
+    run(browser, "FX scrollbars only below the FX stack plus one empty slot", fx_scrollbar_threshold)
+    run(browser, "centered plus at the top edge of the first FX", centered_first_fx_insert)
     run(browser, "one leading send slot remains visible under overflow", leading_send_slot_survives_overflow)
     run(browser, "explicit interior and trailing send gaps", saved_send_gaps)
-    run(browser, "FX delay hover relocation and restoration", delay_hover)
+    run(browser, "FX delay shares the insert row and preserves saved gaps", delay_hover)
     browser.close()
 
 assert not failures, "\n".join(failures)
