@@ -304,6 +304,12 @@ export function mountPanel(
       iconButton("settings", t("Layout settings"), () => onLayout(), {
         class: "icon-button panel-layout",
       }),
+      iconButton(
+        "close",
+        "Close control surface panel",
+        () => changePanel({ visible: false }),
+        { class: "icon-button panel-close" },
+      ),
     );
     body = el("div", { class: "panel-body" });
     canvas = el("div", { class: "panel-canvas" });

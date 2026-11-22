@@ -32,7 +32,7 @@
   border-bottom: 1px solid var(--border);
   user-select: none;
 }
-.panel-header .panel-layout {
+.panel-header :is(.panel-layout, .panel-close) {
   margin: 2px;
 }
 .panel-controls {

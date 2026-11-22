@@ -204,6 +204,7 @@ const messages = {
   Play: ["播放", "再生"],
   Pause: ["暂停", "一時停止"],
   "Layout settings": ["布局设置", "レイアウト設定"],
+  "Close control surface panel": ["关闭控制界面面板", "コントロールパネルを閉じる"],
   "Edit surface": ["编辑界面", "サーフェスを編集"],
   "Undo surface edit": ["撤销界面编辑", "サーフェスの編集を元に戻す"],
   Minimize: ["最小化", "最小化"],

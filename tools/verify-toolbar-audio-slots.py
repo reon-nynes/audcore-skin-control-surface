@@ -297,6 +297,24 @@ def centered_first_fx_insert(page):
     page.wait_for_function('previewHost.calls.some(c => c.method === "effect.openBrowser")')
 
 
+def close_control_surface_panel(page):
+    project = project_fixture(page)
+    project["panel"]["mode"] = "fullscreen"
+    load_project(page, project, "close-panel.audctl")
+    panel = page.locator("#panel")
+    settings = panel.get_by_role("button", name="Layout settings", exact=True)
+    close = panel.get_by_role("button", name="Close control surface panel", exact=True)
+    assert close.count() == 1, "the panel header needs a close button"
+    assert close.bounding_box()["x"] > settings.bounding_box()["x"]
+    close.click()
+    expect(panel).to_be_hidden()
+    expect(page.locator("#mixer")).to_be_visible()
+    assert not page.evaluate('previewHost.calls.some(c => c.method === "window.close")')
+    page.get_by_role("button", name="Control surface", exact=True).click()
+    expect(panel.get_by_role("button", name="Fill window")).to_have_attribute("aria-pressed", "true")
+    expect(panel.get_by_role("button", name="Key 0")).to_be_visible()
+
+
 def leading_send_slot_survives_overflow(page):
     project = project_fixture(page)
     channel = next(channel for channel in channels(page) if len(channel["sends"]) == 1)
@@ -407,6 +425,7 @@ with sync_playwright() as playwright:
     run(browser, "send scrollbars only below the send stack plus one empty slot", send_scrollbar_threshold)
     run(browser, "FX scrollbars only below the FX stack plus one empty slot", fx_scrollbar_threshold)
     run(browser, "centered plus at the top edge of the first FX", centered_first_fx_insert)
+    run(browser, "panel close beside Layout settings and reopen from toolbar", close_control_surface_panel)
     run(browser, "one leading send slot remains visible under overflow", leading_send_slot_survives_overflow)
     run(browser, "explicit interior and trailing send gaps", saved_send_gaps)
     run(browser, "FX delay shares the insert row and preserves saved gaps", delay_hover)
