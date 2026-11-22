@@ -256,21 +256,6 @@ button[aria-pressed="true"].selected {
     margin-left: 0;
   }
 }
-.status {
-  position: absolute;
-  z-index: 60;
-  bottom: 8px;
-  left: 8px;
-  right: 8px;
-  max-height: 110px;
-  overflow: auto;
-  text-align: left;
-  background: var(--background);
-  border-color: var(--warning);
-  color: var(--warning);
-  font-size: 12px;
-  box-shadow: 0 3px 15px #0008;
-}
 .shell-popover {
   position: absolute;
   top: 38px;
@@ -364,21 +349,6 @@ button[aria-pressed="true"].selected {
   height: 1px;
   margin: 4px 3px;
   background: var(--border);
-}
-.status {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  border: 1px solid var(--warning);
-  padding: 7px 8px;
-}
-.status > span {
-  flex: 1;
-  min-width: 0;
-  overflow-wrap: anywhere;
-}
-.status > .icon-button {
-  flex-shrink: 0;
 }
 ::-webkit-scrollbar {
   width: 7px;
@@ -535,18 +505,21 @@ button[aria-pressed="true"].selected {
   gap: 6px;
   border-top: 1px solid var(--border);
 }
-.status {
-  left: 8px;
-}
-.recording-notice {
+.notice-stack {
   position: absolute;
   z-index: 70;
-  left: 50%;
-  transform: translateX(-50%);
-  width: max-content;
+  inset-inline: 8px;
   top: 8px;
-  max-width: calc(100% - 16px);
-  max-height: calc(100% - 16px);
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 4px;
+  pointer-events: none;
+}
+.notice {
+  width: max-content;
+  max-width: 100%;
+  max-height: min(110px, 40vh);
   overflow: auto;
   display: flex;
   align-items: center;
@@ -556,11 +529,16 @@ button[aria-pressed="true"].selected {
   background: var(--surface);
   box-shadow: 0 5px 16px #0006;
   font-size: 12px;
+  pointer-events: auto;
 }
-.recording-notice > span {
+.notice > span {
   min-width: 0;
   overflow-wrap: anywhere;
 }
-.recording-notice > button {
+.notice > button {
   flex-shrink: 0;
+}
+.error-notice {
+  border-color: var(--warning);
+  color: var(--warning);
 }

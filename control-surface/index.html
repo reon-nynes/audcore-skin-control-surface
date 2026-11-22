@@ -24,20 +24,10 @@
         ></aside>
       </div>
       <footer id="shortcut-help" class="shortcut-help"></footer>
-      <div
-        id="status"
-        class="status"
-        role="status"
-        aria-live="polite"
-        hidden
-      ></div>
-      <div
-        id="notices"
-        class="recording-notice"
-        role="status"
-        aria-live="polite"
-        hidden
-      ></div>
+      <div class="notice-stack">
+        <div id="status" class="notice error-notice" role="status" hidden></div>
+        <div id="notices" class="notice recording-notice" role="status" hidden></div>
+      </div>
     </main>
     <script type="module" src="main.mjs"></script>
   </body>

@@ -16,7 +16,7 @@ import { mountShortcutHelp } from "./mixer/shortcut-help.mjs";
 import { mountPanel } from "./panel/view.mjs";
 import { createEditorModel } from "./editor/model.mjs";
 import { mountEditor } from "./editor/view.mjs";
-import { mountNotices } from "./ui/notices.mjs";
+import { createNoticeState, mountNotices } from "./ui/notices.mjs";
 import { mountShell } from "./ui/shell.mjs";
 import { createFileActions } from "./ui/files.mjs";
 import { el, iconButton, loadIcons } from "./ui/dom.mjs";
@@ -32,12 +32,18 @@ import { mountShortcuts } from "./ui/shortcuts.mjs";
 const host = window.audcore,
   status = document.querySelector("#status"),
   workspace = document.querySelector("#workspace");
-let closeSurface = () => {},
-  lastError;
+let closeSurface = () => {};
 const blockContextMenu = (e) => e.preventDefault();
 document.addEventListener("contextmenu", blockContextMenu);
-function showError(error) {
-  lastError = error;
+const errors = createNoticeState({ onChange: renderError });
+const showError = (error) => errors.show(error);
+function renderError() {
+  const error = errors.get();
+  status.hidden = error === null;
+  if (status.hidden) {
+    status.replaceChildren();
+    return;
+  }
   const text = Number.isInteger(error?.applied)
     ? t("{detail} ({applied}/{total} accepted{unknown})", {
         detail: t(error.cause?.message || error.message),
@@ -46,12 +52,10 @@ function showError(error) {
         unknown: error.unknown ? t(", last command outcome unknown") : "",
       })
     : t(error?.message || String(error));
-  status.hidden = false;
   status.replaceChildren(
     el("span", { text }),
-    iconButton("close", "Dismiss message", () => (status.hidden = true)),
+    iconButton("close", "Dismiss message", errors.dismiss),
   );
-  status.dataset.tone = "error";
 }
 if (!host) {
   showError(t("Open this skin in audcore."));
@@ -93,8 +97,7 @@ if (!host) {
     document.documentElement.lang = getLanguage();
     document.documentElement.dataset.theme =
       store.getState().raw?.appearance?.theme === "light" ? "light" : "dark";
-    if (previousLanguage !== getLanguage() && !status.hidden && lastError)
-      showError(lastError);
+    if (previousLanguage !== getLanguage() && !status.hidden) renderError();
     document.title = t("Audcore Control Surface");
     for (const [id, label] of [
       ["toolbar", "Surface controls"],
@@ -186,9 +189,7 @@ if (!host) {
           store.getState(),
         ),
       );
-      lastError = undefined;
-      status.hidden = true;
-      status.replaceChildren();
+      errors.dismiss();
       checkAgain = false;
     } catch (error) {
       if (error.cancelled || generation !== surfaceGeneration) return;
