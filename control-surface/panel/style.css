@@ -78,10 +78,20 @@
   width: var(--icon-size);
   height: var(--icon-size);
 }
+.panel-header,
+.panel-controls {
+  scrollbar-width: none;
+}
+.panel-header::-webkit-scrollbar,
+.panel-controls::-webkit-scrollbar {
+  display: none;
+}
 .panel-body {
   flex: 1;
   min-height: 0;
-  overflow-x: hidden;
+  overflow: hidden;
+}
+.panel-body.has-overflow {
   overflow-y: auto;
 }
 .panel-canvas {

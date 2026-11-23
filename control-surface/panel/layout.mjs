@@ -161,7 +161,10 @@ export function fitGrid({
       ),
     );
   }
-  const available = Math.max(0, (availableHeight - (rows - 1) * 6) / rows),
+  const available = Math.max(
+      0,
+      Math.floor((availableHeight - (rows - 1) * 6) / rows),
+    ),
     cellHeight = Math.max(textMin, Math.min(preferredHeight, available)),
     hideIcons = cellHeight < iconMin;
   return {

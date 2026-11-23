@@ -682,3 +682,175 @@ test("split native replay waits for the final state before restoring the latch",
   assert.equal(s.project().buttons[0].state, false);
   assert.equal(s.history.getStatus().disabled, false);
 });
+
+test("float32 primary jitter and non-mutating patches never suspend history", async () => {
+  const s = setup("toggle", { mixer: true });
+  const c = [...s.host().channels.values()].find((ch) => ch.effects.length);
+  await s.executor.press(s.button.id);
+  // Non-mutating patch (e.g. latency / graph metadata update).
+  s.setHost(structuredClone(s.host()), "patch");
+  assert.equal(s.history.getStatus().disabled, false);
+  // Default primary arriving with float32 jitter (0.15000000596046448 vs 0.15).
+  const jittered = structuredClone(s.host());
+  jittered.channels.get(c.id).effects[0].primaries = [
+    { id: "0", normalized: 0.15000000596046448, defaultNormalized: 0.15 },
+  ];
+  s.setHost(jittered, "primary");
+  assert.equal(s.history.getStatus().disabled, false);
+  await s.history.undo();
+  assert.equal(s.project().buttons[0].state, false);
+  assert.equal(s.history.getStatus().disabled, false);
+});
+
+test("net-zero send level gesture and rejected pre-mutation command never suspend history", async () => {
+  const s = setup();
+  const c = [...s.host().channels.values()].find((ch) => ch.sends.length);
+  const send = c.sends[0];
+  const initialLevel = send.levelDb;
+  s.adapter.setSendValue = async (target, field, value) => {
+    const next = structuredClone(s.host());
+    const live = next.channels
+      .get(target.channel)
+      .sends.find((item) => item.discriminator === target.send);
+    live[field === "level" ? "levelDb" : field] = value;
+    s.setHost(next, "channel");
+  };
+  const g = s.history.beginGesture();
+  g.write(
+    (edit) =>
+      edit.sendValue(
+        {
+          channel: c.id,
+          send: send.discriminator,
+          destination: send.targetChannelId,
+        },
+        "level",
+        initialLevel - 6,
+      ),
+  );
+  g.write(
+    (edit) =>
+      edit.sendValue(
+        {
+          channel: c.id,
+          send: send.discriminator,
+          destination: send.targetChannelId,
+        },
+        "level",
+        initialLevel,
+      ),
+  );
+  await g.finish();
+  assert.equal(s.history.getStatus().disabled, false);
+  assert.equal(s.history.getStatus().canUndo, false);
+
+  // Bridge rejection before any state mutation must not disable history.
+  const originalExecute = s.adapter.execute;
+  s.adapter.execute = async () => {
+    throw Error("Bridge rejected");
+  };
+  await assert.rejects(
+    s.history.runEdit((edit) =>
+      edit.operation({
+        id: "mixer",
+        kind: "channel.gain",
+        channel: c.id,
+        value: -3,
+      }),
+    ),
+    /Bridge rejected/,
+  );
+  s.adapter.execute = originalExecute;
+  assert.equal(s.history.getStatus().disabled, false);
+});
+
+test("unowned native menu edit and transient channel identity resync become undoable action groups", async () => {
+  const s = setup("toggle", { mixer: true });
+  delete s.adapter.classifyHistoryEvent;
+  const c = [...s.host().channels.values()].find((ch) => ch.effects.length >= 2);
+  const originalOrder = c.effects.map((e) => e.instance);
+  const sparse = [originalOrder[0], null, ...originalOrder.slice(1)];
+  s.edit((p) => {
+    p.channels[c.id].fxSlots = sparse;
+    return p;
+  });
+  s.history.clear();
+
+  // Simulate an unowned native Effect menu removal -> reconciled fxSlots merges into same Action Group.
+  const removed = structuredClone(s.host());
+  const nativeUndoStack = [structuredClone(s.host())];
+  const nativeRedoStack = [];
+  removed.channels.get(c.id).effects.splice(1, 1);
+  s.adapter.bridge.history.undo = async () => {
+    nativeRedoStack.push(structuredClone(s.host()));
+    s.setHost(nativeUndoStack.pop(), "patch");
+  };
+  s.adapter.bridge.history.redo = async () => {
+    nativeUndoStack.push(structuredClone(s.host()));
+    s.setHost(nativeRedoStack.pop(), "patch");
+  };
+  s.setHost(removed, "patch");
+  assert.equal(s.history.getStatus().disabled, false);
+  assert.equal(s.history.getStatus().canUndo, true);
+  assert.deepEqual(
+    s.project().channels[c.id].fxSlots.includes(originalOrder[1]),
+    false,
+  );
+  await s.history.undo();
+  assert.deepEqual(s.project().channels[c.id].fxSlots, sparse);
+  await s.history.redo();
+  assert.equal(
+    s.project().channels[c.id].fxSlots.includes(originalOrder[1]),
+    false,
+  );
+
+  // Simulate transient channel-identity gap (AddChannel -> identityPending -> resync snapshot).
+  const beforeAdd = structuredClone(s.host());
+  nativeUndoStack.push(beforeAdd);
+  s.setHost({ ...beforeAdd, ready: false, identityPending: true }, "gap");
+  assert.equal(s.history.getStatus().disabled, false);
+  const afterAdd = structuredClone(beforeAdd);
+  afterAdd.epoch += 1;
+  const template = structuredClone([...afterAdd.channels.values()][0]);
+  template.id = "new-channel-uuid";
+  template.identity.id = 99;
+  template.identity.chain_uuid = "new-channel-uuid";
+  afterAdd.channels.set("new-channel-uuid", template);
+  s.setHost(afterAdd, "snapshot");
+  assert.equal(s.history.getStatus().disabled, false);
+  assert.equal(s.host().channels.has("new-channel-uuid"), true);
+  await s.history.undo();
+  assert.equal(s.host().channels.has("new-channel-uuid"), false);
+  assert.equal(s.history.getStatus().disabled, false);
+});
+
+test("coalesced gesture writes drop stale intermediate drag values", async () => {
+  const s = setup();
+  const c = [...s.host().channels.keys()][0];
+  const seen = [];
+  const baseExecute = s.adapter.execute;
+  let releaseFirst;
+  s.adapter.execute = async (op) => {
+    seen.push(op.value);
+    if (seen.length === 1) await new Promise((r) => (releaseFirst = r));
+    return baseExecute(op);
+  };
+  const g = s.history.beginGesture();
+  g.write(
+    (edit) => edit.operation({ id: "mixer", kind: "channel.gain", channel: c, value: -1 }),
+    `gain:${c}`,
+  );
+  while (!releaseFirst) await new Promise((r) => setImmediate(r));
+  for (const v of [-2, -3, -4, -5])
+    g.write(
+      (edit) => edit.operation({ id: "mixer", kind: "channel.gain", channel: c, value: v }),
+      `gain:${c}`,
+    );
+  const done = g.finish();
+  releaseFirst();
+  await done;
+  assert.deepEqual(seen, [-1, -5]);
+  assert.equal(s.host().channels.get(c).gainDb, -5);
+  await s.history.undo();
+  assert.equal(s.host().channels.get(c).gainDb, 0);
+});

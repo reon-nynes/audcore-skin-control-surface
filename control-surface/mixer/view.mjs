@@ -9,7 +9,11 @@ import { t } from "../ui/i18n.mjs";
 import { el, icon, iconButton, surfaceScale } from "../ui/dom.mjs";
 import { createMixerDrag } from "./drag.mjs";
 import { createMixerActions } from "./actions.mjs";
-import { normalizeMeters, meterFraction } from "./meters.mjs";
+import {
+  normalizeMeters,
+  meterFraction,
+  stepPeakHold,
+} from "./meters.mjs";
 import { createEpochGuard } from "../host/store.mjs";
 import { effectMenuExpectation } from "../operations/history.mjs";
 export function mountMixer(
@@ -35,6 +39,7 @@ export function mountMixer(
   let dragging = false;
   const epochGuard = createEpochGuard(store);
   const clipped = new Set();
+  const peakHolds = new Map();
   let levels = new Map(),
     meterEpoch,
     meterGeneration,
@@ -48,6 +53,7 @@ export function mountMixer(
     ) {
       levels.clear();
       clipped.clear();
+      peakHolds.clear();
       meterEpoch = state.epoch;
       meterGeneration = generation;
     }
@@ -58,25 +64,43 @@ export function mountMixer(
       String(value > 0 ? Math.max(-60, Math.min(12, 20 * Math.log10(value))) : -60),
     );
   }
+  function scheduleMeters() {
+    if (disposed || meterFrame) return;
+    meterFrame = requestAnimationFrame(() => {
+      meterFrame = undefined;
+      paintMeters();
+    });
+  }
   function paintMeters() {
     syncMeterContext(store.getState());
-    for (const [id, { peaks, rms, rmsFill, clip }] of controls) {
+    const now = performance.now();
+    let keepAnimating = false;
+    for (const [id, { lanes, clip }] of controls) {
       const level = levels.get(id);
-      for (const { node, fill, field } of peaks) {
-        const peak = level?.[field] ?? 0;
-        const fraction = meterFraction(peak);
-        node.dataset.peak = String(peak);
-        node.style.setProperty("--peak-level", `${100 * fraction}%`);
-        node.classList.toggle("clipping", peak >= 1);
-        fill.hidden = fraction === 0;
-        paintLevel(node, peak);
+      for (const { node, rmsFill, peakCap, rmsField, peakField } of lanes) {
+        const rmsVal = level?.[rmsField] ?? 0;
+        const peakVal = level?.[peakField] ?? 0;
+        const rmsFrac = meterFraction(rmsVal);
+        const holdKey = `${id}:${peakField}`;
+        const hold = stepPeakHold(peakHolds.get(holdKey), peakVal, rmsFrac, now);
+        if (hold.level > 0) peakHolds.set(holdKey, hold);
+        else peakHolds.delete(holdKey);
+        if (hold.level > Math.max(meterFraction(peakVal), rmsFrac))
+          keepAnimating = true;
+        node.dataset.rms = String(rmsVal);
+        node.dataset.peak = String(peakVal);
+        node.dataset.peakHold = String(hold.level);
+        rmsFill.style.height = `${100 * rmsFrac}%`;
+        rmsFill.classList.toggle("clipping", rmsVal >= 1);
+        peakCap.hidden = hold.level === 0;
+        peakCap.style.setProperty("--peak-hold", `${100 * hold.level}%`);
+        peakCap.classList.toggle("clipping", hold.clipping);
+        node.classList.toggle("clipping", peakVal >= 1 || hold.clipping);
+        paintLevel(node, rmsVal);
       }
-      const value = level?.rms ?? 0;
-      rms.dataset.rms = String(value);
-      paintLevel(rms, value);
-      rmsFill.style.height = `${100 * meterFraction(value)}%`;
       clip.hidden = !clipped.has(id);
     }
+    if (keepAnimating) scheduleMeters();
   }
   function updateMeters(frame) {
     const state = store.getState();
@@ -85,14 +109,13 @@ export function mountMixer(
     // Keep a peak even if a quieter frame replaces it before the next paint.
     for (const [id, { peak, peakL, peakR }] of levels)
       if (Math.max(peak, peakL, peakR) >= 1) clipped.add(id);
-    meterFrame ??= requestAnimationFrame(() => {
-      meterFrame = undefined;
-      paintMeters();
-    });
+    scheduleMeters();
   }
   let disposed = false,
     gesture = false,
-    liveEdit;
+    liveEdit,
+    lastFaderTap = null,
+    suppressFaderDblclickUntil = 0;
   const safe = (action) => {
     try {
       return Promise.resolve(
@@ -399,7 +422,10 @@ export function mountMixer(
       node.textContent = `${value.toFixed(1)} dB`;
       const db = value;
       liveEdit
-        ?.write((edit) => edit.sendValue(target, "level", db))
+        ?.write(
+          (edit) => edit.sendValue(target, "level", db),
+          `send:${c.id}:${s.discriminator}`,
+        )
         ?.catch(() => {});
     };
     node.onpointerdown = (e) => {
@@ -521,7 +547,8 @@ export function mountMixer(
     gesture = false;
     const group = liveEdit;
     liveEdit = undefined;
-    safe(() => group.finish()).then(render);
+    const done = group.finish();
+    if (done) safe(() => done).then(render);
   }
   function render() {
     if (
@@ -638,8 +665,9 @@ export function mountMixer(
         requiredFx = firstTrailingFx + 1;
       const fxCount = Math.min(
         128,
-        Math.max(requiredFx, Math.ceil(routingBudget / 32)),
+        Math.max(requiredFx + 1, Math.ceil(routingBudget / 32)),
       );
+      let delayHomeGap, delayNextGap, delayNode;
       for (let i = 0; i < fxCount; i++) {
         const container = i < requiredFx ? fxContent : fxVirtual;
         const instance = slots[i],
@@ -743,27 +771,63 @@ export function mountMixer(
           });
           gap.append(addSlotButton(insertion("effect", i), i >= requiredFx));
           if (delay && i === firstTrailingFx) {
-            gap.append(
-              el(
-                "div",
-                {
-                  class: `fx-delay${delay.high ? " high" : ""}`,
-                  "aria-label": t(
-                    delay.ignored
-                      ? "FX delay: {delay} (compensation ignored)"
-                      : "FX delay: {delay}",
-                    { delay: delay.text },
-                  ),
-                  title: delay.ignored
-                    ? t("Delay compensation ignored")
-                    : undefined,
-                },
-                [delay.ignored ? icon("lightning") : null, delay.text],
-              ),
+            delayHomeGap = gap;
+            delayNode = el(
+              "div",
+              {
+                class: `fx-delay${delay.high ? " high" : ""}`,
+                "aria-label": t(
+                  delay.ignored
+                    ? "FX delay: {delay} (compensation ignored)"
+                    : "FX delay: {delay}",
+                  { delay: delay.text },
+                ),
+                title: delay.ignored
+                  ? t("Delay compensation ignored")
+                  : undefined,
+              },
+              [delay.ignored ? icon("lightning") : null, delay.text],
             );
+            gap.append(delayNode);
+          } else if (delay && i === firstTrailingFx + 1) {
+            delayNextGap = gap;
           }
           container.append(gap);
         }
+      }
+      if (delayNode && delayHomeGap) {
+        const placeDelay = (dodge) => {
+          if (!dodge) {
+            delayNode.classList.remove("delay-hidden");
+            if (delayNode.parentElement !== delayHomeGap)
+              delayHomeGap.append(delayNode);
+            return;
+          }
+          const scale = surfaceScale(root),
+            listRect = fx.getBoundingClientRect(),
+            homeRect = delayHomeGap.getBoundingClientRect(),
+            roomBelow = (listRect.bottom - homeRect.bottom) / scale;
+          if (delayNextGap && roomBelow >= 24) {
+            delayNode.classList.remove("delay-hidden");
+            if (delayNode.parentElement !== delayNextGap)
+              delayNextGap.append(delayNode);
+          } else {
+            if (delayNode.parentElement !== delayHomeGap)
+              delayHomeGap.append(delayNode);
+            delayNode.classList.add("delay-hidden");
+          }
+        };
+        const refreshDelay = () => {
+          const hovered = delayHomeGap.matches(":hover");
+          const focused = delayHomeGap.matches(
+            ":has(> .add-effect:focus-visible)",
+          );
+          placeDelay(hovered || focused);
+        };
+        delayHomeGap.addEventListener("pointerenter", () => placeDelay(true));
+        delayHomeGap.addEventListener("pointerleave", refreshDelay);
+        delayHomeGap.addEventListener("focusin", refreshDelay);
+        delayHomeGap.addEventListener("focusout", refreshDelay);
       }
       const sends = el("div", { class: "send-list" }),
         sendVirtual = el("div", { class: "send-virtual" }),
@@ -941,7 +1005,36 @@ export function mountMixer(
         value: c.gainDb,
         "aria-label": t("{name} gain (dB)", { name: c.name }),
       });
-      fader.onpointerdown = begin;
+      const resetFader = () => {
+        fader.value = "0";
+        gain.textContent = "0.0";
+        send({ kind: "channel.gain", channel: c.id, value: 0 });
+      };
+      fader.onpointerdown = (e) => {
+        if (e.button !== 0) return;
+        const now = performance.now();
+        if (
+          lastFaderTap &&
+          lastFaderTap.channel === c.id &&
+          now - lastFaderTap.time <= 400 &&
+          Math.hypot(e.clientX - lastFaderTap.x, e.clientY - lastFaderTap.y) <=
+            10
+        ) {
+          e.preventDefault();
+          e.stopPropagation();
+          lastFaderTap = null;
+          suppressFaderDblclickUntil = now + 500;
+          resetFader();
+          return;
+        }
+        lastFaderTap = {
+          channel: c.id,
+          time: now,
+          x: e.clientX,
+          y: e.clientY,
+        };
+        begin();
+      };
       fader.onpointerup = end;
       fader.onpointercancel = end;
       fader.onlostpointercapture = end;
@@ -957,11 +1050,15 @@ export function mountMixer(
         gain.textContent = value.toFixed(1);
         const op = { id: "mixer", kind: "channel.gain", channel: c.id, value };
         if (liveEdit)
-          liveEdit.write((edit) => edit.operation(op))?.catch(() => {});
+          liveEdit
+            .write((edit) => edit.operation(op), `gain:${c.id}`)
+            ?.catch(() => {});
         else send(op);
       };
-      fader.ondblclick = () =>
-        send({ kind: "channel.gain", channel: c.id, value: 0 });
+      fader.ondblclick = () => {
+        if (performance.now() < suppressFaderDblclickUntil) return;
+        resetFader();
+      };
       const marks = el(
         "div",
         { class: "fader-marks" },
@@ -969,33 +1066,30 @@ export function mountMixer(
       );
       const stereo = c.identity.channel_mode !== 1; // 1 is the native mono input mode.
       const rail = el("div", { class: `meter-rail${stereo ? " stereo" : ""}` });
-      const meter = (label, className, fill) =>
-        el(
+      const laneSpecs = stereo
+        ? [
+            ["rmsL", "peakL", "{name} left level (dBFS)"],
+            ["rmsR", "peakR", "{name} right level (dBFS)"],
+          ]
+        : [["rms", "peak", "{name} level (dBFS)"]];
+      const lanes = laneSpecs.map(([rmsField, peakField, label]) => {
+        const rmsFill = el("div", { class: "meter-rms-fill" });
+        const peakCap = el("div", { class: "meter-peak-cap", hidden: true });
+        const node = el(
           "div",
           {
-            class: className,
+            class: "meter-lane",
             role: "meter",
             "aria-label": t(label, { name: c.name }),
             "aria-valuemin": -60,
             "aria-valuemax": 12,
             "aria-valuenow": -60,
           },
-          fill,
+          [rmsFill, peakCap],
         );
-      const peakLabels = stereo
-        ? [
-            ["peakL", "{name} left peak (dBFS)"],
-            ["peakR", "{name} right peak (dBFS)"],
-          ]
-        : [["peak", "{name} level (dBFS)"]];
-      const peaks = peakLabels.map(([field, label]) => {
-        const fill = el("div", { class: "meter-fill", hidden: true });
-        return { field, fill, node: meter(label, "meter-peak", fill) };
+        return { rmsField, peakField, rmsFill, peakCap, node };
       });
-      const rmsFill = el("div", { class: "meter-rms-fill" });
-      const rms = meter("{name} RMS level (dBFS)", "meter-rms", rmsFill);
-      rail.append(peaks[0].node, rms);
-      if (stereo) rail.append(peaks[1].node);
+      rail.append(...lanes.map((lane) => lane.node));
       const clipLabel = t("Clear {name} clip indicator", { name: c.name });
       const clip = el("button", {
         class: "meter-clip",
@@ -1091,7 +1185,7 @@ export function mountMixer(
       });
       strip.append(input, routing, lower, footer);
       root.append(strip);
-      controls.set(c.id, { fader, gain, peaks, rms, rmsFill, clip });
+      controls.set(c.id, { fader, gain, lanes, clip });
     }
     root.style.setProperty(
       "--fx-split",

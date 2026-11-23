@@ -15,6 +15,8 @@ import {
 import {
   normalizeMeters,
   meterFraction,
+  stepPeakHold,
+  PEAK_HOLD_MS,
 } from "../control-surface/mixer/meters.mjs";
 const snapshot = JSON.parse(
   fs.readFileSync(
@@ -85,6 +87,27 @@ test("meter frames map runtime IDs to current channel UUIDs, clamp finite amplit
   assert.equal(meterFraction(NaN), 0);
   assert.equal(normalizeMeters([{ id: 999, peak: 1 }], state).size, 0);
   assert.equal(state.revision, snapshot.revision);
+
+  // Stereo RMS scaling and DAW peak-hold ballistics.
+  const stereo = normalizeMeters(
+    [{ id: 0, peak: 0.8, peak_l: 0.8, peak_r: 0.4, rms: 0.2 }],
+    state,
+  ).get([...state.channels.keys()][0]);
+  assert.ok(Math.abs(stereo.rmsL - 0.2) < 1e-9);
+  assert.ok(Math.abs(stereo.rmsR - 0.1) < 1e-9);
+
+  let hold = stepPeakHold(undefined, 0.8, meterFraction(0.2), 1000);
+  const initialLevel = hold.level;
+  assert.ok(initialLevel > meterFraction(0.2));
+  // Holds steady during PEAK_HOLD_MS even after signal drops to silence.
+  hold = stepPeakHold(hold, 0, 0, 1000 + PEAK_HOLD_MS - 50);
+  assert.equal(hold.level, initialLevel);
+  // Smoothly decays downward after PEAK_HOLD_MS.
+  hold = stepPeakHold(hold, 0, 0, 1000 + PEAK_HOLD_MS + 300);
+  assert.ok(hold.level < initialLevel && hold.level > 0);
+  // Settles cleanly to 0 after sufficient time.
+  hold = stepPeakHold(hold, 0, 0, 10000);
+  assert.equal(hold.level, 0);
 });
 
 test("new toggle matching tolerates native float32 parameter roundoff", async () => {

@@ -1,16 +1,27 @@
-// Audcore owns graph history, not embedded surface data. Track surface changes
-// alongside native transitions so gaps and button latches can be replayed with them.
+// The skin owns the undo/redo timeline as an ordered list of Action Groups.
+// Each Action Group contains one or more actions:
+// - "native": an Audcore-managed history step (replayed via bridge.history.undo/redo)
+// - "extra": a direct non-history Audcore value (e.g. transport.playing, channel.recording)
+// - "skin": embedded surface project delta (buttons, layout, latches, spacers, sparse slots)
 import {
   operationKey,
   readOperationValue,
   resolveOperation,
 } from "./catalog.mjs";
+
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
+const round = (v) => (Number.isFinite(v) ? Math.round(v * 1e4) / 1e4 : v);
+const sameValue = (a, b) =>
+  typeof a === "number" && typeof b === "number"
+    ? Math.abs(a - b) < 1e-4
+    : a === b;
+
 function changedFields(before, after) {
   return [...new Set([...Object.keys(before), ...Object.keys(after)])]
     .filter((key) => !equal(before[key], after[key]))
     .map((key) => ({ key, before: before[key], after: after[key] }));
 }
+
 function projectChange(before, after) {
   const fields = changedFields(before, after).filter(
     ({ key }) => key !== "channels",
@@ -18,6 +29,7 @@ function projectChange(before, after) {
   const channels = changedFields(before.channels, after.channels);
   return fields.length || channels.length ? { fields, channels } : undefined;
 }
+
 function applyFields(current, changes, side) {
   const next = { ...current };
   for (const change of changes) {
@@ -26,6 +38,7 @@ function applyFields(current, changes, side) {
   }
   return next;
 }
+
 function graph(state) {
   return [...state.channels.values()].map((c) => ({
     id: c.id,
@@ -34,11 +47,12 @@ function graph(state) {
     mode: c.identity.channel_mode,
     link: c.identity.link_group,
     muteGroup: c.identity.mute_group,
+    recordingGroup: c.identity.recording_group,
     source: c.identity.source_uuid,
     icon: c.identity.icon,
     color: c.identity.color,
     muted: c.muted,
-    gain: c.gainDb,
+    gain: round(c.gainDb),
     hidden: c.hidden,
     solo: c.solo,
     safe: c.soloSafe,
@@ -50,47 +64,55 @@ function graph(state) {
     effects: c.effects.map((e) => [
       e.instance,
       e.bypass,
-      e.wet,
-      // A default primary may arrive after the rack patch or be absent on redo.
-      e.primaries
-        ?.filter((p) => p.normalized !== p.defaultNormalized)
-        .map((p) => [p.id, p.normalized]),
+      round(e.wet),
+      // Default primaries may arrive after the rack patch, have float32 jitter,
+      // or be absent on redo. Ignore values within tolerance of defaultNormalized.
+      (e.primaries || [])
+        .filter(
+          (p) =>
+            !Number.isFinite(p.defaultNormalized) ||
+            Math.abs(p.normalized - p.defaultNormalized) > 1e-4,
+        )
+        .map((p) => [p.id, round(p.normalized)]),
       e.offline,
       e.identity.alias,
     ]),
     sends: c.sends.map((s) => [
       s.discriminator,
       s.targetChannelId,
-      s.levelDb,
+      round(s.levelDb),
       s.enabled,
       s.tap,
     ]),
   }));
 }
+
 const fingerprint = (state) => JSON.stringify(graph(state));
 const hasPendingEffectIdentity = (state) =>
   [...state.channels.values()].some((c) => c.effectIdentityPending);
 const authoritative = (event) =>
-  ["channel", "channel_batch", "patch", "order", "primary"].includes(
+  ["channel", "channel_batch", "patch", "order", "primary", "snapshot"].includes(
     event?.type,
   );
 
 export function effectMenuExpectation({ channel, instance }) {
-  const find = (rows) =>
-    rows.find((c) => c.id === channel)?.effects.find(([id]) => id === instance);
   return {
-    // Native toggle patches precede the menu reply; dismissal has no patch.
+    // Native menu actions publish before the menu reply; dismissal has no patch.
     noop: () => true,
     inspect(before, after, event) {
-      if (!authoritative(event) || hasPendingEffectIdentity(after))
-        return "unexpected";
-      const previous = graph(before), next = graph(after);
-      const old = find(previous), current = find(next);
-      if (!old || !current) return "unexpected";
-      const changed = [1, 4].filter((field) => old[field] !== current[field]);
-      if (changed.length !== 1) return "unexpected";
-      current[changed[0]] = old[changed[0]];
-      return equal(previous, next) ? "applied" : "unexpected";
+      if (!authoritative(event)) return "unexpected";
+      if (hasPendingEffectIdentity(after)) return "pending";
+      const prior = fingerprint(before),
+        next = fingerprint(after);
+      if (prior === next) return "pending";
+      // Allow any valid native edit triggered from the effect context menu
+      // (bypass, offline, online, remove, alias/rename, duplicate, wet, primary).
+      const prevChannel = graph(before).find((c) => c.id === channel);
+      const nextChannel = graph(after).find((c) => c.id === channel);
+      if (!prevChannel || !nextChannel) return "unexpected";
+      const prevFx = prevChannel.effects.find(([id]) => id === instance);
+      if (!prevFx) return "unexpected";
+      return "applied";
     },
   };
 }
@@ -126,7 +148,7 @@ export function rackExpectation(
         key === "effects" &&
         after.channels.get(channel).effectIdentityPending
       )
-        return "unexpected";
+        return "pending";
       if (action === "add") {
         const ids = new Set(old.map(([key]) => key));
         const additions = fresh.filter(([key]) => !ids.has(key));
@@ -172,7 +194,9 @@ function muteExpectation(op) {
     inspect(before, after, event) {
       const initial = graph(before),
         next = graph(after);
-      const group = initial.find((c) => c.id === op.channel)?.muteGroup;
+      const targetRow = initial.find((c) => c.id === op.channel);
+      const group = targetRow?.muteGroup;
+      const linkGroup = targetRow?.link;
       // Audcore's paired mute groups (A1/A2, etc.) are exclusive on unmute.
       const pair = /^([A-Z])([12])$/.exec(group);
       const opposite =
@@ -181,10 +205,16 @@ function muteExpectation(op) {
       if (initial.length !== next.length) return "unexpected";
       for (const [i, row] of initial.entries()) {
         const current = next[i];
-        const linked = group && row.muteGroup === group;
+        const linked =
+          (group && row.muteGroup === group) ||
+          (linkGroup && row.link === linkGroup);
         const exclusive = opposite && row.muteGroup === opposite;
         const desired =
-          row.id === op.channel || linked ? op.value : exclusive ? true : row.muted;
+          row.id === op.channel || linked
+            ? op.value
+            : exclusive
+              ? true
+              : row.muted;
         if (current.muted === row.muted) {
           if (seen.has(row.id)) return "unexpected";
           remaining ||= desired !== row.muted;
@@ -202,7 +232,6 @@ function muteExpectation(op) {
   };
 }
 
-// Other expectations may ignore only the precise field the command owns.
 function operationExpectation(
   op,
   read = (state) => readOperationValue(op, state),
@@ -222,7 +251,12 @@ function operationExpectation(
       "channel.hidden": "hidden",
       "channel.name": "name",
     }[op.kind];
-    if (field) delete channel[field];
+    if (field) {
+      const linkGroup = channel.link;
+      for (const row of rows)
+        if (row.id === op.channel || (linkGroup && row.link === linkGroup))
+          delete row[field];
+    }
     const fx = channel.effects.find(([id]) => id === op.instance);
     if (op.kind === "effect.bypass" && fx) fx[1] = null;
     if (op.kind === "effect.wet" && fx) fx[2] = null;
@@ -237,22 +271,16 @@ function operationExpectation(
   }
   return {
     native,
-    netZero: op.kind === "channel.gain",
     inspect(before, after) {
       const prior = read(before),
         current = read(after);
       if (!equal(mask(before), mask(after))) return "unexpected";
-      if (current === prior) return "pending";
-      return (
-        typeof current === "number" && typeof op.value === "number"
-          ? Math.abs(current - op.value) < 0.0001
-          : current === op.value
-      )
-        ? "applied"
-        : "unexpected";
+      if (sameValue(current, prior)) return "pending";
+      return sameValue(current, op.value) ? "applied" : "unexpected";
     },
   };
 }
+
 export function createActionHistory({
   adapter,
   store,
@@ -264,7 +292,8 @@ export function createActionHistory({
   beforeNavigate = () => {},
   restoreProject = commitProject,
 }) {
-  let entries = [],
+  // Ordered list of Action Groups; each group is `{ actions: [...] }`.
+  let groups = [],
     cursor = 0,
     active,
     replaying,
@@ -274,12 +303,17 @@ export function createActionHistory({
     disabled = false,
     binding,
     gesture,
-    published = "";
+    published = "",
+    pendingIdentityBefore,
+    pendingDraftBefore,
+    capturedGroup;
+
   const getStatus = () => ({
     disabled,
     canUndo: !disabled && cursor > 0,
-    canRedo: !disabled && cursor < entries.length,
+    canRedo: !disabled && cursor < groups.length,
   });
+
   const notify = () => {
     const status = getStatus(),
       next = JSON.stringify(status);
@@ -287,24 +321,29 @@ export function createActionHistory({
     published = next;
     onStatusChange(status);
   };
+
   const suspend = () => {
     if (disposed || disabled) return;
     disabled = true;
     notify();
   };
-  const append = (entry) => {
-    if (disabled || disposed) return;
-    entries.splice(cursor);
-    entries.push(entry);
-    if (entries.length > 256) entries.shift();
-    cursor = entries.length;
+
+  const append = (group) => {
+    if (disabled || disposed || !group?.actions?.length) return;
+    groups.splice(cursor);
+    groups.push(group);
+    if (groups.length > 256) groups.shift();
+    cursor = groups.length;
     notify();
   };
+
   const restore = async (entry, to, check) => {
-    for (const extra of entry.extras || []) {
+    const undo = to === "before";
+    const extras = entry.actions.filter((a) => a.kind === "extra");
+    for (const extra of undo ? [...extras].reverse() : extras) {
       check();
       const op = { ...extra.op, value: extra[to] };
-      if (readOperationValue(op, store.getState()) !== op.value)
+      if (!sameValue(readOperationValue(op, store.getState()), op.value))
         await observe(
           operationExpectation(op),
           () => adapter.execute(op, resolveOperation(op, store.getState())),
@@ -313,44 +352,85 @@ export function createActionHistory({
         );
     }
     check();
-    if (entry.project) {
-      const p = getProject();
-      restoreProject({
-        ...applyFields(p, entry.project.fields, to),
-        channels: applyFields(p.channels, entry.project.channels, to),
-      });
+    const skins = entry.actions.filter((a) => a.kind === "skin");
+    if (skins.length) {
+      let next = getProject();
+      for (const skin of undo ? [...skins].reverse() : skins)
+        next = {
+          ...applyFields(next, skin.fields, to),
+          channels: applyFields(next.channels, skin.channels, to),
+        };
+      restoreProject(next);
     }
   };
+
   const stop = store.subscribe(({ before, after, hostEvent }) => {
-    if (!before.ready) return;
-    if (!after.ready || before.epoch !== after.epoch) {
-      suspend();
-      (active || replaying)?.pending?.cancel(Error("Native project changed"));
+    if (before.ready && !after.ready) {
+      if (after.identityPending) {
+        // Transient channel-UUID wait (e.g. AddChannel): hold the pre-gap state.
+        pendingIdentityBefore ??= before;
+        return;
+      }
+      // Non-transient gap (connection/revision loss): cancel in-flight ops.
+      pendingIdentityBefore = undefined;
+      pendingDraftBefore = undefined;
+      (active || replaying)?.pending?.cancel(Error("Host state resynchronizing"));
       return;
     }
-    const a = fingerprint(before),
-      b = fingerprint(after);
+    if (!before.ready) {
+      if (!after.ready || !pendingIdentityBefore) return;
+      before = pendingIdentityBefore;
+      pendingIdentityBefore = undefined;
+    }
     const owner = active || replaying;
-    const draft = hasPendingEffectIdentity(after);
-    const graphPatch =
-      hostEvent?.type === "patch" &&
-      ["channels", "graph", "primary"].some((key) =>
-        Object.hasOwn(hostEvent.changes || {}, key),
-      );
-    const candidate = a !== b || graphPatch || draft;
-    if (owner?.pending && (candidate || owner.pending.observeExtras)) {
-      owner.pending.receive(after, hostEvent);
+    const a = fingerprint(before),
+      b = fingerprint(after),
+      draft = hasPendingEffectIdentity(after);
+
+    if (owner?.pending) {
+      if (a !== b || draft || owner.pending.observeExtras)
+        owner.pending.receive(after, hostEvent);
       return;
     }
+
     const evidence = adapter.classifyHistoryEvent?.(hostEvent, before, after);
     if (evidence === "neutral") return;
-    if (!candidate) return;
-    if (!owner && evidence === "forward" && a !== b)
-      append({ steps: [{ before: a, after: b, path: [] }] });
-    else suspend();
+    if (evidence === "external" || evidence === "ambiguous") {
+      suspend();
+      return;
+    }
+    // Wait for provisional effect additions to receive their persistent UUID.
+    if (draft) {
+      pendingDraftBefore ??= a;
+      return;
+    }
+    const startFp = pendingDraftBefore ?? a;
+    pendingDraftBefore = undefined;
+    // Ignore non-mutating events (meters, latency, labels, default primaries).
+    if (startFp === b) return;
+    // If an explicit classifier rejected this event (returned undefined/false on a
+    // host that provides classifyHistoryEvent), treat it as unverified.
+    if (adapter.classifyHistoryEvent && evidence !== "forward") {
+      suspend();
+      return;
+    }
+    // Otherwise, the skin owns Ctrl+Z/Y and this settled host change is a forward
+    // native edit (e.g. from native menus, ChannelSettings, EffectEditor, or hotkeys).
+    if (!owner) {
+      const group = {
+        actions: [{ kind: "native", before: startFp, after: b, path: [] }],
+      };
+      append(group);
+      capturedGroup = group;
+      queueMicrotask(() => {
+        if (capturedGroup === group) capturedGroup = undefined;
+      });
+    }
   });
+
   async function observe(expectation, invoke, owner, check) {
     const before = store.getState();
+    const beforeFp = fingerprint(before);
     let outcome = "pending",
       timer,
       settle,
@@ -403,29 +483,33 @@ export function createActionHistory({
       if (outcome !== "applied") throw Error("History state was not confirmed");
       return { response, applied: true };
     } catch (error) {
-      if (
+      // Only suspend if host state actually diverged or mutated unexpectedly;
+      // a rejected bridge call before any state change leaves history healthy.
+      const stateChanged =
+        store.getState().ready &&
+        fingerprint(store.getState()) !== beforeFp;
+      const shouldSuspend =
         check.current?.() !== false &&
-        !expectation.rejected?.(error, outcome)
-      )
-        suspend();
+        !expectation.rejected?.(error, outcome) &&
+        (outcome === "unexpected" || owner.pending?.accepted || stateChanged);
+      if (shouldSuspend) suspend();
       throw error;
     } finally {
       clearTimeout(timer);
       owner.pending = undefined;
     }
   }
+
   const enqueue = (action) => {
-    const epoch = store.getState().epoch,
-      projectId = getProject().id,
+    const projectId = getProject().id,
       ticket = generation,
       ready = store.getState().ready;
     const check = () => {
       if (
         disposed ||
         !ready ||
-        !store.getState().ready ||
+        (!store.getState().ready && !store.getState().identityPending) ||
         generation !== ticket ||
-        epoch !== store.getState().epoch ||
         projectId !== getProject().id
       )
         throw Error("Native project changed");
@@ -441,12 +525,14 @@ export function createActionHistory({
     tail = result;
     return result;
   };
+
   const navigate = (direction) =>
     enqueue(async (check) => {
       if (disabled) return;
-      const entry = entries[direction === "undo" ? cursor - 1 : cursor],
-        from = direction === "undo" ? "after" : "before",
-        to = direction === "undo" ? "before" : "after";
+      const undo = direction === "undo",
+        entry = groups[undo ? cursor - 1 : cursor],
+        from = undo ? "after" : "before",
+        to = undo ? "before" : "after";
       if (!entry) return;
       beforeNavigate();
       const verify = () => {
@@ -456,9 +542,8 @@ export function createActionHistory({
       verify.current = check.current;
       replaying = {};
       try {
-        const steps = entry.steps || [];
-        const undo = direction === "undo";
-        for (const step of undo ? [...steps].reverse() : steps) {
+        const nativeSteps = entry.actions.filter((a) => a.kind === "native");
+        for (const step of undo ? [...nativeSteps].reverse() : nativeSteps) {
           if (step[from] !== fingerprint(store.getState()))
             throw Error("History state was not confirmed");
           const path = undo ? [...step.path].reverse() : step.path;
@@ -471,7 +556,9 @@ export function createActionHistory({
                   return progress < 0 ? "pending" : "unexpected";
                 if (!authoritative(event)) return "unexpected";
                 if (current === step[to])
-                  return hasPendingEffectIdentity(after) ? "pending" : "applied";
+                  return hasPendingEffectIdentity(after)
+                    ? "pending"
+                    : "applied";
                 const index = path.indexOf(current, Math.max(0, progress));
                 if (index < 0) return "unexpected";
                 progress = index;
@@ -485,7 +572,7 @@ export function createActionHistory({
         }
         await restore(entry, to, verify);
         verify();
-        cursor += direction === "undo" ? -1 : 1;
+        cursor += undo ? -1 : 1;
         notify();
       } catch (error) {
         if (check.current()) suspend();
@@ -494,15 +581,17 @@ export function createActionHistory({
         replaying = undefined;
       }
     });
+
   const transact = (work) =>
     enqueue(async (check) => {
       const transaction = (active = { project: { fields: [], channels: [] } });
       const extras = new Map(),
-        steps = [];
+        actions = [];
       let group;
+
       async function closeGroup() {
         if (!group) return;
-        const { before, path, netZeroKnown } = group;
+        const { before, path } = group;
         group = undefined;
         try {
           await adapter.endEdit();
@@ -513,11 +602,16 @@ export function createActionHistory({
         check();
         if (!path.length) return;
         const after = fingerprint(store.getState());
-        // Some hosts omit net-zero edits. Don't guess without a known contract.
-        if (before === after) {
-          if (!netZeroKnown) suspend();
-        } else steps.push({ before, after, path: path.slice(0, -1) });
+        // Net-zero edit groups produce no native history step.
+        if (before !== after)
+          actions.push({
+            kind: "native",
+            before,
+            after,
+            path: path.slice(0, -1),
+          });
       }
+
       const edit = {
         check,
         closeNativeGroup: closeGroup,
@@ -527,7 +621,7 @@ export function createActionHistory({
             const before = fingerprint(store.getState());
             try {
               await adapter.beginEdit();
-              group = { before, path: [], netZeroKnown: true };
+              group = { before, path: [] };
             } catch (error) {
               if (check.current()) suspend();
               throw error;
@@ -537,7 +631,6 @@ export function createActionHistory({
           if (disabled && !expectation.waitWhenDisabled) return invoke();
           const result = await observe(expectation, invoke, transaction, check);
           if (expectation.native !== false && result.applied) {
-            group.netZeroKnown &&= expectation.netZero === true;
             group.path.push(fingerprint(store.getState()));
           }
           return result.response;
@@ -545,7 +638,7 @@ export function createActionHistory({
         async operation(op) {
           check();
           const prior = readOperationValue(op, store.getState());
-          if (prior === op.value) return;
+          if (sameValue(prior, op.value)) return;
           const expectation = operationExpectation(op);
           await edit.native(expectation, () =>
             adapter.execute(op, resolveOperation(op, store.getState())),
@@ -578,7 +671,7 @@ export function createActionHistory({
             if (!send) throw Error("Send is missing or its route changed");
             return send[field === "level" ? "levelDb" : field];
           };
-          if (read(store.getState()) !== value)
+          if (!sameValue(read(store.getState()), value))
             await edit.native(operationExpectation(op, read), () =>
               adapter.setSendValue(target, field, value),
             );
@@ -590,6 +683,7 @@ export function createActionHistory({
           mergeProject(transaction.project, projectChange(prior, getProject()));
         },
       };
+
       const recording = beginRecording(
         () => transaction.pending?.accepted || disabled,
       );
@@ -598,7 +692,6 @@ export function createActionHistory({
       } finally {
         let recordingError;
         try {
-          // Keep the old close ahead of any new begin on this same queue.
           await closeGroup();
         } finally {
           active = undefined;
@@ -612,13 +705,16 @@ export function createActionHistory({
           }
         }
         check();
-        const project = compactProject(transaction.project);
-        const values = [...extras.values()].filter((e) => e.before !== e.after);
-        if (steps.length || project || values.length)
-          append({ steps, project, extras: values });
+        for (const extra of extras.values())
+          if (!sameValue(extra.before, extra.after))
+            actions.push({ kind: "extra", ...extra });
+        const skin = compactProject(transaction.project);
+        if (skin) actions.push({ kind: "skin", ...skin });
+        if (actions.length) append({ actions });
         if (recordingError) throw recordingError;
       }
     });
+
   function beginGesture() {
     gesture?.finish();
     let closed = false,
@@ -626,12 +722,16 @@ export function createActionHistory({
       result;
     const writes = [];
     const group = {
-      write(work) {
+      write(work, key) {
         if (closed) return;
-        writes.push(work);
+        if (key !== undefined) {
+          const index = writes.findIndex((item) => item.key === key);
+          if (index >= 0) writes.splice(index, 1);
+        }
+        writes.push({ key, work });
         result ??= transact(async (edit) => {
           while (!closed || writes.length) {
-            if (writes.length) await writes.shift()(edit);
+            if (writes.length) await writes.shift().work(edit);
             else
               await new Promise((resolve) => {
                 wake = resolve;
@@ -653,20 +753,26 @@ export function createActionHistory({
     };
     return (gesture = group);
   }
+
   function invalidatePending() {
     generation++;
+    pendingIdentityBefore = undefined;
+    pendingDraftBefore = undefined;
+    capturedGroup = undefined;
     (active || replaying)?.pending?.cancel(Error("Native project changed"));
     gesture?.finish();
   }
+
   function bindDocument(next) {
     if (next === binding) return;
     invalidatePending();
     binding = next;
-    entries = [];
+    groups = [];
     cursor = 0;
     disabled = false;
     notify();
   }
+
   return {
     getStatus,
     invalidatePending,
@@ -676,16 +782,25 @@ export function createActionHistory({
       await tail.catch(() => {});
     },
     recordProject(before, after) {
-      if (replaying) {
-        suspend();
-        return;
-      }
-      const project = projectChange(before, after);
-      if (project) append({ project });
+      if (replaying) return;
+      const skin = projectChange(before, after);
+      if (!skin) return;
+      if (active) mergeProject(active.project, skin);
+      else append({ actions: [{ kind: "skin", ...skin }] });
     },
     recordDerived(before, after) {
-      if (active?.pending)
-        mergeProject(active.project, projectChange(before, after));
+      const delta = projectChange(before, after);
+      if (!delta) return;
+      if (active) {
+        mergeProject(active.project, delta);
+      } else if (capturedGroup) {
+        let skin = capturedGroup.actions.find((a) => a.kind === "skin");
+        if (!skin) {
+          skin = { kind: "skin", fields: [], channels: [] };
+          capturedGroup.actions.push(skin);
+        }
+        mergeProject(skin, delta);
+      }
     },
     runEdit(work) {
       gesture?.finish();
@@ -705,7 +820,7 @@ export function createActionHistory({
       disposed = true;
       invalidatePending();
       stop();
-      entries = [];
+      groups = [];
       active = undefined;
     },
   };

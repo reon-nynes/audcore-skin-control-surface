@@ -196,8 +196,21 @@ export function mountShell(
             el("input", {
               type: "checkbox",
               checked: !c.hidden,
-              onChange: (e) =>
-                safe(() => adapter.setHidden(c.id, !e.target.checked)),
+              onChange: (e) => {
+                const hidden = !e.target.checked;
+                safe(() =>
+                  actionHistory.runEdit
+                    ? actionHistory.runEdit((edit) =>
+                        edit.operation({
+                          id: "shell",
+                          kind: "channel.hidden",
+                          channel: c.id,
+                          value: hidden,
+                        }),
+                      )
+                    : adapter.setHidden(c.id, hidden),
+                );
+              },
             }),
             c.name,
           ]),

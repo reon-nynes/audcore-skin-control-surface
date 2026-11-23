@@ -491,6 +491,8 @@ export function createMixerActions({
         afterMoveOrder.splice(from, 1);
         afterMoveOrder.splice(originalIndex, 0, replacement.instance);
         if (from !== originalIndex) {
+          await edit?.closeNativeGroup();
+          check();
           await adapter.moveEffect(target, originalIndex);
           check();
         }
@@ -511,6 +513,8 @@ export function createMixerActions({
         assertLayout();
 
         const projectBeforeRemoval = structuredClone(getProject());
+        await edit?.closeNativeGroup();
+        check();
         await adapter.removeEffect({ channel, instance });
         check();
         current = channelNow();
@@ -670,21 +674,33 @@ export function createMixerActions({
           destination: replacement.targetChannelId,
         };
         if (destinations.has(replacement.targetChannelId)) {
+          await edit?.closeNativeGroup();
+          check();
           await discardReplacement();
           return;
         }
         findOriginal();
+        // Separate the picker addition from subsequent native placement/removal steps
+        // while keeping the entire replacement in one skin Action Group.
+        await edit?.closeNativeGroup();
+        check();
         // Configure the added route silently, restore its final enable state only
         // when ready, and remove the guarded original as the final native step.
         await setReplacement("enabled", "enabled", false);
         await setReplacement("level", "levelDb", old.levelDb);
         await setReplacement("tap", "tap", old.tap);
+        await edit?.closeNativeGroup();
+        check();
         const oldNow = findOriginal();
         await adapter.moveSend(target, oldNow.index);
         check();
         findOriginal();
+        await edit?.closeNativeGroup();
+        check();
         await setReplacement("enabled", "enabled", old.enabled);
         findOriginal();
+        await edit?.closeNativeGroup();
+        check();
         await adapter.removeSend({
           channel,
           send,

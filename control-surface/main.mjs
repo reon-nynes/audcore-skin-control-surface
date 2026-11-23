@@ -521,6 +521,10 @@ if (!host) {
         );
         await resources.add(
           store.subscribe(({ before, after, reason, error, hostEvent }) => {
+            if (reason === "gap" && error?.transient && after.identityPending) {
+              schedule();
+              return;
+            }
             if (reason === "gap" && !error?.transient)
               showError(error || Error("Waiting for audcore state"));
             if (reason === "gap") {
@@ -539,8 +543,14 @@ if (!host) {
               if (loaded) loadBinding = {};
               const changedName =
                 before.raw?.document?.name !== after.raw?.document?.name;
+              const transientResolved =
+                reason === "snapshot" &&
+                before.identityPending &&
+                !loaded &&
+                !changedName;
               const boundary =
-                reason === "snapshot" || loaded || changedName || !before.ready;
+                !transientResolved &&
+                (reason === "snapshot" || loaded || changedName || !before.ready);
               if (boundary) beginDocumentTransition();
               if (commands.busy && !drainingHistory) {
                 checkAgain = true;

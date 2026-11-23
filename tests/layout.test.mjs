@@ -183,3 +183,24 @@ test("fitGrid includes toggle state padding and borders in its text minimum", ()
   assert.equal(fitting.cellHeight, 42);
   assert.equal(fitting.overflow, false);
 });
+
+test("fitGrid avoids false overflow from fractional row heights", () => {
+  const { placements } = packButtons(
+    [
+      { id: "a", rowSpan: 1, columnSpan: 1 },
+      { id: "b", rowSpan: 1, columnSpan: 1 },
+      { id: "c", rowSpan: 1, columnSpan: 1 },
+    ],
+    1,
+  );
+  const textSizes = placements.map((p) => ({ id: p.id, height: 14 }));
+  for (const availableHeight of [103, 143, 173, 191, 205]) {
+    const fit = fitGrid({ placements, availableHeight, textSizes });
+    assert.equal(
+      fit.overflow,
+      false,
+      `height ${availableHeight} must not falsely overflow`,
+    );
+    assert.ok(fit.cellHeight * 3 + 12 <= availableHeight);
+  }
+});

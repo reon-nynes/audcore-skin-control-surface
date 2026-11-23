@@ -273,6 +273,14 @@ const messages = {
   "{name} bypass": ["{name} 旁通", "{name} バイパス"],
   "{name} gain (dB)": ["{name} 增益 (dB)", "{name} ゲイン (dB)"],
   "{name} level (dBFS)": ["{name} 电平 (dBFS)", "{name} レベル (dBFS)"],
+  "{name} left level (dBFS)": [
+    "{name} 左声道电平 (dBFS)",
+    "{name} 左チャンネルレベル (dBFS)",
+  ],
+  "{name} right level (dBFS)": [
+    "{name} 右声道电平 (dBFS)",
+    "{name} 右チャンネルレベル (dBFS)",
+  ],
   "{name} left peak (dBFS)": [
     "{name} 左声道峰值 (dBFS)",
     "{name} 左チャンネルピーク (dBFS)",

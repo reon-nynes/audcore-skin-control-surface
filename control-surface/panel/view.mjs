@@ -74,7 +74,9 @@ export function mountPanel(
         dy = (ev.clientY - start.y) / pointerScale;
       if (kind === "dock") {
         result = {
-          dockWidth: Math.max(120, Math.min(view.width, rect.width - dx)),
+          dockWidth: Math.round(
+            Math.max(120, Math.min(view.width, rect.width - dx)),
+          ),
         };
         root.style.width = `${result.dockWidth}px`;
         root.style.left = `${view.width - result.dockWidth}px`;
@@ -88,8 +90,12 @@ export function mountPanel(
           floating: {
             ...p.panel.floating,
             ...rect,
-            x: Math.max(0, Math.min(view.width - rect.width, rect.x + dx)),
-            y: Math.max(0, Math.min(view.height - rect.height, rect.y + dy)),
+            x: Math.round(
+              Math.max(0, Math.min(view.width - rect.width, rect.x + dx)),
+            ),
+            y: Math.round(
+              Math.max(0, Math.min(view.height - rect.height, rect.y + dy)),
+            ),
           },
         };
         root.style.left = `${result.floating.x}px`;
@@ -100,13 +106,11 @@ export function mountPanel(
           floating: {
             ...p.panel.floating,
             ...rect,
-            width: Math.max(
-              120,
-              Math.min(view.width - rect.x, rect.width + dx),
+            width: Math.round(
+              Math.max(120, Math.min(view.width - rect.x, rect.width + dx)),
             ),
-            height: Math.max(
-              100,
-              Math.min(view.height - rect.y, rect.height + dy),
+            height: Math.round(
+              Math.max(100, Math.min(view.height - rect.y, rect.height + dy)),
             ),
           },
         };
@@ -190,9 +194,21 @@ export function mountPanel(
   }
   function layoutGrid(buttons = getProject().buttons, keepCellHeight = false) {
     if (!body || !canvas || !grid) return;
+    const savedScrollTop = body.scrollTop;
+    body.classList.remove("has-overflow");
     const p = getProject(),
       { placements, rowCount } = packButtons(buttons, p.panel.columns),
-      internalScale = p.panel.scale ?? 1;
+      internalScale = p.panel.scale ?? 1,
+      scale = surfaceScale(root),
+      bodyRect = body.getBoundingClientRect(),
+      bodyWidth =
+        bodyRect.width > 0
+          ? Math.floor(bodyRect.width / scale)
+          : body.clientWidth,
+      bodyHeight =
+        bodyRect.height > 0
+          ? Math.floor(bodyRect.height / scale)
+          : body.clientHeight;
     for (const place of placements) {
       const node = keyNodes.get(place.id);
       if (node)
@@ -203,7 +219,7 @@ export function mountPanel(
     }
     cellWidth = Math.max(
       1,
-      (body.clientWidth - 20 - (p.panel.columns - 1) * 6) / p.panel.columns,
+      (bodyWidth - 20 - (p.panel.columns - 1) * 6) / p.panel.columns,
     );
     const textSizes = buttons.map((b) => {
       const place = placements.find((x) => x.id === b.id);
@@ -214,8 +230,7 @@ export function mountPanel(
       measure.style.fontSize = `${13 * internalScale}px`;
       measure.style.width = `${Math.max(1, cellWidth * place.columnSpan + 6 * (place.columnSpan - 1) - 16)}px`;
       root.append(measure);
-      const height =
-        measure.getBoundingClientRect().height / surfaceScale(root);
+      const height = measure.getBoundingClientRect().height / scale;
       measure.remove();
       return {
         id: b.id,
@@ -225,36 +240,39 @@ export function mountPanel(
     });
     const fit = fitGrid({
       placements,
-      availableHeight: Math.max(0, body.clientHeight - 20),
-      availableWidth: body.clientWidth,
+      availableHeight: Math.max(0, bodyHeight - 20),
+      availableWidth: bodyWidth,
       textSizes,
       contentScale: internalScale,
       editing: isEditing(),
       preferredHeight: p.panel.rowHeight || 88,
     });
     if (!keepCellHeight) cellHeight = fit.cellHeight;
+    const contentHeight =
+      20 + rowCount * cellHeight + Math.max(0, rowCount - 1) * 6;
+    const overflowing = keepCellHeight
+      ? contentHeight > bodyHeight
+      : fit.overflow;
     grid.style.gridTemplateColumns = `repeat(${p.panel.columns},minmax(0,1fr))`;
     grid.style.gridAutoRows = `${cellHeight}px`;
     grid.style.setProperty("--grid-cell-width", `${cellWidth + 6}px`);
     grid.style.setProperty("--grid-cell-height", `${cellHeight + 6}px`);
     grid.classList.toggle("editing", isEditing());
     grid.classList.toggle("hide-icons", fit.hideIcons);
-    grid.classList.toggle("has-overflow", fit.overflow);
+    grid.classList.toggle("has-overflow", overflowing);
+    body.classList.toggle("has-overflow", overflowing);
     grid.style.setProperty("--button-content-scale", String(internalScale));
-    const gridWidth = body.clientWidth,
-      gridHeight = Math.max(
-        body.clientHeight,
-        20 + rowCount * cellHeight + Math.max(0, rowCount - 1) * 6,
-      );
+    const heightCss = overflowing ? `${Math.ceil(contentHeight)}px` : "100%";
     Object.assign(grid.style, {
-      width: `${gridWidth}px`,
-      height: `${gridHeight}px`,
+      width: "100%",
+      height: heightCss,
       transform: "none",
     });
     Object.assign(canvas.style, {
-      width: `${gridWidth}px`,
-      height: `${gridHeight}px`,
+      width: "100%",
+      height: heightCss,
     });
+    if (overflowing && savedScrollTop) body.scrollTop = savedScrollTop;
   }
   function render() {
     if (disposed || gesture) return;
