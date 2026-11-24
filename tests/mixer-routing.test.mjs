@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { state } from "./helpers/host.mjs";
+import { createHostAdapter } from "../control-surface/host/adapter.mjs";
+import { createProject } from "../control-surface/project/model.mjs";
+import { reconcileMixer } from "../control-surface/mixer/model.mjs";
+import { createMixerActions } from "../control-surface/mixer/actions.mjs";
 import {
   sendLevelFillFraction,
   effectAcceptsSidechain,
@@ -287,4 +291,114 @@ test("buildRoutingGeometry handles same-column route with horizontal tangents an
   assert.equal(stem.cy2, stem.y2);
   assert.ok(Number.isFinite(stem.cx1) && Number.isFinite(stem.cx2));
   assert.equal(geom.caps[0].color, "#33d69a");
+});
+
+test("adapter.addSend formats chain:<id> and sidechain:<instance> with expected channel identity", async () => {
+  const host = state();
+  const byNum = (n) =>
+    [...host.channels.values()].find((c) => c.identity.id === n);
+  const chat = byNum(2),
+    reverb = byNum(4),
+    music = byNum(0);
+  const calls = [];
+  const adapter = createHostAdapter({
+    channel: { addSend: (...args) => calls.push(args) },
+  });
+  adapter.currentState = () => host;
+
+  await adapter.addSend(chat.id, { kind: "chain", channelId: reverb.id });
+  await adapter.addSend(chat.id, {
+    kind: "sidechain",
+    channelId: music.id,
+    effectInstance: 1,
+  });
+
+  assert.deepEqual(calls[0], [
+    chat.identity.id,
+    `chain:${reverb.identity.id}`,
+    chat.identity,
+  ]);
+  assert.deepEqual(calls[1], [chat.identity.id, "sidechain:1", chat.identity]);
+  assert.throws(
+    () =>
+      adapter.addSend(chat.id, {
+        kind: "sidechain",
+        channelId: music.id,
+        effectInstance: 999,
+      }),
+    /Effect is missing/,
+  );
+});
+
+test("actions.createSend adds send, moves to exact seam/slot with directional push, and updates project slots", async () => {
+  const host = state();
+  const byNum = (n) =>
+    [...host.channels.values()].find((c) => c.identity.id === n);
+  const singing = byNum(3),
+    chat = byNum(2);
+  let project = reconcileMixer(createProject(host), host);
+  // Existing sends on singing: [reverb(4), wet(5), sidechain:1]
+  // Insert at slot 1 (leading=1 -> after first send, pushing first send upward)
+  const beforeOrder = singing.sends.map((s) => s.discriminator);
+  const calls = [];
+  const addedSend = {
+    targetChannelId: chat.id,
+    replayable: true,
+    label: null,
+    discriminator: "created-send-id",
+    fallbackDiscriminator: `unkeyed:${chat.id}`,
+    index: singing.sends.length,
+    levelDb: 0,
+    enabled: true,
+    tap: 2,
+    identity: {
+      dest: { kind: "chain", id: 2 },
+      enabled: true,
+      id: "created-send-id",
+      level_db: 0,
+      tap: 2,
+    },
+  };
+  const adapter = {
+    addSend: async (channelId, target) => {
+      calls.push(["addSend", channelId, target]);
+      singing.sends.push(addedSend);
+      project = reconcileMixer(project, host);
+    },
+    moveSend: async (target, index) => {
+      calls.push(["moveSend", target, index]);
+      const from = singing.sends.findIndex(
+        (s) => s.discriminator === target.send,
+      );
+      singing.sends.splice(index, 0, singing.sends.splice(from, 1)[0]);
+      singing.sends.forEach((s, i) => (s.index = i));
+      project = reconcileMixer(project, host);
+    },
+  };
+  const actions = createMixerActions({
+    store: { getState: () => host, subscribe: () => () => {} },
+    adapter,
+    getProject: () => project,
+    editProject: (fn) => (project = fn(structuredClone(project))),
+    getGeneration: () => 0,
+  });
+
+  await actions.createSend(
+    {
+      kind: "send-create",
+      channel: singing.id,
+      slot: 1,
+      leading: 1,
+      order: JSON.stringify(beforeOrder),
+      epoch: host.epoch,
+      generation: 0,
+    },
+    { kind: "chain", channelId: chat.id },
+  );
+
+  assert.equal(calls[0][0], "addSend");
+  assert.equal(calls[1][0], "moveSend");
+  assert.equal(calls[1][2], 1);
+  assert.equal(project.channels[singing.id].sendSlots[1], "created-send-id");
+  actions.dispose();
 });

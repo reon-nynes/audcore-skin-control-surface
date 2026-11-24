@@ -435,6 +435,30 @@ export function createHostAdapter(bridge) {
         throw Error("Send is missing or its route changed");
       return bridge.channel.removeSend(c.identity.id, s.index, s.identity);
     },
+    addSend(channel, target) {
+      const c = this.channelTarget(channel);
+      if (target?.kind === "chain") {
+        const dest = this.channelTarget(target.channelId);
+        return bridge.channel.addSend(
+          c.identity.id,
+          `chain:${dest.identity.id}`,
+          c.identity,
+        );
+      }
+      if (target?.kind === "sidechain") {
+        const dest = this.channelTarget(target.channelId);
+        const e = dest.effects.find(
+          (effect) => effect.identity.instance === target.effectInstance,
+        );
+        if (!e) throw Error("Effect is missing");
+        return bridge.channel.addSend(
+          c.identity.id,
+          `sidechain:${e.identity.instance}`,
+          c.identity,
+        );
+      }
+      throw Error("Invalid send target");
+    },
     addEffect(channel) {
       const c = this.channelTarget(channel);
       return bridge.effect.openBrowser(c.identity.id, c.identity);

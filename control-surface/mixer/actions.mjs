@@ -10,6 +10,7 @@ import {
   trackOrderExpectation,
 } from "../operations/history.mjs";
 import { mixerItems, planMixerItemDrop } from "./presentation.mjs";
+import { canAddSendRoute } from "./routing.mjs";
 const pluginKey = (e) =>
   JSON.stringify([
     e?.identity.path,
@@ -56,6 +57,16 @@ export function createMixerActions({
             undefined,
             () => host.openMenu(kind, args),
             true,
+          ),
+        addSend: (channel, target) =>
+          rack(
+            channel,
+            "sends",
+            "add",
+            null,
+            undefined,
+            () => host.addSend(channel, target),
+            false,
           ),
         moveEffect: (target, index) =>
           rack(target.channel, "effects", "move", target.instance, index, () =>
@@ -206,111 +217,138 @@ export function createMixerActions({
       }));
     }
   }
+  async function commitAddedSlot(
+    payload,
+    { effect, invoke, adapter, editProject, edit, check },
+  ) {
+    const source = store.getState().channels.get(payload.channel);
+    if (!source) throw Error("Channel is missing");
+    const key = effect ? "fxSlots" : "sendSlots",
+      originalProject = structuredClone(getProject()),
+      ids = (c) =>
+        effect
+          ? c.effects.map((e) => e.instance)
+          : c.sends.map((s) => s.discriminator),
+      before = ids(source),
+      original = [
+        ...Array(payload.leading || 0).fill(null),
+        ...(getProject().channels[source.id][key] || []),
+      ];
+    if (JSON.stringify(before) !== payload.order)
+      throw Error("Track order changed");
+    const options = {
+      copy: true,
+      insert: effect ? "before" : "after",
+      direction: effect ? 1 : -1,
+    };
+    // Do not invoke a native add if the target cannot hold another display item.
+    planSlotDrop(original, Symbol(), payload.slot, before, options);
+    await invoke(source);
+    check();
+    const current = store.getState().channels.get(source.id),
+      fresh = ids(current),
+      added = fresh.filter((id) => !before.includes(id));
+    if (!added.length) return;
+    if (
+      added.length !== 1 ||
+      JSON.stringify(fresh.filter((id) => before.includes(id))) !==
+        JSON.stringify(before)
+    )
+      throw Error("Track order changed");
+    const currentSlots = getProject().channels[source.id][key] || [];
+    if (
+      JSON.stringify(currentSlots) !==
+      JSON.stringify(
+        reconcileMixer(originalProject, store.getState()).channels[source.id][
+          key
+        ],
+      )
+    )
+      throw Error("Track order changed");
+    const beforeMove = structuredClone(getProject());
+    const plan = planSlotDrop(
+      original,
+      added[0],
+      payload.slot,
+      before,
+      options,
+    );
+    const expectedOrder = [...before];
+    expectedOrder.splice(plan.index, 0, added[0]);
+    if (plan.index !== fresh.indexOf(added[0])) {
+      // Audcore can commit the add separately from its placement.
+      // Separate the native groups deliberately, but keep one skin action.
+      await edit?.closeNativeGroup();
+      check();
+      if (effect)
+        await adapter.moveEffect(
+          { channel: source.id, instance: added[0] },
+          plan.index,
+        );
+      else
+        await adapter.moveSend(
+          { channel: source.id, send: added[0] },
+          plan.index,
+        );
+      check();
+    }
+    if (
+      JSON.stringify(ids(store.getState().channels.get(source.id))) !==
+      JSON.stringify(expectedOrder)
+    )
+      throw Error("Track order changed");
+    editProject((p) => {
+      const live = ids(store.getState().channels.get(source.id));
+      if (JSON.stringify(live) !== JSON.stringify(expectedOrder))
+        throw Error("Track order changed");
+      if (
+        JSON.stringify(p.channels[source.id][key]) !==
+        JSON.stringify(
+          reconcileMixer(beforeMove, store.getState()).channels[source.id][key],
+        )
+      )
+        throw Error("Track order changed");
+      p.channels[source.id][key] = effect
+        ? plan.slots
+        : plan.slots.slice(
+            Math.max(
+              0,
+              plan.slots.findIndex((id) => id !== null),
+            ),
+          );
+      return reconcileMixer(p, store.getState());
+    });
+  }
   const actions = {
     async insert(payload, anchor, edit) {
       const { adapter, editProject } = mutationTools(edit);
       const check = lease(payload);
       check();
-      const source = store.getState().channels.get(payload.channel);
-      if (!source) throw Error("Channel is missing");
-      const effect = payload.kind === "effect",
-        key = effect ? "fxSlots" : "sendSlots",
-        originalProject = structuredClone(getProject()),
-        ids = (c) =>
+      const effect = payload.kind === "effect";
+      await commitAddedSlot(payload, {
+        effect,
+        adapter,
+        editProject,
+        edit,
+        check,
+        invoke: (source) =>
           effect
-            ? c.effects.map((e) => e.instance)
-            : c.sends.map((s) => s.discriminator),
-        before = ids(source),
-        original = [
-          ...Array(payload.leading || 0).fill(null),
-          ...(getProject().channels[source.id][key] || []),
-        ];
-      if (JSON.stringify(before) !== payload.order)
-        throw Error("Track order changed");
-      const options = {
-        copy: true,
-        insert: effect ? "before" : "after",
-        direction: effect ? 1 : -1,
-      };
-      // Do not open a picker if the target cannot hold another display item.
-      planSlotDrop(original, Symbol(), payload.slot, before, options);
-      if (effect) await adapter.addEffect(source.id);
-      else await adapter.openMenu("AddSend", { target: source.id, anchor });
+            ? adapter.addEffect(source.id)
+            : adapter.openMenu("AddSend", { target: source.id, anchor }),
+      });
+    },
+    async createSend(payload, target, edit) {
+      const { adapter, editProject } = mutationTools(edit);
+      const check = lease(payload);
       check();
-      const current = store.getState().channels.get(source.id),
-        fresh = ids(current),
-        added = fresh.filter((id) => !before.includes(id));
-      if (!added.length) return;
-      if (
-        added.length !== 1 ||
-        JSON.stringify(fresh.filter((id) => before.includes(id))) !==
-          JSON.stringify(before)
-      )
-        throw Error("Track order changed");
-      const currentSlots = getProject().channels[source.id][key] || [];
-      if (
-        JSON.stringify(currentSlots) !==
-        JSON.stringify(
-          reconcileMixer(originalProject, store.getState()).channels[source.id][
-            key
-          ],
-        )
-      )
-        throw Error("Track order changed");
-      const beforeMove = structuredClone(getProject());
-      const plan = planSlotDrop(
-        original,
-        added[0],
-        payload.slot,
-        before,
-        options,
-      );
-      const expectedOrder = [...before];
-      expectedOrder.splice(plan.index, 0, added[0]);
-      if (plan.index !== fresh.indexOf(added[0])) {
-        // Audcore can commit the picker add separately from its placement.
-        // Separate the native groups deliberately, but keep one skin action.
-        await edit?.closeNativeGroup();
-        check();
-        if (effect)
-          await adapter.moveEffect(
-            { channel: source.id, instance: added[0] },
-            plan.index,
-          );
-        else
-          await adapter.moveSend(
-            { channel: source.id, send: added[0] },
-            plan.index,
-          );
-        check();
-      }
-      if (
-        JSON.stringify(ids(store.getState().channels.get(source.id))) !==
-        JSON.stringify(expectedOrder)
-      )
-        throw Error("Track order changed");
-      editProject((p) => {
-        const live = ids(store.getState().channels.get(source.id));
-        if (JSON.stringify(live) !== JSON.stringify(expectedOrder))
-          throw Error("Track order changed");
-        if (
-          JSON.stringify(p.channels[source.id][key]) !==
-          JSON.stringify(
-            reconcileMixer(beforeMove, store.getState()).channels[source.id][
-              key
-            ],
-          )
-        )
-          throw Error("Track order changed");
-        p.channels[source.id][key] = effect
-          ? plan.slots
-          : plan.slots.slice(
-              Math.max(
-                0,
-                plan.slots.findIndex((id) => id !== null),
-              ),
-            );
-        return reconcileMixer(p, store.getState());
+      if (!canAddSendRoute(store.getState(), payload.channel, target)) return;
+      await commitAddedSlot(payload, {
+        effect: false,
+        adapter,
+        editProject,
+        edit,
+        check,
+        invoke: (source) => adapter.addSend(source.id, target),
       });
     },
     canDrop(payload, node) {

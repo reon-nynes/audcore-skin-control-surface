@@ -278,6 +278,82 @@ export async function bootPreview() {
     calls.push({ method: "channel.removeSend", id, index });
     emit("patch", { changes: { channels: structuredClone(raw.channels) } });
   };
+  bridge.channel.addSend = async (id, targetId, expectedChannel) => {
+    const c = channel(id);
+    if (expectedChannel && expectedChannel.chain_uuid !== c.chain_uuid)
+      throw Error("Channel identity changed");
+    if (typeof targetId !== "string") throw Error("invalid target");
+    let dest, destChannelId;
+    if (targetId.startsWith("chain:")) {
+      const num = Number(targetId.slice(6));
+      if (!Number.isSafeInteger(num)) throw Error("invalid target");
+      const target = channel(num);
+      dest = { kind: "chain", id: target.id };
+      destChannelId = target.id;
+      if (c.sends.some((s) => s.dest.kind === "chain" && s.dest.id === num))
+        throw Error("duplicate send");
+    } else if (targetId.startsWith("sidechain:")) {
+      const inst = Number(targetId.slice(10));
+      if (!Number.isSafeInteger(inst)) throw Error("invalid target");
+      let owner, fx;
+      for (const ch of raw.channels) {
+        const found = ch.rack.find((e) => e.instance === inst);
+        if (found) {
+          owner = ch;
+          fx = found;
+          break;
+        }
+      }
+      if (!owner || !fx || fx.offline) throw Error("target unavailable");
+      const hasSc =
+        raw.effectInfo?.[inst]?.hasSidechain ??
+        fx.latency_cache?.has_sidechain ??
+        false;
+      if (!hasSc) throw Error("target unavailable");
+      dest = { kind: "sidechain", instance: inst };
+      destChannelId = owner.id;
+      if (
+        c.sends.some(
+          (s) => s.dest.kind === "sidechain" && s.dest.instance === inst,
+        )
+      )
+        throw Error("duplicate send");
+    } else throw Error("invalid target");
+
+    // Cycle check: reject if destChannelId can already reach id.
+    const owners = new Map();
+    for (const ch of raw.channels)
+      for (const e of ch.rack) owners.set(e.instance, ch.id);
+    const seen = new Set([destChannelId]);
+    const queue = [destChannelId];
+    while (queue.length) {
+      const cur = queue.shift();
+      if (cur === id) throw Error("feedback loop");
+      for (const s of channel(cur).sends) {
+        const nextId =
+          s.dest.kind === "chain"
+            ? s.dest.id
+            : s.dest.kind === "sidechain"
+              ? owners.get(s.dest.instance)
+              : undefined;
+        if (nextId !== undefined && !seen.has(nextId)) {
+          seen.add(nextId);
+          queue.push(nextId);
+        }
+      }
+    }
+
+    checkpoint();
+    c.sends.push({
+      dest,
+      enabled: true,
+      id: crypto.randomUUID(),
+      level_db: 0,
+      tap: 2,
+    });
+    calls.push({ method: "channel.addSend", id, targetId });
+    emit("patch", { changes: { channels: structuredClone(raw.channels) } });
+  };
   bridge.effect.openBrowser = async (id) => {
     calls.push({ method: "effect.openBrowser", id });
   };
