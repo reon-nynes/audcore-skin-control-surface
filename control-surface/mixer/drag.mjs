@@ -69,10 +69,63 @@ export function resolveHorizontalDropBoundary(items, pointerX) {
       : closest,
   );
 }
+export function resolveSendCreateHover({
+  stripChannelId,
+  overFxList,
+  fxCandidates,
+  hoveredFxInstance,
+  canAccept,
+}) {
+  if (!stripChannelId) return { mode: "none", highlights: [], drop: undefined };
+  if (overFxList) {
+    const accepting = (fxCandidates || []).filter((effectInstance) =>
+      canAccept({
+        kind: "sidechain",
+        channelId: stripChannelId,
+        effectInstance,
+      }),
+    );
+    if (!accepting.length)
+      return { mode: "none", highlights: [], drop: undefined };
+    const drop = accepting.includes(hoveredFxInstance)
+      ? {
+          kind: "sidechain",
+          channelId: stripChannelId,
+          effectInstance: hoveredFxInstance,
+        }
+      : undefined;
+    return {
+      mode: "fx",
+      highlights: accepting.map((effectInstance) => ({
+        kind: "fx",
+        channelId: stripChannelId,
+        effectInstance,
+        active: effectInstance === hoveredFxInstance,
+      })),
+      drop,
+    };
+  }
+  const chainTarget = { kind: "chain", channelId: stripChannelId };
+  if (canAccept(chainTarget)) {
+    return {
+      mode: "track",
+      highlights: [{ kind: "track", channelId: stripChannelId, active: true }],
+      drop: chainTarget,
+    };
+  }
+  return { mode: "none", highlights: [], drop: undefined };
+}
 /** One fixed cue. Hovering never inserts or clones mixer content. */
 export function createMixerDrag(
   root,
-  { onDrop, onKeyboard, onError, onActive, canDrop = () => true },
+  {
+    onDrop,
+    onKeyboard,
+    onError,
+    onActive,
+    canDrop = () => true,
+    canAddSend = () => false,
+  },
 ) {
   const horizontal = (payload) =>
     payload.kind === "track" || payload.kind === "spacer";
@@ -81,6 +134,35 @@ export function createMixerDrag(
   cue.setAttribute("aria-hidden", "true");
   cue.hidden = true;
   document.body.append(cue);
+  const highlightPool = [];
+  const clearHighlights = () => {
+    for (const box of highlightPool) box.hidden = true;
+  };
+  const showHighlight = (index, element, className) => {
+    const rect = element.getBoundingClientRect();
+    const bounds = visibleBounds(element);
+    const left = Math.max(rect.left, bounds.left);
+    const top = Math.max(rect.top, bounds.top);
+    const right = Math.min(rect.right, bounds.right);
+    const bottom = Math.min(rect.bottom, bounds.bottom);
+    if (right <= left || bottom <= top) return false;
+    let box = highlightPool[index];
+    if (!box) {
+      box = document.createElement("div");
+      box.setAttribute("aria-hidden", "true");
+      document.body.append(box);
+      highlightPool[index] = box;
+    }
+    box.className = `mixer-send-highlight ${className}`;
+    Object.assign(box.style, {
+      left: `${left}px`,
+      top: `${top}px`,
+      width: `${right - left}px`,
+      height: `${bottom - top}px`,
+    });
+    box.hidden = false;
+    return true;
+  };
   let cancel,
     ignoredNode,
     ignoreUntil = 0,
@@ -96,29 +178,32 @@ export function createMixerDrag(
   return {
     bind(node, payload) {
       node.draggable = false;
-      node.setAttribute(
-        "aria-keyshortcuts",
-        horizontal(payload)
-          ? "Alt+ArrowLeft Alt+ArrowRight"
-          : "Alt+ArrowUp Alt+ArrowDown",
-      );
-      node.onkeydown = (e) => {
-        const keys = horizontal(payload)
-          ? ["ArrowLeft", "ArrowRight"]
-          : ["ArrowUp", "ArrowDown"];
-        if (!e.altKey || !keys.includes(e.key)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (pending || keyboardBusy) return;
-        keyboardBusy = true;
-        onActive(true);
-        Promise.resolve(onKeyboard(payload, keys.indexOf(e.key) ? 1 : -1))
-          .catch(onError)
-          .finally(() => {
-            keyboardBusy = false;
-            onActive(false);
-          });
-      };
+      const sendCreate = payload.kind === "send-create";
+      if (!sendCreate) {
+        node.setAttribute(
+          "aria-keyshortcuts",
+          horizontal(payload)
+            ? "Alt+ArrowLeft Alt+ArrowRight"
+            : "Alt+ArrowUp Alt+ArrowDown",
+        );
+        node.onkeydown = (e) => {
+          const keys = horizontal(payload)
+            ? ["ArrowLeft", "ArrowRight"]
+            : ["ArrowUp", "ArrowDown"];
+          if (!e.altKey || !keys.includes(e.key)) return;
+          e.preventDefault();
+          e.stopPropagation();
+          if (pending || keyboardBusy) return;
+          keyboardBusy = true;
+          onActive(true);
+          Promise.resolve(onKeyboard(payload, keys.indexOf(e.key) ? 1 : -1))
+            .catch(onError)
+            .finally(() => {
+              keyboardBusy = false;
+              onActive(false);
+            });
+        };
+      }
       node.onpointerdown = (e) => {
         if (e.button !== 0 || pending || keyboardBusy) return;
         e.preventDefault();
@@ -141,10 +226,60 @@ export function createMixerDrag(
             pending = true;
             onActive(true);
             node.classList.add("drag-source");
-            root.dataset.dragging = "true";
+            root.dataset.dragging = sendCreate ? "send-create" : "true";
           }
           cue.hidden = true;
+          clearHighlights();
           drop = undefined;
+          if (sendCreate) {
+            const hit = document.elementFromPoint(ev.clientX, ev.clientY);
+            const strip = hit?.closest(".channel-strip");
+            if (!strip || !root.contains(strip)) return;
+            const stripChannelId = strip.dataset.channel;
+            const fxList = hit?.closest(".fx-list");
+            const overFxList = Boolean(fxList && strip.contains(fxList));
+            const fxNodes = overFxList
+              ? [...fxList.querySelectorAll(".effect-row[data-effect-instance]")]
+              : [];
+            const fxByInstance = new Map();
+            const fxCandidates = [];
+            for (const fxNode of fxNodes) {
+              const inst = Number(fxNode.dataset.effectInstance);
+              if (Number.isSafeInteger(inst)) {
+                fxByInstance.set(inst, fxNode);
+                fxCandidates.push(inst);
+              }
+            }
+            const hoveredFx = overFxList
+              ? hit?.closest(".effect-row[data-effect-instance]")
+              : null;
+            const hoveredFxInstance =
+              hoveredFx && fxList.contains(hoveredFx)
+                ? Number(hoveredFx.dataset.effectInstance)
+                : null;
+            const resolved = resolveSendCreateHover({
+              stripChannelId,
+              overFxList,
+              fxCandidates,
+              hoveredFxInstance: Number.isSafeInteger(hoveredFxInstance)
+                ? hoveredFxInstance
+                : null,
+              canAccept: (target) => canAddSend(payload, target),
+            });
+            drop = resolved.drop;
+            let poolIndex = 0;
+            for (const hl of resolved.highlights) {
+              const targetEl =
+                hl.kind === "track"
+                  ? strip
+                  : fxByInstance.get(hl.effectInstance);
+              if (!targetEl) continue;
+              const cls =
+                hl.kind === "track" ? "track" : hl.active ? "fx active" : "fx";
+              if (showHighlight(poolIndex, targetEl, cls)) poolIndex++;
+            }
+            return;
+          }
           let candidate = document
             .elementFromPoint(ev.clientX, ev.clientY)
             ?.closest(horizontal(payload) ? ".mixer" : "[data-drop-kind]");
@@ -238,6 +373,7 @@ export function createMixerDrag(
           window.removeEventListener("pagehide", abort);
           cancel = undefined;
           cue.hidden = true;
+          clearHighlights();
           node.classList.remove("drag-source");
           delete root.dataset.dragging;
           const validDrop = active && commit && drop;
@@ -270,6 +406,8 @@ export function createMixerDrag(
     dispose() {
       cancel?.();
       cue.remove();
+      for (const box of highlightPool) box.remove();
+      highlightPool.length = 0;
       root.removeEventListener("click", swallow, true);
     },
   };

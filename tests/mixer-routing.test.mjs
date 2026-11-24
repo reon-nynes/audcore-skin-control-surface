@@ -5,6 +5,7 @@ import { createHostAdapter } from "../control-surface/host/adapter.mjs";
 import { createProject } from "../control-surface/project/model.mjs";
 import { reconcileMixer } from "../control-surface/mixer/model.mjs";
 import { createMixerActions } from "../control-surface/mixer/actions.mjs";
+import { resolveSendCreateHover } from "../control-surface/mixer/drag.mjs";
 import {
   sendLevelFillFraction,
   effectAcceptsSidechain,
@@ -401,4 +402,74 @@ test("actions.createSend adds send, moves to exact seam/slot with directional pu
   assert.equal(calls[1][2], 1);
   assert.equal(project.channels[singing.id].sendSlots[1], "created-send-id");
   actions.dispose();
+});
+
+test("resolveSendCreateHover highlights accepting track outside fx-list and strictly highlights accepting sidechain FX inside fx-list", () => {
+  // Outside fx-list on accepting track -> track highlight + chain drop
+  assert.deepEqual(
+    resolveSendCreateHover({
+      stripChannelId: "ch-b",
+      overFxList: false,
+      fxCandidates: [],
+      hoveredFxInstance: null,
+      canAccept: (t) => t.kind === "chain" && t.channelId === "ch-b",
+    }),
+    {
+      mode: "track",
+      highlights: [{ kind: "track", channelId: "ch-b", active: true }],
+      drop: { kind: "chain", channelId: "ch-b" },
+    },
+  );
+
+  // Inside fx-list with 2 accepting sidechain FX, pointer over empty fx-list space -> both highlighted, drop undefined
+  assert.deepEqual(
+    resolveSendCreateHover({
+      stripChannelId: "ch-b",
+      overFxList: true,
+      fxCandidates: [1, 2, 3],
+      hoveredFxInstance: null,
+      canAccept: (t) =>
+        t.kind === "sidechain" && [1, 3].includes(t.effectInstance),
+    }),
+    {
+      mode: "fx",
+      highlights: [
+        { kind: "fx", channelId: "ch-b", effectInstance: 1, active: false },
+        { kind: "fx", channelId: "ch-b", effectInstance: 3, active: false },
+      ],
+      drop: undefined,
+    },
+  );
+
+  // Inside fx-list hovering accepting FX 3 -> both highlighted, FX 3 active, drop targets FX 3
+  assert.deepEqual(
+    resolveSendCreateHover({
+      stripChannelId: "ch-b",
+      overFxList: true,
+      fxCandidates: [1, 2, 3],
+      hoveredFxInstance: 3,
+      canAccept: (t) =>
+        t.kind === "sidechain" && [1, 3].includes(t.effectInstance),
+    }),
+    {
+      mode: "fx",
+      highlights: [
+        { kind: "fx", channelId: "ch-b", effectInstance: 1, active: false },
+        { kind: "fx", channelId: "ch-b", effectInstance: 3, active: true },
+      ],
+      drop: { kind: "sidechain", channelId: "ch-b", effectInstance: 3 },
+    },
+  );
+
+  // Inside fx-list with ZERO accepting sidechain FX -> NO fallback to chain track send
+  assert.deepEqual(
+    resolveSendCreateHover({
+      stripChannelId: "ch-b",
+      overFxList: true,
+      fxCandidates: [2],
+      hoveredFxInstance: 2,
+      canAccept: (t) => t.kind === "chain",
+    }),
+    { mode: "none", highlights: [], drop: undefined },
+  );
 });
