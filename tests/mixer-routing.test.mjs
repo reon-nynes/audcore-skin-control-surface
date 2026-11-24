@@ -7,6 +7,7 @@ import {
   connectedSidechainInstances,
   canAddSendRoute,
   resolveHoverConnections,
+  buildRoutingGeometry,
 } from "../control-surface/mixer/routing.mjs";
 
 test("sendLevelFillFraction maps -60..0 dB linearly and clamps outside", () => {
@@ -188,4 +189,102 @@ test("resolveHoverConnections returns send-to-input, send-to-sidechain, and skip
   assert.equal(fxConns[0].sourceChannelId, singing.id);
   assert.equal(fxConns[0].targetKind, "effect");
   assert.equal(fxConns[0].targetEffectInstance, 1);
+});
+
+test("buildRoutingGeometry selects adaptive edges, enforces horizontal end derivatives, and merges fan-in caps per side", () => {
+  const rect = (x, y, w = 100, h = 24) => ({
+    left: x,
+    right: x + w,
+    top: y,
+    bottom: y + h,
+  });
+  const dst = rect(300, 40, 100, 34);
+
+  // Two sends from the left (different colors) + one send from the right -> 3 stems, 2 caps (1 left merged, 1 right)
+  const geom = buildRoutingGeometry(
+    [
+      {
+        id: "a",
+        srcRect: rect(40, 300),
+        dstRect: dst,
+        targetKey: "input:dst",
+        color: "#38b9ec",
+        enabled: true,
+      },
+      {
+        id: "b",
+        srcRect: rect(160, 340),
+        dstRect: dst,
+        targetKey: "input:dst",
+        color: "#f3ad50",
+        enabled: true,
+      },
+      {
+        id: "c",
+        srcRect: rect(520, 300),
+        dstRect: dst,
+        targetKey: "input:dst",
+        color: "#a879e8",
+        enabled: false,
+      },
+    ],
+    { scale: 1 },
+  );
+
+  assert.equal(geom.stems.length, 3);
+  assert.equal(geom.caps.length, 2);
+
+  for (const stem of geom.stems) {
+    assert.equal(stem.cy1, stem.y1, "start tangent must be strictly horizontal");
+    assert.equal(stem.cy2, stem.y2, "end tangent must be strictly horizontal");
+  }
+
+  const leftStems = geom.stems.filter((s) => s.arrivalSide === "left");
+  const rightStems = geom.stems.filter((s) => s.arrivalSide === "right");
+  assert.equal(leftStems.length, 2);
+  assert.equal(rightStems.length, 1);
+  assert.equal(leftStems[0].x1, 140); // exited right edge
+  assert.equal(rightStems[0].x1, 520); // exited left edge
+
+  const leftCap = geom.caps.find((c) => c.arrivalSide === "left");
+  const rightCap = geom.caps.find((c) => c.arrivalSide === "right");
+  assert.equal(leftCap.tipX, 300);
+  assert.equal(leftCap.color, "var(--accent)"); // mixed source colors -> accent
+  assert.equal(leftStems[0].x2, leftCap.baseX);
+  assert.equal(leftStems[1].x2, leftCap.baseX);
+  assert.equal(leftStems[0].y2, leftCap.tipY);
+  assert.equal(leftStems[1].y2, leftCap.tipY);
+  assert.equal(rightCap.tipX, 400);
+  assert.equal(rightCap.color, "#a879e8"); // single source color -> track color
+  assert.equal(rightCap.enabled, false);
+});
+
+test("buildRoutingGeometry handles same-column route with horizontal tangents and single-color fan-in cap", () => {
+  const rect = (x, y, w = 100, h = 24) => ({
+    left: x,
+    right: x + w,
+    top: y,
+    bottom: y + h,
+  });
+  const dst = rect(200, 80, 100, 30);
+  const geom = buildRoutingGeometry(
+    [
+      {
+        id: "selfCol",
+        srcRect: rect(200, 360),
+        dstRect: dst,
+        targetKey: "fx:1",
+        color: "#33d69a",
+        enabled: true,
+      },
+    ],
+    { scale: 1 },
+  );
+  assert.equal(geom.stems.length, 1);
+  assert.equal(geom.caps.length, 1);
+  const [stem] = geom.stems;
+  assert.equal(stem.cy1, stem.y1);
+  assert.equal(stem.cy2, stem.y2);
+  assert.ok(Number.isFinite(stem.cx1) && Number.isFinite(stem.cx2));
+  assert.equal(geom.caps[0].color, "#33d69a");
 });

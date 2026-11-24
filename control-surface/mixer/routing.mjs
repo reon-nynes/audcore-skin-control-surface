@@ -197,3 +197,367 @@ export function resolveHoverConnections(state, hover) {
   }
   return result;
 }
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+export function buildRoutingGeometry(
+  items,
+  { scale = 1, multiColorCap = "var(--accent)" } = {},
+) {
+  const s = Number.isFinite(scale) && scale > 0 ? scale : 1;
+  const headLen = 18 * s;
+  const headHalfW = 11 * s;
+  const stems = [];
+  const capGroups = new Map();
+
+  for (const item of items || []) {
+    const { id, srcRect, dstRect, targetKey, color, enabled, mixerRect } = item;
+    if (!srcRect || !dstRect) continue;
+    const srcMidX = (srcRect.left + srcRect.right) / 2;
+    const dstMidX = (dstRect.left + dstRect.right) / 2;
+    const y1 = (srcRect.top + srcRect.bottom) / 2;
+    const y2 = (dstRect.top + dstRect.bottom) / 2;
+
+    let x1, dir1, arrivalSide, tipX, approachDir, sameColumn;
+    if (dstMidX > srcMidX + 1) {
+      x1 = srcRect.right;
+      dir1 = 1;
+      arrivalSide = "left";
+      tipX = dstRect.left;
+      approachDir = 1;
+      sameColumn = false;
+    } else if (dstMidX < srcMidX - 1) {
+      x1 = srcRect.left;
+      dir1 = -1;
+      arrivalSide = "right";
+      tipX = dstRect.right;
+      approachDir = -1;
+      sameColumn = false;
+    } else {
+      sameColumn = true;
+      const useRight = mixerRect && srcRect.left - mixerRect.left < 48 * s;
+      if (useRight) {
+        x1 = srcRect.right;
+        dir1 = 1;
+        arrivalSide = "right";
+        tipX = dstRect.right;
+        approachDir = -1;
+      } else {
+        x1 = srcRect.left;
+        dir1 = -1;
+        arrivalSide = "left";
+        tipX = dstRect.left;
+        approachDir = 1;
+      }
+    }
+
+    const baseX = tipX - approachDir * headLen;
+    const x2 = baseX;
+    const handle = sameColumn
+      ? Math.max(40 * s, Math.min(96 * s, Math.abs(y2 - y1) * 0.35))
+      : Math.max(40 * s, Math.min(220 * s, Math.abs(x2 - x1) * 0.5));
+    const cx1 = x1 + dir1 * handle;
+    const cy1 = y1;
+    const cx2 = x2 - approachDir * handle;
+    const cy2 = y2;
+    const d = `M ${x1} ${y1} C ${cx1} ${cy1}, ${cx2} ${cy2}, ${x2} ${y2}`;
+
+    stems.push({
+      id,
+      d,
+      x1,
+      y1,
+      cx1,
+      cy1,
+      cx2,
+      cy2,
+      x2,
+      y2,
+      arrivalSide,
+      color,
+      enabled: Boolean(enabled),
+      targetKey,
+    });
+
+    const groupKey = `${targetKey}|${arrivalSide}`;
+    let group = capGroups.get(groupKey);
+    if (!group) {
+      group = {
+        targetKey,
+        arrivalSide,
+        tipX,
+        tipY: y2,
+        baseX,
+        colors: new Set(),
+        enabled: false,
+      };
+      capGroups.set(groupKey, group);
+    }
+    group.colors.add(color);
+    if (enabled) group.enabled = true;
+  }
+
+  const caps = [];
+  for (const group of capGroups.values()) {
+    const color =
+      group.colors.size === 1 ? [...group.colors][0] : multiColorCap;
+    const points = `${group.tipX},${group.tipY} ${group.baseX},${group.tipY - headHalfW} ${group.baseX},${group.tipY + headHalfW}`;
+    caps.push({
+      targetKey: group.targetKey,
+      arrivalSide: group.arrivalSide,
+      points,
+      tipX: group.tipX,
+      tipY: group.tipY,
+      baseX: group.baseX,
+      color,
+      enabled: group.enabled,
+    });
+  }
+
+  return { stems, caps };
+}
+
+function mixerInnerRect(root) {
+  const rect = root.getBoundingClientRect();
+  const sx = rect.width / Math.max(1, root.offsetWidth);
+  const sy = rect.height / Math.max(1, root.offsetHeight);
+  const left = rect.left + root.clientLeft * sx;
+  const top = rect.top + root.clientTop * sy;
+  const width = root.clientWidth * sx;
+  const height = root.clientHeight * sy;
+  return {
+    left,
+    top,
+    right: left + width,
+    bottom: top + height,
+    width,
+    height,
+  };
+}
+
+function clampRectVertical(rect, container) {
+  if (!container) return rect;
+  const bounds = container.getBoundingClientRect();
+  if (bounds.height <= 0) return rect;
+  const mid = (rect.top + rect.bottom) / 2;
+  const pad = Math.min(4, bounds.height / 2);
+  const clampedMid = Math.max(bounds.top + pad, Math.min(bounds.bottom - pad, mid));
+  if (clampedMid === mid) return rect;
+  const half = (rect.bottom - rect.top) / 2;
+  return {
+    left: rect.left,
+    right: rect.right,
+    top: clampedMid - half,
+    bottom: clampedMid + half,
+  };
+}
+
+function resolveHoverDescriptor(root, target) {
+  if (!target || !root.contains(target)) return null;
+  const sendRow = target.closest?.(".send-row[data-occupied]");
+  if (sendRow && root.contains(sendRow)) {
+    const channelId = sendRow.dataset.channel;
+    const sendId = sendRow.dataset.sendId;
+    if (channelId && sendId) return { kind: "send", channelId, sendId };
+  }
+  const input = target.closest?.(".channel-input[data-channel]");
+  if (input && root.contains(input)) {
+    return { kind: "input", channelId: input.dataset.channel };
+  }
+  const fxRow = target.closest?.(".effect-row[data-occupied]");
+  if (fxRow && root.contains(fxRow)) {
+    const channelId = fxRow.dataset.channel;
+    const effectInstance = Number(fxRow.dataset.effectInstance);
+    if (channelId && Number.isSafeInteger(effectInstance))
+      return { kind: "effect", channelId, effectInstance };
+  }
+  return null;
+}
+
+export function createRoutingOverlay(root, { getState, getScale }) {
+  const svg = document.createElementNS(SVG_NS, "svg");
+  svg.setAttribute("class", "mixer-routing-overlay");
+  svg.setAttribute("aria-hidden", "true");
+  svg.style.display = "none";
+  document.body.append(svg);
+
+  let activeHover = null;
+  let disposed = false;
+
+  const hide = () => {
+    svg.style.display = "none";
+    svg.replaceChildren();
+  };
+
+  const findSendNode = (channelId, sendId) => {
+    for (const node of root.querySelectorAll(".send-row[data-occupied]")) {
+      if (node.dataset.channel === channelId && node.dataset.sendId === sendId)
+        return node;
+    }
+    return null;
+  };
+
+  const findInputNode = (channelId) => {
+    for (const node of root.querySelectorAll(".channel-input[data-channel]")) {
+      if (node.dataset.channel === channelId) return node;
+    }
+    return null;
+  };
+
+  const findEffectNode = (effectInstance) => {
+    const key = String(effectInstance);
+    for (const node of root.querySelectorAll(
+      ".effect-row[data-effect-instance]",
+    )) {
+      if (node.dataset.effectInstance === key) return node;
+    }
+    return null;
+  };
+
+  function draw() {
+    if (disposed || !activeHover || root.dataset.dragging) {
+      hide();
+      return;
+    }
+    const state = getState();
+    const connections = resolveHoverConnections(state, activeHover);
+    if (!connections.length) {
+      hide();
+      return;
+    }
+    const mixerRect = mixerInnerRect(root);
+    if (mixerRect.width <= 0 || mixerRect.height <= 0) {
+      hide();
+      return;
+    }
+    const scale = getScale?.() || 1;
+    const items = [];
+    for (const conn of connections) {
+      const srcEl = findSendNode(conn.sourceChannelId, conn.sendId);
+      const dstEl =
+        conn.targetKind === "input"
+          ? findInputNode(conn.targetChannelId)
+          : findEffectNode(conn.targetEffectInstance);
+      if (!srcEl || !dstEl) continue;
+      const srcRect = clampRectVertical(
+        srcEl.getBoundingClientRect(),
+        srcEl.closest(".send-list"),
+      );
+      const dstRect =
+        conn.targetKind === "effect"
+          ? clampRectVertical(
+              dstEl.getBoundingClientRect(),
+              dstEl.closest(".fx-list"),
+            )
+          : dstEl.getBoundingClientRect();
+      const targetKey =
+        conn.targetKind === "input"
+          ? `input:${conn.targetChannelId}`
+          : `effect:${conn.targetEffectInstance}`;
+      items.push({
+        id: `${conn.sourceChannelId}:${conn.sendId}->${targetKey}`,
+        srcRect,
+        dstRect,
+        targetKey,
+        color: conn.color,
+        enabled: conn.enabled,
+        mixerRect,
+      });
+    }
+    if (!items.length) {
+      hide();
+      return;
+    }
+
+    const { stems, caps } = buildRoutingGeometry(items, { scale });
+    const strokeWidth = 7 * scale;
+    const activeGroup = document.createElementNS(SVG_NS, "g");
+    activeGroup.setAttribute("class", "mixer-routing-active");
+    const disabledGroup = document.createElementNS(SVG_NS, "g");
+    disabledGroup.setAttribute("class", "mixer-routing-disabled");
+
+    for (const stem of stems) {
+      const path = document.createElementNS(SVG_NS, "path");
+      path.setAttribute("class", "mixer-routing-stem");
+      path.setAttribute("d", stem.d);
+      path.setAttribute("stroke", stem.color);
+      path.setAttribute("stroke-width", String(strokeWidth));
+      path.dataset.arrivalSide = stem.arrivalSide;
+      (stem.enabled ? activeGroup : disabledGroup).append(path);
+    }
+
+    for (const cap of caps) {
+      const poly = document.createElementNS(SVG_NS, "polygon");
+      poly.setAttribute("class", "mixer-routing-cap");
+      poly.setAttribute("points", cap.points);
+      poly.setAttribute("fill", cap.color);
+      poly.dataset.arrivalSide = cap.arrivalSide;
+      (cap.enabled ? activeGroup : disabledGroup).append(poly);
+    }
+
+    svg.replaceChildren();
+    if (disabledGroup.childNodes.length) svg.append(disabledGroup);
+    if (activeGroup.childNodes.length) svg.append(activeGroup);
+
+    svg.style.left = `${mixerRect.left}px`;
+    svg.style.top = `${mixerRect.top}px`;
+    svg.style.width = `${mixerRect.width}px`;
+    svg.style.height = `${mixerRect.height}px`;
+    svg.setAttribute(
+      "viewBox",
+      `${mixerRect.left} ${mixerRect.top} ${mixerRect.width} ${mixerRect.height}`,
+    );
+    svg.style.display = "block";
+  }
+
+  const sameHover = (a, b) =>
+    a === b ||
+    (a &&
+      b &&
+      a.kind === b.kind &&
+      a.channelId === b.channelId &&
+      a.sendId === b.sendId &&
+      a.effectInstance === b.effectInstance);
+
+  const onPointerOver = (event) => {
+    if (root.dataset.dragging) {
+      activeHover = null;
+      hide();
+      return;
+    }
+    const next = resolveHoverDescriptor(root, event.target);
+    if (sameHover(activeHover, next)) return;
+    activeHover = next;
+    draw();
+  };
+
+  const onClear = () => {
+    activeHover = null;
+    hide();
+  };
+
+  const onSync = () => {
+    if (activeHover) draw();
+  };
+
+  root.addEventListener("pointerover", onPointerOver);
+  root.addEventListener("pointerleave", onClear);
+  root.addEventListener("scroll", onSync, true);
+  window.addEventListener("resize", onSync);
+  window.addEventListener("blur", onClear);
+
+  return {
+    refresh: onSync,
+    clear: onClear,
+    dispose() {
+      disposed = true;
+      activeHover = null;
+      root.removeEventListener("pointerover", onPointerOver);
+      root.removeEventListener("pointerleave", onClear);
+      root.removeEventListener("scroll", onSync, true);
+      window.removeEventListener("resize", onSync);
+      window.removeEventListener("blur", onClear);
+      svg.remove();
+    },
+  };
+}
