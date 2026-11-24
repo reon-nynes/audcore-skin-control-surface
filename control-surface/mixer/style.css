@@ -891,9 +891,6 @@
 }
 
 /* Routing visualization, send indicators, persistent level fill, and drag-to-send cues. */
-.send-row {
-  isolation: isolate;
-}
 .send-row::before {
   content: "";
   position: absolute;

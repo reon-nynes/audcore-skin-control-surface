@@ -1,0 +1,238 @@
+"""End-to-end browser QA for mixer routing arrows, send/sidechain indicators, fill bars, and drag-to-send."""
+from playwright.sync_api import expect, sync_playwright
+
+
+def wait_frames(page):
+    page.evaluate(
+        "new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(resolve)))"
+    )
+
+
+def box_center(box):
+    return box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+
+
+with sync_playwright() as playwright:
+    browser = playwright.chromium.launch(channel="msedge", headless=True)
+    page = browser.new_page(viewport={"width": 1280, "height": 900})
+    page.set_default_timeout(4000)
+    page.goto("http://127.0.0.1:54700/", wait_until="networkidle")
+    wait_frames(page)
+
+    strips = page.locator(".channel-strip")
+    music = strips.nth(0)    # id 0, has YI (instance 1, sidechain capable, connected from singing)
+    mic = strips.nth(1)      # id 1, non-sidechain FX JING/TAI/CHI
+    chat = strips.nth(2)     # id 2, sends -> wet(5)
+    singing = strips.nth(3)  # id 3, sends -> reverb(4), wet(5), sidechain:1
+    reverb = strips.nth(4)   # id 4, sends -> wet(5)
+    wet = strips.nth(5)      # id 5, receives from chat(2), singing(3), reverb(4)
+    mix = strips.nth(6)      # id 6, receives from music(0), wet(5)
+    monitor = strips.nth(8)  # id 8, sends -> hardware output
+
+    # 1. Send enable dot (light blue vs gray outline) & sidechain icon on send and FX
+    accent_rgb = page.evaluate(
+        """() => {
+            const probe = document.createElement('div');
+            probe.style.color = 'var(--accent)';
+            document.body.append(probe);
+            const c = getComputedStyle(probe).color;
+            probe.remove();
+            return c;
+        }"""
+    )
+    mic_send_dot = mic.locator(".send-enable").first
+    expect(mic_send_dot).to_have_css("background-color", accent_rgb)
+    # Mic strip track color is #f3ad50 (amber), send dot must stay light blue (accent), not track color
+    mic_fx_dot = mic.locator(".effect-row .effect-dot").first
+    assert mic_fx_dot.evaluate("e => getComputedStyle(e).backgroundColor") != accent_rgb
+
+    sc_send_row = singing.locator('.send-row[data-send-kind="sidechain"]')
+    expect(sc_send_row).to_have_count(1)
+    sc_enable = sc_send_row.locator(".send-enable.sidechain-send")
+    expect(sc_enable.locator("svg")).to_have_count(1)
+    expect(sc_enable).to_have_css("color", accent_rgb)
+
+    yi_row = music.locator('.effect-row[data-effect-instance="1"]')
+    expect(yi_row.locator(".effect-sidechain.connected svg")).to_have_count(1)
+    expect(mic.locator(".effect-sidechain")).to_have_count(0)
+
+    # Toggle sidechain send off -> gray send icon, FX sidechain icon loses .connected
+    sc_enable.click()
+    wait_frames(page)
+    expect(sc_enable).to_have_class("effect-dot send-enable sidechain-send bypassed")
+    expect(yi_row.locator(".effect-sidechain.connected")).to_have_count(0)
+    expect(yi_row.locator(".effect-sidechain")).to_have_count(1)
+
+    # Hovering YI FX row while sidechain send is disabled -> shows dashed disabled stem
+    yi_row.hover()
+    wait_frames(page)
+    overlay = page.locator("svg.mixer-routing-overlay")
+    expect(overlay).to_be_visible()
+    expect(overlay.locator(".mixer-routing-disabled .mixer-routing-stem")).to_have_count(1)
+    expect(overlay.locator(".mixer-routing-disabled .mixer-routing-cap")).to_have_count(1)
+
+    # Re-enable sidechain send
+    sc_enable.click()
+    wait_frames(page)
+    expect(yi_row.locator(".effect-sidechain.connected")).to_have_count(1)
+
+    # 2. Persistent right-half send-level fill + live drag & inline edit
+    music_send = music.locator(".send-row").first
+    assert music_send.evaluate("e => e.style.getPropertyValue('--send-fill')") == "100.00%"
+    music_level = music_send.locator(".send-level")
+    music_level.click()
+    level_input = music_send.locator(".send-level-input")
+    expect(level_input).to_be_focused()
+    level_input.fill("-30")
+    level_input.press("Enter")
+    wait_frames(page)
+    assert music_send.evaluate("e => e.style.getPropertyValue('--send-fill')") == "50.00%"
+
+    # +4 dB clamps fill to 100%
+    music_send.locator(".send-level").click()
+    level_input = music_send.locator(".send-level-input")
+    level_input.fill("4")
+    level_input.press("Enter")
+    wait_frames(page)
+    assert music_send.evaluate("e => e.style.getPropertyValue('--send-fill')") == "100.00%"
+
+    # Dragging send level left updates fill live
+    box = music_send.locator(".send-level").bounding_box()
+    page.mouse.move(box["x"] + box["width"] * 0.7, box["y"] + box["height"] / 2)
+    page.mouse.down()
+    page.mouse.move(box["x"] + box["width"] * 0.7 - 80, box["y"] + box["height"] / 2, steps=5)
+    live_fill = float(
+        music_send.evaluate("e => e.style.getPropertyValue('--send-fill')").rstrip("%")
+    )
+    assert live_fill < 90.0, f"expected live fill < 90%, got {live_fill}"
+    page.mouse.up()
+    wait_frames(page)
+
+    # 3. Hover routing arrows: L->R, R->L, multi-send single merged cap, output none
+    # L->R: music(0) send -> mix(6) input left edge
+    music_send.hover()
+    wait_frames(page)
+    expect(overlay).to_be_visible()
+    expect(overlay.locator(".mixer-routing-stem")).to_have_count(1)
+    expect(overlay.locator(".mixer-routing-cap")).to_have_count(1)
+    assert (
+        overlay.locator(".mixer-routing-cap").get_attribute("data-arrival-side")
+        == "left"
+    )
+
+    # R->L: singing(3) sidechain send -> music(0) YI right edge
+    sc_send_row.hover()
+    wait_frames(page)
+    expect(overlay.locator(".mixer-routing-stem")).to_have_count(1)
+    expect(overlay.locator(".mixer-routing-cap")).to_have_count(1)
+    assert (
+        overlay.locator(".mixer-routing-cap").get_attribute("data-arrival-side")
+        == "right"
+    )
+
+    # Multi-send fan-in: wet(5) input receives 3 sends from left (chat, singing, reverb) -> 3 stems, 1 single cap!
+    wet.locator(".channel-input").hover()
+    wait_frames(page)
+    expect(overlay.locator(".mixer-routing-stem")).to_have_count(3)
+    expect(overlay.locator(".mixer-routing-cap")).to_have_count(1)
+    assert (
+        overlay.locator(".mixer-routing-cap").get_attribute("data-arrival-side")
+        == "left"
+    )
+
+    # Hardware output send -> no arrow
+    monitor.locator(".send-row").first.hover()
+    wait_frames(page)
+    expect(overlay).to_be_hidden()
+
+    # 4. Drag '+' from send slot & seam to patch + strict fx-list separation + cycle rejection + Undo/Redo
+    # Stationary click on .add-send still opens AddSend menu
+    before_menu = page.evaluate(
+        "previewHost.calls.filter(c => c.method === 'menu.openAddSend').length"
+    )
+    chat_add = chat.locator(".send-empty .add-send").last
+    chat_add.click()
+    wait_frames(page)
+    after_menu = page.evaluate(
+        "previewHost.calls.filter(c => c.method === 'menu.openAddSend').length"
+    )
+    assert after_menu == before_menu + 1, "stationary click must still open AddSend"
+
+    # Drag chat(2) '+' over reverb(4) outside fx-list -> cyan track highlight, drop creates chain:4 send
+    add_box = chat_add.bounding_box()
+    sx, sy = box_center(add_box)
+    rev_input_box = reverb.locator(".channel-input").bounding_box()
+    rx, ry = box_center(rev_input_box)
+    page.mouse.move(sx, sy)
+    page.mouse.down()
+    page.mouse.move(rx, ry, steps=8)
+    wait_frames(page)
+    expect(page.locator(".mixer-send-highlight.track:not([hidden])")).to_have_count(1)
+    expect(overlay).to_be_hidden()
+
+    # While still holding, move over mic(1) .fx-list (zero accepting sidechain FX) -> 0 visible highlights (strict separation!)
+    mic_fx_box = mic.locator(".fx-list").bounding_box()
+    page.mouse.move(*box_center(mic_fx_box), steps=6)
+    wait_frames(page)
+    expect(page.locator(".mixer-send-highlight:not([hidden])")).to_have_count(0)
+
+    # Move over music(0) .fx-list empty space -> highlights YI (not active)
+    music_fx_box = music.locator(".fx-list").bounding_box()
+    page.mouse.move(music_fx_box["x"] + 20, music_fx_box["y"] + music_fx_box["height"] - 20, steps=6)
+    wait_frames(page)
+    expect(page.locator(".mixer-send-highlight.fx:not([hidden])")).to_have_count(1)
+    expect(page.locator(".mixer-send-highlight.fx.active:not([hidden])")).to_have_count(0)
+
+    # Move directly onto YI -> active highlight
+    yi_box = yi_row.bounding_box()
+    page.mouse.move(*box_center(yi_box), steps=4)
+    wait_frames(page)
+    expect(page.locator(".mixer-send-highlight.fx.active:not([hidden])")).to_have_count(1)
+
+    # Drop on YI -> creates sidechain:1 send on chat(2)
+    page.mouse.up()
+    wait_frames(page)
+    expect(page.locator(".mixer-send-highlight:not([hidden])")).to_have_count(0)
+    assert page.evaluate(
+        "previewHost.calls.some(c => c.method === 'channel.addSend' && c.id === 2 && c.targetId === 'sidechain:1')"
+    )
+    expect(chat.locator('.send-row[data-send-kind="sidechain"]')).to_have_count(1)
+
+    # Undo removes it in one step, Redo restores it
+    page.keyboard.press("Control+z")
+    wait_frames(page)
+    expect(chat.locator('.send-row[data-send-kind="sidechain"]')).to_have_count(0)
+    page.keyboard.press("Control+y")
+    wait_frames(page)
+    expect(chat.locator('.send-row[data-send-kind="sidechain"]')).to_have_count(1)
+
+    # Drag from send seam '+' on chat(2) onto reverb(4) footer -> creates chain:4 send
+    chat_seam = chat.locator(".send-row .slot-insert.below").first
+    seam_box = chat_seam.bounding_box()
+    rev_footer_box = reverb.locator(".channel-footer").bounding_box()
+    page.mouse.move(*box_center(seam_box))
+    page.mouse.down()
+    page.mouse.move(*box_center(rev_footer_box), steps=8)
+    wait_frames(page)
+    expect(page.locator(".mixer-send-highlight.track:not([hidden])")).to_have_count(1)
+    page.mouse.up()
+    wait_frames(page)
+    assert page.evaluate(
+        "previewHost.calls.some(c => c.method === 'channel.addSend' && c.id === 2 && c.targetId === 'chain:4')"
+    )
+
+    # Cycle rejection: drag music(0) '+' onto singing(3) footer -> 0 visible highlights (blocked by singing -> music.YI)
+    music_add_box = music.locator(".send-empty .add-send").last.bounding_box()
+    sing_footer_box = singing.locator(".channel-footer").bounding_box()
+    page.mouse.move(*box_center(music_add_box))
+    page.mouse.down()
+    page.mouse.move(*box_center(sing_footer_box), steps=8)
+    wait_frames(page)
+    expect(page.locator(".mixer-send-highlight:not([hidden])")).to_have_count(0)
+    page.mouse.up()
+    wait_frames(page)
+
+    print(
+        "PASS: routing arrows, merged single cap, disabled dashed stem, blue/gray send dots & SC icons, persistent live fill bar, and drag-to-send with strict fx-list & cycle guards"
+    )
+    browser.close()
