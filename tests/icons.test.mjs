@@ -69,9 +69,16 @@ test("loads the matching skin SVGs once and keeps the colorful Audcore mark loca
     assert.equal(icons.icon(name).children[0].attrs.d, "M1 1H2", name);
   assert.equal(requested.filter((name) => name === "record.svg").length, 1);
   assert.ok(
-    !requested.includes("mixer.svg") && !requested.includes("close.svg"),
+    !requested.includes("mixer.svg") &&
+      !requested.includes("close.svg") &&
+      !requested.includes("sidechain.svg"),
   );
   assert.equal(icons.icon("close").children[0].attrs.d, "m6 6 12 12M6 18 18 6");
+  assert.ok(
+    icons.icon("sidechain").children[0].attrs.d &&
+      icons.icon("sidechain").children[0].attrs.d !==
+        icons.icon("__unknown_icon__").children[0].attrs.d,
+  );
   assert.equal(
     icons.icon("undo").children[0].attrs.d,
     "M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6",

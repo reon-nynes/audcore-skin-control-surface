@@ -70,12 +70,13 @@ const paths = {
   grip: "M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01",
   undo: "M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6",
   resize: "m10 21 11-11M16 21l5-5",
+  sidechain: "M4 6h5a4 4 0 0 1 4 4v2h7m-4-4 4 4-4 4M4 18h6",
 };
 const svgNamespace = "http://www.w3.org/2000/svg";
 const assetIcons = new Map();
-// Close has no replacement; the colorful Audcore menu mark is always inline.
+// Close and sidechain stay inline; the colorful Audcore menu mark is always inline.
 const assetNames = Object.keys(paths).filter(
-  (name) => name !== "close" && name !== "recLabel",
+  (name) => name !== "close" && name !== "recLabel" && name !== "sidechain",
 );
 const pathAttributes = new Set([
   "d",

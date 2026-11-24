@@ -9,9 +9,13 @@ const deleteFx = ["Alt + Click", "Delete FX"],
 // Put nested controls before their parent rows so the hints match the hit target.
 const hints = [
   [".slot-insert.above", ["Click", "Insert effect here"]],
-  [".slot-insert.below", ["Click", "Insert send here"]],
+  [
+    ".slot-insert.below",
+    ["Click", "Insert send here"],
+    ["Drag", "Send to track or FX"],
+  ],
   [".add-effect", ["Click", "Add effect"]],
-  [".add-send", ["Click", "Add send"]],
+  [".add-send", ["Click", "Add send"], ["Drag", "Send to track or FX"]],
   [
     ".effect-dot:not(.send-enable):enabled",
     ["Click / Drag", "Toggle FX bypass"],
