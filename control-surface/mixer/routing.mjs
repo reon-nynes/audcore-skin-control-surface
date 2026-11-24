@@ -375,11 +375,12 @@ function resolveHoverDescriptor(root, target) {
 }
 
 export function createRoutingOverlay(root, { getState, getScale }) {
+  const host = root.parentElement || document.body;
   const svg = document.createElementNS(SVG_NS, "svg");
   svg.setAttribute("class", "mixer-routing-overlay");
   svg.setAttribute("aria-hidden", "true");
   svg.style.display = "none";
-  document.body.append(svg);
+  host.append(svg);
 
   let activeHover = null;
   let disposed = false;
@@ -415,7 +416,12 @@ export function createRoutingOverlay(root, { getState, getScale }) {
   };
 
   function draw() {
-    if (disposed || !activeHover || root.dataset.dragging) {
+    if (
+      disposed ||
+      !activeHover ||
+      root.dataset.dragging ||
+      getComputedStyle(root).visibility === "hidden"
+    ) {
       hide();
       return;
     }
@@ -425,12 +431,25 @@ export function createRoutingOverlay(root, { getState, getScale }) {
       hide();
       return;
     }
-    const mixerRect = mixerInnerRect(root);
+    const scale = getScale?.() || 1;
+    const hostRect = host.getBoundingClientRect();
+    const toLocal = (rect) => ({
+      left: (rect.left - hostRect.left) / scale,
+      right: (rect.right - hostRect.left) / scale,
+      top: (rect.top - hostRect.top) / scale,
+      bottom: (rect.bottom - hostRect.top) / scale,
+    });
+    const rawMixerRect = mixerInnerRect(root);
+    const localMixer = toLocal(rawMixerRect);
+    const mixerRect = {
+      ...localMixer,
+      width: localMixer.right - localMixer.left,
+      height: localMixer.bottom - localMixer.top,
+    };
     if (mixerRect.width <= 0 || mixerRect.height <= 0) {
       hide();
       return;
     }
-    const scale = getScale?.() || 1;
     const items = [];
     for (const conn of connections) {
       const srcEl = findSendNode(conn.sourceChannelId, conn.sendId);
@@ -439,17 +458,20 @@ export function createRoutingOverlay(root, { getState, getScale }) {
           ? findInputNode(conn.targetChannelId)
           : findEffectNode(conn.targetEffectInstance);
       if (!srcEl || !dstEl) continue;
-      const srcRect = clampRectVertical(
-        srcEl.getBoundingClientRect(),
-        srcEl.closest(".send-list"),
+      const srcRect = toLocal(
+        clampRectVertical(
+          srcEl.getBoundingClientRect(),
+          srcEl.closest(".send-list"),
+        ),
       );
-      const dstRect =
+      const dstRect = toLocal(
         conn.targetKind === "effect"
           ? clampRectVertical(
               dstEl.getBoundingClientRect(),
               dstEl.closest(".fx-list"),
             )
-          : dstEl.getBoundingClientRect();
+          : dstEl.getBoundingClientRect(),
+      );
       const targetKey =
         conn.targetKind === "input"
           ? `input:${conn.targetChannelId}`
@@ -469,8 +491,8 @@ export function createRoutingOverlay(root, { getState, getScale }) {
       return;
     }
 
-    const { stems, caps } = buildRoutingGeometry(items, { scale });
-    const strokeWidth = 7 * scale;
+    const { stems, caps } = buildRoutingGeometry(items, { scale: 1 });
+    const strokeWidth = 7;
     const activeGroup = document.createElementNS(SVG_NS, "g");
     activeGroup.setAttribute("class", "mixer-routing-active");
     const disabledGroup = document.createElementNS(SVG_NS, "g");

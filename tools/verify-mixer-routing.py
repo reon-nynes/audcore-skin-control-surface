@@ -96,8 +96,9 @@ with sync_playwright() as playwright:
     wait_frames(page)
     assert music_send.evaluate("e => e.style.getPropertyValue('--send-fill')") == "100.00%"
 
-    # Dragging send level left updates fill live
+    # Dragging send level left updates fill live AND keeps .send-name constrained behind .send-level
     box = music_send.locator(".send-level").bounding_box()
+    row_width = music_send.bounding_box()["width"]
     page.mouse.move(box["x"] + box["width"] * 0.7, box["y"] + box["height"] / 2)
     page.mouse.down()
     page.mouse.move(box["x"] + box["width"] * 0.7 - 80, box["y"] + box["height"] / 2, steps=5)
@@ -105,10 +106,14 @@ with sync_playwright() as playwright:
         music_send.evaluate("e => e.style.getPropertyValue('--send-fill')").rstrip("%")
     )
     assert live_fill < 90.0, f"expected live fill < 90%, got {live_fill}"
+    drag_name_width = music_send.locator(".send-name").bounding_box()["width"]
+    assert drag_name_width <= row_width * 0.52, (
+        f"send-name should stay constrained while dragging send-level, got {drag_name_width} vs row {row_width}"
+    )
     page.mouse.up()
     wait_frames(page)
 
-    # 3. Hover routing arrows: L->R, R->L, multi-send single merged cap, output none
+    # 3. Hover routing arrows: L->R, R->L, multi-send single merged cap, output none, z-order & fullscreen hiding
     # L->R: music(0) send -> mix(6) input left edge
     music_send.hover()
     wait_frames(page)
@@ -119,6 +124,18 @@ with sync_playwright() as playwright:
         overlay.locator(".mixer-routing-cap").get_attribute("data-arrival-side")
         == "left"
     )
+    # Overlay must mount inside #workspace with z-index below .surface-panel (10), #editor (30), .shell-popover (40), .notice-stack (70)
+    overlay_meta = overlay.evaluate(
+        "e => ({ inWorkspace: e.parentElement?.id === 'workspace', z: Number(getComputedStyle(e).zIndex) })"
+    )
+    assert overlay_meta["inWorkspace"], "routing overlay must live inside #workspace so panels/popovers/notices stay above it"
+    assert overlay_meta["z"] < 10, f"routing overlay z-index must be < 10, got {overlay_meta['z']}"
+    # Fullscreen panel hiding mixer must hide the routing overlay too
+    page.evaluate("document.querySelector('#workspace').dataset.panelMode = 'fullscreen'; document.querySelector('#mixer').dispatchEvent(new Event('scroll'))")
+    wait_frames(page)
+    expect(overlay).to_be_hidden()
+    page.evaluate("document.querySelector('#workspace').dataset.panelMode = 'docked'")
+    wait_frames(page)
 
     # R->L: singing(3) sidechain send -> music(0) YI right edge
     sc_send_row.hover()

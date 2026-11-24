@@ -528,6 +528,7 @@
 }
 .send-row.level-hover .send-name,
 .send-row:has(.send-level:focus-visible) .send-name,
+.send-row:has(.send-level.dragging) .send-name,
 .send-row:has(.send-level-input) .send-name {
   width: calc(50% - 12px);
 }
@@ -977,9 +978,9 @@
   pointer-events: none;
 }
 .mixer-routing-overlay {
-  position: fixed;
+  position: absolute;
   pointer-events: none;
-  z-index: 950;
+  z-index: 5;
   overflow: hidden;
 }
 .mixer-routing-active {
