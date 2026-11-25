@@ -52,6 +52,7 @@ export function readEvent(event, previous) {
           "recording",
           "recording_stopping",
           "mute_group",
+          "mute_shortcut",
           "recording_group",
           "hidden",
           "align_right",

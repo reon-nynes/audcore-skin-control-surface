@@ -6,6 +6,7 @@ import { createProject } from "../control-surface/project/model.mjs";
 import { reconcileMixer } from "../control-surface/mixer/model.mjs";
 import { createMixerActions } from "../control-surface/mixer/actions.mjs";
 import { resolveSendCreateHover } from "../control-surface/mixer/drag.mjs";
+import { channelShortcut } from "../control-surface/mixer/presentation.mjs";
 import {
   sendLevelFillFraction,
   effectAcceptsSidechain,
@@ -526,4 +527,27 @@ test("receivingSidechainInstances includes instances with any incoming sidechain
   assert.equal(chainFromMix.has(mic.id), true); // upstream via wet -> mix
   assert.equal(chainFromMix.has(output.id), true); // downstream of mix
   assert.equal(chainFromMix.has(standalone.id), false); // disconnected channel stays untouched
+});
+
+test("channelShortcut parses single keys, single modifier combos, and multi-modifier combos compactly", () => {
+  assert.equal(channelShortcut({ identity: { mute_shortcut: null } }), null);
+  assert.equal(channelShortcut({ identity: { mute_shortcut: "   " } }), null);
+  assert.deepEqual(channelShortcut({ identity: { mute_shortcut: "F5" } }), {
+    raw: "F5",
+    modifiers: "",
+    key: "F5",
+  });
+  assert.deepEqual(channelShortcut({ identity: { mute_shortcut: "Ctrl+B" } }), {
+    raw: "Ctrl+B",
+    modifiers: "Ctrl",
+    key: "B",
+  });
+  assert.deepEqual(
+    channelShortcut({ identity: { mute_shortcut: "Ctrl + Shift + K" } }),
+    {
+      raw: "Ctrl + Shift + K",
+      modifiers: "C+S",
+      key: "K",
+    },
+  );
 });

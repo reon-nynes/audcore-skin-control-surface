@@ -2,6 +2,7 @@ import {
   mixerItems,
   formatSendLevel,
   linkGroups,
+  channelShortcut,
   fxDelay,
 } from "./presentation.mjs";
 import { windowDragHandler } from "../ui/window-drag.mjs";
@@ -1218,11 +1219,29 @@ export function mountMixer(
         },
         icon("recLabel"),
       );
+      const shortcut = iconButton(
+        "keyboard",
+        t("{name} shortcut", { name: c.name }),
+        (e) => menu("Shortcut", c, e.currentTarget),
+        { class: "icon-button channel-shortcut" },
+      );
+      const binding = channelShortcut(c);
+      if (binding) {
+        shortcut.classList.add("bound");
+        shortcut.title = `${t("{name} shortcut", { name: c.name })}: ${binding.raw}`;
+        shortcut.replaceChildren(
+          ...(binding.modifiers
+            ? [el("span", { class: "shortcut-mods", text: binding.modifiers })]
+            : []),
+          el("span", {
+            class: `shortcut-key${binding.key.length > 2 ? " long" : ""}`,
+            text: binding.key,
+          }),
+        );
+      }
       const buttons = el("div", { class: "channel-tools" }, [
         link,
-        iconButton("keyboard", t("{name} shortcut", { name: c.name }), (e) =>
-          menu("Shortcut", c, e.currentTarget),
-        ),
+        shortcut,
         record,
         iconButton(
           c.muted ? "mute" : "volume",

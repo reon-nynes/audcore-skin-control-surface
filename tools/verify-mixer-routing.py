@@ -438,7 +438,25 @@ with sync_playwright() as playwright:
     h6 = page.locator(".key-wrap").first.bounding_box()["height"]
     assert h6 < h3 * 0.65, f"6 rows should auto-resize cells smaller than 3 rows ({h6} vs {h3})"
 
+    # 8. Link group bold weight and bound channel shortcut replacing keyboard icon
+    expect(singing.locator(".link-group").first).to_have_css("font-weight", "700")
+    expect(reverb.locator(".channel-shortcut svg")).to_have_count(1)
+    page.evaluate(
+        """() => {
+            const raw = previewHost.getState();
+            raw.channels[4].mute_shortcut = 'Ctrl+B';
+            previewHost.patch({ channels: raw.channels });
+        }"""
+    )
+    wait_frames(page)
+    rev_shortcut = reverb.locator(".channel-shortcut.bound")
+    expect(rev_shortcut).to_have_count(1)
+    expect(rev_shortcut.locator("svg")).to_have_count(0)
+    expect(rev_shortcut.locator(".shortcut-mods")).to_have_text("Ctrl")
+    expect(rev_shortcut.locator(".shortcut-key")).to_have_text("B")
+    expect(rev_shortcut).to_have_css("font-weight", "700")
+
     print(
-        "PASS: routing arrows, merged single cap, disabled dashed stem, blue/gray send dots & SC icons, persistent live fill bar, drag-to-send with fx-list fallback & right-click cancel, muted dark/light overlay, receiving-only FX SC badge, signal-chain clip clear, dot-only toggle, auto-resized clamped grid rows, and geometry-free history"
+        "PASS: routing arrows, merged single cap, disabled dashed stem, blue/gray send dots & SC icons, persistent live fill bar, drag-to-send with fx-list fallback & right-click cancel, muted dark/light overlay, receiving-only FX SC badge, signal-chain clip clear, dot-only toggle, auto-resized clamped grid rows, geometry-free history, bold link groups, and shortcut badge"
     )
     browser.close()

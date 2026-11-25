@@ -177,6 +177,33 @@ export function linkGroups(channel) {
     ),
   ];
 }
+const SHORT_MODS = {
+  ctrl: "C",
+  control: "C",
+  shift: "S",
+  alt: "A",
+  win: "W",
+  windows: "W",
+  meta: "W",
+  cmd: "⌘",
+};
+export function channelShortcut(channel) {
+  const raw = channel?.identity?.mute_shortcut;
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  const parts = raw
+    .split("+")
+    .map((part) => part.trim())
+    .filter(Boolean);
+  if (!parts.length) return null;
+  if (parts.length === 1) return { raw: raw.trim(), modifiers: "", key: parts[0] };
+  const key = parts.at(-1);
+  const mods = parts.slice(0, -1);
+  const modifiers =
+    mods.length === 1
+      ? mods[0]
+      : mods.map((m) => SHORT_MODS[m.toLowerCase()] || m[0]).join("+");
+  return { raw: raw.trim(), modifiers, key };
+}
 export function mixerItems(project, state) {
   const result = [];
   for (const alignRight of [false, true]) {

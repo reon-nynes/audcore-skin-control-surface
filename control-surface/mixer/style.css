@@ -720,8 +720,34 @@
 }
 .link-group {
   font-size: 19px;
+  font-weight: 700;
   line-height: 20px;
   font-variant-numeric: tabular-nums;
+}
+.channel-shortcut.bound {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 0;
+  color: var(--track-color);
+  font-weight: 700;
+  line-height: 1;
+}
+.shortcut-mods {
+  font-size: 13px;
+  line-height: 14px;
+  white-space: nowrap;
+}
+.shortcut-key {
+  font-size: 18px;
+  line-height: 19px;
+  font-variant-numeric: tabular-nums;
+  white-space: nowrap;
+}
+.shortcut-key.long {
+  font-size: 13px;
+  line-height: 15px;
 }
 .record-button {
   width: 38px;
@@ -879,6 +905,15 @@
     height: 15px;
   }
   .link-group {
+    font-size: 10px;
+    line-height: 10px;
+  }
+  .shortcut-mods {
+    font-size: 9px;
+    line-height: 9px;
+  }
+  .shortcut-key,
+  .shortcut-key.long {
     font-size: 10px;
     line-height: 10px;
   }
