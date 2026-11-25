@@ -55,6 +55,36 @@ with sync_playwright() as playwright:
     yi_row = music.locator('.effect-row[data-effect-instance="1"]')
     expect(yi_row.locator(".effect-sidechain.connected svg")).to_have_count(1)
     expect(mic.locator(".effect-sidechain")).to_have_count(0)
+    # Sidechain badge must not block mouse interaction on .effect-name (dblclick over icon opens editor)
+    yi_sc_box = yi_row.locator(".effect-sidechain").bounding_box()
+    before_editor_calls = page.evaluate(
+        "previewHost.calls.filter(c => c.method === 'effect.openEditor').length"
+    )
+    page.mouse.dblclick(*box_center(yi_sc_box))
+    wait_frames(page)
+    assert (
+        page.evaluate("previewHost.calls.filter(c => c.method === 'effect.openEditor').length")
+        == before_editor_calls + 1
+    ), "double-clicking over FX sidechain icon must still open FX editor"
+
+    # Seam insert buttons for FX and sends share unified height and vertically centered '+' icon
+    fx_edge_seam = music.locator(".effect-row .slot-insert.above.edge").first
+    send_edge_seam = music.locator(".send-row .slot-insert.below.edge").first
+    for seam_loc in (fx_edge_seam, send_edge_seam):
+        metrics = seam_loc.evaluate(
+            """e => {
+                const r = e.getBoundingClientRect();
+                const s = e.querySelector('svg').getBoundingClientRect();
+                return {
+                    h: r.height,
+                    dy: Math.abs((r.top + r.height / 2) - (s.top + s.height / 2)),
+                };
+            }"""
+        )
+        assert metrics["dy"] < 0.75, f"seam '+' svg must be vertically centered: {metrics}"
+    assert abs(fx_edge_seam.bounding_box()["height"] - send_edge_seam.bounding_box()["height"]) < 0.5, (
+        "FX and send edge seam buttons must have unified height"
+    )
 
     # Toggle sidechain send off -> gray send icon, FX sidechain icon loses .connected
     sc_enable.click()

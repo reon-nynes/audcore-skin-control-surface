@@ -778,7 +778,6 @@
 }
 .slot-insert.above.edge {
   top: 0;
-  height: 12px;
 }
 .slot-insert.below.edge {
   bottom: 0;
@@ -796,9 +795,6 @@
   width: 12px;
   height: 12px;
   pointer-events: none;
-}
-.slot-insert.below.edge svg {
-  top: calc(50% - 2px);
 }
 .mixer[data-dragging] .slot-insert {
   pointer-events: none;
@@ -993,8 +989,14 @@
   height: 13px;
   pointer-events: none;
 }
+.effect-row:has(.effect-sidechain) .effect-name {
+  padding-right: 17px;
+}
 .effect-sidechain {
-  flex: none;
+  position: absolute;
+  right: 3px;
+  top: 50%;
+  transform: translateY(-50%);
   width: 14px;
   height: 14px;
   display: grid;
