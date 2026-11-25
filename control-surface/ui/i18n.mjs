@@ -33,6 +33,9 @@ const messages = {
   "Align right": ["右对齐", "右寄せ"],
   "Insert effect here": ["在此插入效果器", "ここにエフェクトを挿入"],
   "Insert send here": ["在此插入发送", "ここにセンドを挿入"],
+  "Send to track or FX": ["发送到轨道或效果器侧链", "トラックまたはFXサイドチェーンへ送信"],
+  "Cancel drag": ["取消拖动", "ドラッグをキャンセル"],
+  "Clear signal chain clips": ["清除信号链削波指示", "シグナルチェーンのクリップ表示をクリア"],
   "History state was not confirmed": [
     "未能确认撤销或重做的状态",
     "履歴の状態を確認できませんでした",

@@ -463,7 +463,7 @@ test("resolveSendCreateHover highlights accepting track outside fx-list and stri
     },
   );
 
-  // Inside fx-list with ZERO accepting sidechain FX -> NO fallback to chain track send
+  // Inside fx-list with ZERO accepting sidechain FX -> falls back to track chain send when track accepts
   assert.deepEqual(
     resolveSendCreateHover({
       stripChannelId: "ch-b",
@@ -471,6 +471,22 @@ test("resolveSendCreateHover highlights accepting track outside fx-list and stri
       fxCandidates: [2],
       hoveredFxInstance: 2,
       canAccept: (t) => t.kind === "chain",
+    }),
+    {
+      mode: "track",
+      highlights: [{ kind: "track", channelId: "ch-b", active: true }],
+      drop: { kind: "chain", channelId: "ch-b" },
+    },
+  );
+
+  // Inside fx-list with ZERO accepting sidechain FX and non-accepting track -> none
+  assert.deepEqual(
+    resolveSendCreateHover({
+      stripChannelId: "ch-b",
+      overFxList: true,
+      fxCandidates: [2],
+      hoveredFxInstance: 2,
+      canAccept: () => false,
     }),
     { mode: "none", highlights: [], drop: undefined },
   );

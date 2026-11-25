@@ -85,25 +85,25 @@ export function resolveSendCreateHover({
         effectInstance,
       }),
     );
-    if (!accepting.length)
-      return { mode: "none", highlights: [], drop: undefined };
-    const drop = accepting.includes(hoveredFxInstance)
-      ? {
-          kind: "sidechain",
+    if (accepting.length) {
+      const drop = accepting.includes(hoveredFxInstance)
+        ? {
+            kind: "sidechain",
+            channelId: stripChannelId,
+            effectInstance: hoveredFxInstance,
+          }
+        : undefined;
+      return {
+        mode: "fx",
+        highlights: accepting.map((effectInstance) => ({
+          kind: "fx",
           channelId: stripChannelId,
-          effectInstance: hoveredFxInstance,
-        }
-      : undefined;
-    return {
-      mode: "fx",
-      highlights: accepting.map((effectInstance) => ({
-        kind: "fx",
-        channelId: stripChannelId,
-        effectInstance,
-        active: effectInstance === hoveredFxInstance,
-      })),
-      drop,
-    };
+          effectInstance,
+          active: effectInstance === hoveredFxInstance,
+        })),
+        drop,
+      };
+    }
   }
   const chainTarget = { kind: "chain", channelId: stripChannelId };
   if (canAccept(chainTarget)) {
@@ -367,6 +367,8 @@ export function createMixerDrag(
           finished = true;
           window.removeEventListener("pointermove", move, true);
           window.removeEventListener("pointerup", finish, true);
+          window.removeEventListener("pointerdown", cancelOnRightClick, true);
+          window.removeEventListener("contextmenu", suppressContextMenu, true);
           window.removeEventListener("pointercancel", abort, true);
           node.removeEventListener("lostpointercapture", abort);
           window.removeEventListener("blur", abort);
@@ -393,9 +395,22 @@ export function createMixerDrag(
         };
         const finish = (ev) => cleanup(true, ev),
           abort = (ev) => cleanup(false, ev);
+        const cancelOnRightClick = (ev) => {
+          if (ev.button !== 2) return;
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          cleanup(false);
+        };
+        const suppressContextMenu = (ev) => {
+          ev.preventDefault();
+          ev.stopImmediatePropagation();
+          cleanup(false);
+        };
         cancel = () => cleanup();
         window.addEventListener("pointermove", move, true);
         window.addEventListener("pointerup", finish, true);
+        window.addEventListener("pointerdown", cancelOnRightClick, true);
+        window.addEventListener("contextmenu", suppressContextMenu, true);
         window.addEventListener("pointercancel", abort, true);
         node.addEventListener("lostpointercapture", abort);
         window.addEventListener("blur", abort);

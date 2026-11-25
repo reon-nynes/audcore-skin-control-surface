@@ -1,5 +1,5 @@
 import { el } from "../ui/dom.mjs";
-import { t } from "../ui/i18n.mjs";
+import { getLanguage, t } from "../ui/i18n.mjs";
 
 const deleteFx = ["Alt + Click", "Delete FX"],
   deleteSend = ["Alt + Click", "Delete send"],
@@ -47,6 +47,7 @@ const hints = [
     sendMenu,
   ],
   [".send-row[data-occupied]", deleteSend, sendMenu],
+  [".meter-clip", ["Click", "Clear signal chain clips"]],
   [".channel-fader", ["Drag", "Adjust gain"], ["Double-click", "Reset gain to 0 dB"]],
   [".routing-divider", ["Drag", "Resize FX and sends"]],
   [".channel-input", ["Click", "Input"], ["Right-click", "Input menu"]],
@@ -63,27 +64,43 @@ const hints = [
 export function mountShortcutHelp(mixer, bar) {
   const group = el("div", { class: "shortcut-hints", "aria-live": "polite" });
   bar.prepend(group);
-  let shown;
+  let shown, shownLang;
   const update = (next) => {
-    if (shown === next) return;
+    const lang = getLanguage();
+    if (shown === next && shownLang === lang) return;
     shown = next;
+    shownLang = lang;
     group.replaceChildren(
       ...(next?.slice(1) || []).map(([gesture, description]) =>
         el("span", {}, [el("kbd", { text: t(gesture) }), ` ${t(description)}`]),
       ),
     );
   };
+  const draggingHint = [
+    "dragging",
+    ["Right-click", "Cancel drag"],
+  ];
   const onHover = (event) => {
     const target = event.target;
-    if (mixer.dataset.dragging || target.closest("[inert]")) update(undefined);
+    if (mixer.dataset.dragging) update(draggingHint);
+    else if (target.closest("[inert]")) update(undefined);
     else update(hints.find(([selector]) => target.closest(selector)));
   };
   const clear = () => update(undefined);
+  const observer = new MutationObserver(() => {
+    if (mixer.dataset.dragging) update(draggingHint);
+    else if (shown === draggingHint) update(undefined);
+  });
+  observer.observe(mixer, {
+    attributes: true,
+    attributeFilter: ["data-dragging"],
+  });
   mixer.addEventListener("pointerover", onHover);
   mixer.addEventListener("pointermove", onHover);
   mixer.addEventListener("pointerleave", clear);
   window.addEventListener("blur", clear);
   return () => {
+    observer.disconnect();
     mixer.removeEventListener("pointerover", onHover);
     mixer.removeEventListener("pointermove", onHover);
     mixer.removeEventListener("pointerleave", clear);

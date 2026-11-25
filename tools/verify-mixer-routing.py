@@ -187,7 +187,15 @@ with sync_playwright() as playwright:
     expect(page.locator(".mixer-send-highlight.track:not([hidden])")).to_have_count(1)
     expect(overlay).to_be_hidden()
 
-    # While still holding, move over mic(1) .fx-list (zero accepting sidechain FX) -> 0 visible highlights (strict separation!)
+    # While still holding, move over reverb(4) .fx-list (zero accepting sidechain FX, track accepts chain) -> falls back to track highlight!
+    rev_fx_box = reverb.locator(".fx-list").bounding_box()
+    page.mouse.move(*box_center(rev_fx_box), steps=6)
+    wait_frames(page)
+    expect(page.locator(".mixer-send-highlight.track:not([hidden])")).to_have_count(1)
+    # Status bar shows Right-click Cancel drag during active drag
+    expect(page.locator("#shortcut-help")).to_contain_text("Cancel drag")
+
+    # While still holding, move over mic(1) .fx-list (zero accepting sidechain FX AND mic -> chat cycle rejects chain) -> 0 highlights
     mic_fx_box = mic.locator(".fx-list").bounding_box()
     page.mouse.move(*box_center(mic_fx_box), steps=6)
     wait_frames(page)
@@ -247,6 +255,40 @@ with sync_playwright() as playwright:
     wait_frames(page)
     expect(page.locator(".mixer-send-highlight:not([hidden])")).to_have_count(0)
     page.mouse.up()
+    wait_frames(page)
+
+    # Right-click cancels an active drag without creating a send or opening a context menu
+    before_add_calls = page.evaluate(
+        "previewHost.calls.filter(c => c.method === 'channel.addSend').length"
+    )
+    out_footer_box = strips.nth(7).locator(".channel-footer").bounding_box()
+    page.mouse.move(*box_center(music_add_box))
+    page.mouse.down()
+    page.mouse.move(*box_center(out_footer_box), steps=8)
+    wait_frames(page)
+    expect(page.locator(".mixer-send-highlight.track:not([hidden])")).to_have_count(1)
+    # Right-click while still holding left button cancels drag immediately
+    page.mouse.down(button="right")
+    page.mouse.up(button="right")
+    wait_frames(page)
+    expect(page.locator(".mixer-send-highlight:not([hidden])")).to_have_count(0)
+    page.mouse.up(button="left")
+    wait_frames(page)
+    after_add_calls = page.evaluate(
+        "previewHost.calls.filter(c => c.method === 'channel.addSend').length"
+    )
+    assert after_add_calls == before_add_calls, "right-click must cancel drag without adding a send"
+
+    # Status bar help text translates in zh and ja
+    page.evaluate("audcore.i18n.setLanguage('zh')")
+    wait_frames(page)
+    music.locator(".send-empty .add-send").last.hover()
+    expect(page.locator("#shortcut-help")).to_contain_text("发送到轨道或效果器侧链")
+    page.evaluate("audcore.i18n.setLanguage('ja')")
+    wait_frames(page)
+    music.locator(".send-empty .add-send").last.hover()
+    expect(page.locator("#shortcut-help")).to_contain_text("トラックまたはFXサイドチェーンへ送信")
+    page.evaluate("audcore.i18n.setLanguage('en')")
     wait_frames(page)
 
     # 5. Muted strip overlay: dark overlay in dark mode, white overlay in light mode, footer stays untinted above overlay
