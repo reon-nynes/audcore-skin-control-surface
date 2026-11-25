@@ -39,15 +39,14 @@ with sync_playwright() as p:
   expect(strips.first.locator('.effect-row').first).to_have_class(__import__('re').compile('offline'))
   assert strips.first.locator('.effect-stop').count()==1
   page.evaluate('previewHost.meters([{id:0,peak:.5,peak_l:.5,peak_r:.4,rms:.1}])')
-  page.wait_for_function('Number(document.querySelector(".meter-rms").dataset.rms)===.1')
+  page.wait_for_function('Number(document.querySelector(".meter-lane").dataset.rms)===.1')
   assert page.locator('.meter-rms-fill').first.evaluate('e=>parseFloat(e.style.height)')>0
   stereo=strips.first;mono=strips.nth(1)
-  expect(stereo.locator('.meter-peak')).to_have_count(2)
-  expect(mono.locator('.meter-peak')).to_have_count(1)
-  expect(stereo.locator('.meter-rms')).to_have_count(1)
-  expect(stereo.locator('.meter-peak').nth(0)).to_have_attribute('data-peak','0.5')
-  expect(stereo.locator('.meter-peak').nth(1)).to_have_attribute('data-peak','0.4')
-  left,right=stereo.locator('.meter-fill').evaluate_all('es=>es.map(e=>parseFloat(getComputedStyle(e).bottom))')
+  expect(stereo.locator('.meter-lane')).to_have_count(2)
+  expect(mono.locator('.meter-lane')).to_have_count(1)
+  expect(stereo.locator('.meter-lane').nth(0)).to_have_attribute('data-peak','0.5')
+  expect(stereo.locator('.meter-lane').nth(1)).to_have_attribute('data-peak','0.4')
+  left,right=stereo.locator('.meter-peak-cap').evaluate_all('es=>es.map(e=>parseFloat(getComputedStyle(e).bottom))')
   assert left > right
   clip=stereo.locator('.meter-clip'); other_clip=mono.locator('.meter-clip')
   expect(clip).to_be_hidden()
