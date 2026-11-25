@@ -1125,7 +1125,7 @@ export function mountMixer(
       const marks = el(
         "div",
         { class: "fader-marks" },
-        ["0", "12", "24", "36", "48"].map((text) => el("span", { text })),
+        ["0", "12", "24", "36", "48", "∞"].map((text) => el("span", { text })),
       );
       const stereo = c.identity.channel_mode !== 1; // 1 is the native mono input mode.
       const rail = el("div", { class: `meter-rail${stereo ? " stereo" : ""}` });

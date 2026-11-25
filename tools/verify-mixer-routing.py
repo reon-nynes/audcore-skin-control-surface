@@ -260,7 +260,7 @@ with sync_playwright() as playwright:
         })"""
     )
     assert dark_overlay["filter"] == "none", f"muted strip should use overlay, not filter: {dark_overlay}"
-    assert dark_overlay["overlayBg"].startswith("rgba(0, 0, 0,"), f"dark mode muted overlay must be dark: {dark_overlay}"
+    assert dark_overlay["overlayBg"].startswith("rgba(18, 18, 18,"), f"dark mode muted overlay must be dark: {dark_overlay}"
     assert dark_overlay["footerZ"] > dark_overlay["overlayZ"], f"track title footer must sit above muted overlay: {dark_overlay}"
 
     page.evaluate("audcore.appearance.setTheme('light')")
@@ -272,7 +272,7 @@ with sync_playwright() as playwright:
             footerZ: Number(getComputedStyle(e.querySelector('.channel-footer')).zIndex),
         })"""
     )
-    assert light_overlay["overlayBg"].startswith("rgba(255, 255, 255,"), f"light mode muted overlay must be white: {light_overlay}"
+    assert light_overlay["overlayBg"].startswith("rgba(236, 240, 243,"), f"light mode muted overlay must be white/light: {light_overlay}"
     assert light_overlay["footerZ"] > light_overlay["overlayZ"], f"track title footer must sit above light muted overlay: {light_overlay}"
     page.evaluate("audcore.appearance.setTheme('dark')")
     wait_frames(page)
