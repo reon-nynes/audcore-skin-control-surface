@@ -109,7 +109,7 @@
   display: block;
   width: 100%;
   padding: 2px 0;
-  background: var(--raised);
+  background: transparent;
   border: 0;
   border-radius: 0;
   color: var(--muted);
@@ -124,24 +124,28 @@
   opacity: 0.55;
 }
 .channel-lower {
-  height: 258px;
-  min-height: 190px;
-  flex: 0 1 258px;
+  height: var(--lower-height, 290px);
+  min-height: 132px;
+  flex: none;
   position: relative;
   background: var(--surface);
+}
+.channel-strip.routing-hidden .channel-lower {
+  flex: 1 1 auto;
+  height: auto;
 }
 .gain-value {
   position: absolute;
   right: 10px;
-  top: 7px;
+  top: 6px;
   font-size: 23px;
   font-variant-numeric: tabular-nums;
-  line-height: 28px;
+  line-height: 26px;
 }
 .gain-unit {
   position: absolute;
   right: 11px;
-  top: 35px;
+  top: 32px;
   color: var(--muted);
   font-size: 12px;
 }
@@ -214,16 +218,21 @@
 }
 .fader-marks {
   position: absolute;
-  left: 33px;
-  top: 49px;
-  bottom: 10px;
-  display: flex;
-  flex-direction: column;
-  justify-content: space-between;
+  left: 31px;
+  top: 31px;
+  bottom: 31px;
+  width: 18px;
   font-size: 10px;
   color: var(--muted);
-  opacity: 0.75;
+  opacity: 0.78;
   pointer-events: none;
+}
+.fader-tick {
+  position: absolute;
+  left: 0;
+  transform: translateY(-50%);
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
 }
 .meter-rail {
   position: absolute;
@@ -249,34 +258,51 @@
   height: 100%;
   background: var(--meter);
 }
+.meter-peak-cap {
+  position: absolute;
+  left: 0;
+  right: 0;
+  bottom: clamp(0px, calc(var(--peak-hold, 0%) - 2px), calc(100% - 2px));
+  height: 2px;
+  border-radius: 1px;
+  background: #d9e1e5;
+  z-index: 1;
+}
+:root[data-theme="light"] .meter-peak-cap {
+  background: #111111;
+}
+.meter-peak-cap.clipping,
+:root[data-theme="light"] .meter-peak-cap.clipping {
+  background: var(--danger);
+}
 .meter-rms-fill {
   position: absolute;
   bottom: 0;
   left: 0;
   right: 0;
   height: 0;
-  background: color-mix(in srgb, var(--track-color) 82%, transparent);
+  z-index: 2;
+  background: var(--track-color);
 }
 .meter-rms-fill.clipping {
   background: var(--danger);
 }
-.meter-peak-cap {
+.meter-loudness-fill {
   position: absolute;
+  bottom: 0;
   left: 0;
   right: 0;
-  bottom: clamp(0px, calc(var(--peak-hold, 0%) - 3px), calc(100% - 3px));
-  height: 3px;
-  border-radius: 1px;
-  background: var(--text);
-  z-index: 1;
+  height: 0;
+  z-index: 3;
+  background: color-mix(in srgb, var(--track-color) 62%, #000000);
 }
-.meter-peak-cap.clipping {
-  background: var(--danger);
+.meter-loudness-fill.clipping {
+  background: color-mix(in srgb, var(--danger) 62%, #000000);
 }
 .meter-clip,
 .meter-clip:hover {
   position: absolute;
-  z-index: 2;
+  z-index: 4;
   left: 5px;
   top: 0;
   width: 20px;
@@ -298,45 +324,88 @@
 .channel-tools {
   position: absolute;
   right: 8px;
-  top: 67px;
+  top: 56px;
   bottom: 6px;
   display: flex;
   flex-direction: column;
   align-items: center;
-  justify-content: space-between;
-  gap: 4px;
+  gap: 0;
 }
-.channel-tools .icon-button {
+.channel-tools-upper {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 3px;
+}
+.channel-tools [hidden],
+.meter-lane [hidden],
+.channel-lower [hidden] {
+  display: none !important;
+}
+.channel-tools-upper .icon-button {
   color: var(--muted);
-  height: 32px;
   width: 38px;
+  height: 26px;
+  min-height: 26px;
+  padding: 0;
+  border: 0;
+  background: none;
+  display: grid;
+  place-items: center;
 }
-.channel-tools .icon-button svg {
-  width: 28px;
-  height: 28px;
+.channel-tools-upper .icon-button svg {
+  width: 22px;
+  height: 22px;
+}
+.fx-bypass-button.active,
+.phase-button.active {
+  color: var(--track-color);
+}
+.solo-button.active {
+  color: var(--warning);
+}
+.solo-button.solo-safe:not(.active) {
+  color: color-mix(in srgb, var(--warning) 62%, var(--muted));
+  outline: 1px dashed color-mix(in srgb, var(--warning) 55%, transparent);
+  outline-offset: -2px;
 }
 .record-button {
+  position: relative;
   font-size: 17px;
   color: var(--muted);
   font-stretch: condensed;
   background: none;
   border: 0;
-  padding: 2px;
+  padding: 0;
 }
 .record-button.active {
   color: var(--danger);
 }
+.rec-group {
+  position: absolute;
+  right: -1px;
+  bottom: -1px;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--track-color);
+  pointer-events: none;
+  font-variant-numeric: tabular-nums;
+}
 .mute-button {
+  margin-top: auto;
+  flex: none;
   color: var(--track-color);
   border: 0;
   background: none;
-  width: 48px;
-  height: 48px;
+  width: 42px;
+  height: 42px;
+  min-height: 42px;
   padding: 0;
 }
 .mute-button svg {
-  width: 46px;
-  height: 46px;
+  width: 42px;
+  height: 42px;
   stroke-width: 2.6;
 }
 .mute-button.muted {
@@ -355,34 +424,6 @@
   text-overflow: ellipsis;
   white-space: nowrap;
   border-radius: 0;
-}
-@media (max-height: 380px) {
-  .channel-lower {
-    min-height: 140px;
-    height: 158px;
-  }
-  .channel-tools {
-    top: 47px;
-  }
-  .channel-tools .icon-button {
-    height: 24px;
-  }
-  .channel-tools .icon-button svg {
-    height: 22px;
-  }
-  .mute-button,
-  .mute-button svg {
-    width: 35px;
-    height: 35px;
-  }
-  .channel-input {
-    height: 26px;
-    min-height: 26px;
-  }
-  .channel-footer {
-    height: 28px;
-    min-height: 28px;
-  }
 }
 /* Native mixer fidelity: stable strip geometry and a shared routing split. */
 .mixer {
@@ -422,11 +463,27 @@
   grid-template-rows: minmax(0, var(--fx-split, 72%)) 5px minmax(0, 1fr);
   overflow: hidden;
 }
+.channel-routing.no-fx,
+.channel-routing.no-sends {
+  grid-template-rows: minmax(0, 1fr);
+}
 .channel-routing .fx-list {
   display: block;
   flex: none;
   min-height: 0;
   padding: 0;
+  position: relative;
+}
+.fx-list.fx-bypassed::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(18, 18, 18, 0.62);
+  pointer-events: none;
+  z-index: 5;
+}
+:root[data-theme="light"] .fx-list.fx-bypassed::after {
+  background: rgba(236, 240, 243, 0.68);
 }
 .channel-routing .send-list {
   display: flex;
@@ -436,15 +493,23 @@
   padding: 0 5px;
   overflow: auto;
 }
-.routing-divider {
+.routing-divider,
+.lower-divider {
   background: var(--background);
   cursor: ns-resize;
   touch-action: none;
   position: relative;
   z-index: 2;
 }
+.lower-divider {
+  height: 5px;
+  min-height: 5px;
+  flex: none;
+}
 .routing-divider:hover,
-.routing-divider:focus-visible {
+.routing-divider:focus-visible,
+.lower-divider:hover,
+.lower-divider:focus-visible {
   background: var(--border);
 }
 .effect-name,
@@ -572,9 +637,11 @@
 .send-level.dragging {
   opacity: 1;
 }
-.effect-row:has(.effect-name:hover),
-.send-row:has(.send-name:hover) {
+.effect-row:has(.effect-name:hover) {
   background: var(--hover);
+}
+.send-row:has(.send-name:hover) {
+  background: transparent;
 }
 .effect-name:hover,
 .send-name:hover {
@@ -626,36 +693,8 @@
   align-items: flex-start;
 }
 .mixer.compact-height .channel-strip {
-  height: 260px;
-  min-height: 260px;
-}
-@media (max-height: 380px) {
-  .channel-tools {
-    gap: 0;
-    bottom: 4px;
-  }
-  .channel-tools .icon-button {
-    width: 28px;
-    height: 20px;
-    min-height: 20px;
-    padding: 0;
-  }
-  .channel-tools .icon-button svg {
-    width: 20px;
-    height: 20px;
-  }
-  .record-button {
-    font-size: 12px;
-    min-height: 16px;
-    height: 16px;
-    padding: 0;
-  }
-  .mute-button,
-  .mute-button svg {
-    width: 28px;
-    height: 28px;
-    min-height: 28px;
-  }
+  height: 270px;
+  min-height: 270px;
 }
 .effect-row,
 .send-row {
@@ -876,14 +915,6 @@
 .fx-delay.high {
   color: var(--danger);
 }
-.channel-tools .icon-button {
-  width: var(--control-size);
-  height: var(--control-size);
-}
-.channel-tools .icon-button svg {
-  width: var(--icon-size);
-  height: var(--icon-size);
-}
 .spacer-handle svg {
   width: 16px;
   height: 16px;
@@ -896,82 +927,24 @@
   color: var(--text);
   background: color-mix(in srgb, var(--raised) 82%, transparent);
 }
-@media (max-height: 380px) {
-  .record-button {
-    min-height: 18px;
-    height: 18px;
-  }
-  .record-button svg {
-    width: 28px;
-    height: 15px;
-  }
-  .link-group {
-    font-size: 10px;
-    line-height: 10px;
-  }
-  .shortcut-mods {
-    font-size: 9px;
-    line-height: 9px;
-  }
-  .shortcut-key,
-  .shortcut-key.long {
-    font-size: 10px;
-    line-height: 10px;
-  }
-}
-.channel-lower {
-  flex: 0 1 auto;
-}
-@media (max-height: 380px) {
-  .channel-tools {
-    top: 48px;
-    bottom: 4px;
-    gap: 0;
-  }
-  .channel-tools .icon-button {
-    width: 28px;
-    height: 24px;
-    min-height: 24px;
-  }
-  .channel-tools .icon-button svg {
-    width: 20px;
-    height: 20px;
-  }
-}
-.mixer.compact-height .channel-lower {
-  height: 140px;
-  min-height: 140px;
-}
-.mixer.compact-height .channel-tools .icon-button {
-  width: 26px;
-  height: 22px;
-  min-height: 22px;
-}
-.mixer.compact-height .channel-tools .icon-button svg {
-  width: 18px;
-  height: 18px;
-}
-.mixer.compact-height .mute-button,
-.mixer.compact-height .mute-button svg {
-  width: 24px;
-  height: 24px;
-  min-height: 24px;
-}
 
 /* Routing visualization, send indicators, persistent level fill, and drag-to-send cues. */
 .send-row::before {
   content: "";
   position: absolute;
-  left: 50%;
+  left: 0;
   top: 0;
   bottom: 0;
-  width: calc(var(--send-fill, 0%) * 0.5);
-  background: color-mix(in srgb, var(--accent) 13%, color-mix(in srgb, var(--text) 8%, transparent));
+  width: var(--send-fill, 0%);
+  background: var(--raised);
   pointer-events: none;
   z-index: 0;
 }
+.send-row:has(.send-name:hover)::before {
+  background: var(--hover);
+}
 .send-row.inactive::before {
-  background: color-mix(in srgb, var(--muted) 12%, transparent);
+  background: color-mix(in srgb, var(--raised) 55%, transparent);
 }
 .send-row .send-enable,
 .send-row .send-name {
@@ -1025,26 +998,43 @@
   height: 13px;
   pointer-events: none;
 }
-.effect-row:has(.effect-sidechain) .effect-name {
+.effect-row[data-badge-count="1"] .effect-name {
   padding-right: 17px;
 }
-.effect-sidechain {
+.effect-row[data-badge-count="2"] .effect-name {
+  padding-right: 33px;
+}
+.effect-badges {
   position: absolute;
   right: 3px;
   top: 50%;
   transform: translateY(-50%);
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  pointer-events: none;
+  z-index: 1;
+}
+.effect-delay-warn,
+.effect-sidechain {
   width: 14px;
   height: 14px;
   display: grid;
   place-items: center;
+  pointer-events: none;
+}
+.effect-delay-warn {
+  color: var(--warning);
+}
+.effect-sidechain {
   color: var(--muted);
   opacity: 0.55;
-  pointer-events: none;
 }
 .effect-sidechain.connected {
   color: var(--accent);
   opacity: 1;
 }
+.effect-delay-warn svg,
 .effect-sidechain svg {
   width: 13px;
   height: 13px;

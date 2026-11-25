@@ -4,7 +4,8 @@ export async function bootPreview() {
   let raw = structuredClone(snapshot.state),
     revision = snapshot.revision,
     listener,
-    meterListener;
+    meterListener,
+    meterOptions = null;
   const calls = [],
     notifications = new Set();
   let past = [],
@@ -171,11 +172,15 @@ export async function bootPreview() {
       subscribe: (f) => (notifications.add(f), () => notifications.delete(f)),
     },
     meters: {
-      subscribe: (f) => {
+      subscribe: (f, options = {}) => {
         meterListener = f;
+        meterOptions = structuredClone(options);
         return () => {
           meterListener = undefined;
         };
+      },
+      async setLoudness(enabled) {
+        meterOptions = { ...(meterOptions || {}), loudness: !!enabled };
       },
     },
     settings: { async open() {} },
@@ -216,14 +221,26 @@ export async function bootPreview() {
     ["setMute", "muted", "mute"],
     ["setHidden", "hidden", "hidden"],
     ["setGain", "gainDb", "gain_db"],
-    ["setSolo", "solo"],
-    ["setSoloSafe", "solo_safe"],
     ["setPhase", "phase"],
     ["setRecording", "recording"],
     ["setFxBypass", "fxBypass", "fx_bypass"],
     ["setName", "name"],
   ])
     bridge.channel[method] = channelSet(`channel.${method}`, field, graph);
+  for (const [method, field] of [
+    ["setSolo", "solo"],
+    ["setSoloSafe", "solo_safe"],
+  ])
+    bridge.channel[method] = async (id, value, expected) => {
+      const c = channel(id);
+      if (expected.chain_uuid !== c.chain_uuid)
+        throw Error("Channel identity changed");
+      calls.push({ method: `channel.${method}`, id, value });
+      c[field] = value;
+      emit("channel_batch", {
+        changes: [{ id, fields: { [field]: value } }],
+      });
+    };
   for (const [method, field] of [
     ["setSendLevel", "level_db"],
     ["setSendEnabled", "enabled"],
@@ -407,6 +424,7 @@ export async function bootPreview() {
     "AddSend",
     "Link",
     "LinkSettings",
+    "Solo",
   ])
     bridge.menu[`open${kind}`] = async (...args) => {
       calls.push({ method: `menu.open${kind}`, args });
@@ -453,6 +471,9 @@ export async function bootPreview() {
   });
   window.previewHost = {
     calls,
+    get meterOptions() {
+      return structuredClone(meterOptions);
+    },
     chooseEffectMenu(action) {
       effectMenuAction = action;
     },
@@ -476,6 +497,45 @@ export async function bootPreview() {
     },
     meters(frame) {
       meterListener?.(frame);
+    },
+    setChannelControls(patch) {
+      raw.channelControls = { ...(raw.channelControls || {}), ...patch };
+      if (raw.channelControls.gainLimit === true) {
+        let capped = false;
+        for (const ch of raw.channels) {
+          if (ch.gainDb > 0) {
+            ch.gainDb = 0;
+            ch.gain_db = 0;
+            capped = true;
+          }
+          for (const s of ch.sends || []) {
+            if (s.level_db > 0) {
+              s.level_db = 0;
+              capped = true;
+            }
+          }
+        }
+        if (capped) {
+          emit("patch", {
+            changes: {
+              channelControls: structuredClone(raw.channelControls),
+              channels: structuredClone(raw.channels),
+            },
+          });
+          return;
+        }
+      }
+      emit("change", {
+        key: "channelControls",
+        value: structuredClone(raw.channelControls),
+      });
+    },
+    setChannelField(id, fields) {
+      const c = channel(id);
+      Object.assign(c, structuredClone(fields));
+      emit("channel_batch", {
+        changes: [{ id, fields: structuredClone(fields) }],
+      });
     },
     getState: () => structuredClone(raw),
     change(id, field, value) {

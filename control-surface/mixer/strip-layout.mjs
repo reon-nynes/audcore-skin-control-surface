@@ -10,10 +10,10 @@ export const TOOL_ORDER = [
   "record",
 ];
 export const DEFAULT_TOOL_METRICS = {
-  topOffset: 62,
-  bottomReserved: 56,
-  buttonHeight: 30,
-  gap: 4,
+  topOffset: 56,
+  bottomReserved: 52,
+  buttonHeight: 26,
+  gap: 3,
 };
 
 export function resolveChannelControls(raw) {

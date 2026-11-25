@@ -49,7 +49,11 @@ const hints = [
   [".send-row[data-occupied]", deleteSend, sendMenu],
   [".meter-clip", ["Click", "Clear signal chain clips"]],
   [".channel-fader", ["Drag", "Adjust gain"], ["Double-click", "Reset gain to 0 dB"]],
+  [".fx-bypass-button", ["Click", "Toggle FX chain bypass"]],
+  [".solo-button", ["Click", "Toggle solo"], ["Right-click", "Solo menu"]],
+  [".phase-button", ["Click", "Toggle phase invert"]],
   [".routing-divider", ["Drag", "Resize FX and sends"]],
+  [".lower-divider", ["Drag", "Resize fader area"]],
   [".channel-input", ["Click", "Input"], ["Right-click", "Input menu"]],
   [
     ".channel-footer",

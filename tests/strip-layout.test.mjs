@@ -27,10 +27,10 @@ test("resolveChannelControls applies captured defaults and honors explicit flags
     "record",
   ]);
   assert.deepEqual(DEFAULT_TOOL_METRICS, {
-    topOffset: 62,
-    bottomReserved: 56,
-    buttonHeight: 30,
-    gap: 4,
+    topOffset: 56,
+    bottomReserved: 52,
+    buttonHeight: 26,
+    gap: 3,
   });
 
   assert.deepEqual(resolveChannelControls(undefined), {
@@ -105,8 +105,8 @@ test("clampOperationValue caps channel.gain and send.level at 0 dB only when gai
 });
 
 test("visibleToolButtons drops from top down (FX first) and adapts to enabled subset", () => {
-  // 6 buttons need 30 + 5*34 = 200px budget -> 200 + 62 + 56 = 318px
-  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 320), [
+  // 6 buttons need 26 + 5*29 = 171px budget -> 171 + 56 + 52 = 279px (fits comfortably at DEFAULT_LOWER_HEIGHT = 290)
+  assert.deepEqual(visibleToolButtons(TOOL_ORDER, DEFAULT_LOWER_HEIGHT), [
     "fx",
     "solo",
     "phase",
@@ -114,31 +114,31 @@ test("visibleToolButtons drops from top down (FX first) and adapts to enabled su
     "shortcut",
     "record",
   ]);
-  // 5 buttons fit at 317px (budget 199 -> 1 + floor(169/34) = 5)
-  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 310), [
+  // 5 buttons fit at 250..278px
+  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 270), [
     "solo",
     "phase",
     "link",
     "shortcut",
     "record",
   ]);
-  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 276), [
+  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 240), [
     "phase",
     "link",
     "shortcut",
     "record",
   ]);
-  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 242), [
+  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 210), [
     "link",
     "shortcut",
     "record",
   ]);
-  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 208), ["shortcut", "record"]);
-  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 174), ["record"]);
+  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 180), ["shortcut", "record"]);
+  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 150), ["record"]);
   assert.deepEqual(visibleToolButtons(TOOL_ORDER, 132), []);
 
-  // Only 3 enabled buttons at height 220 (budget 102 -> fits 3: 30 + 68 = 98 <= 102)
-  assert.deepEqual(visibleToolButtons(["link", "shortcut", "record"], 220), [
+  // Only 3 enabled buttons at height 200 (budget 92 -> fits 3: 26 + 58 = 84 <= 92)
+  assert.deepEqual(visibleToolButtons(["link", "shortcut", "record"], 200), [
     "link",
     "shortcut",
     "record",
