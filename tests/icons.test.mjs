@@ -65,9 +65,26 @@ test("loads the matching skin SVGs once and keeps the colorful Audcore mark loca
   assert.equal(typeof icons.loadIcons, "function");
   await icons.loadIcons();
   await icons.loadIcons();
-  for (const name of ["plus", "recLabel", "volume", "mute", "grip"])
+  for (const name of [
+    "plus",
+    "recLabel",
+    "volume",
+    "mute",
+    "grip",
+    "fx",
+    "solo",
+    "polarity",
+    "alert",
+  ])
     assert.equal(icons.icon(name).children[0].attrs.d, "M1 1H2", name);
-  assert.equal(requested.filter((name) => name === "record.svg").length, 1);
+  for (const asset of [
+    "record.svg",
+    "fx.svg",
+    "solo.svg",
+    "polarity.svg",
+    "alert.svg",
+  ])
+    assert.equal(requested.filter((name) => name === asset).length, 1, asset);
   assert.ok(
     !requested.includes("mixer.svg") &&
       !requested.includes("close.svg") &&
@@ -90,4 +107,16 @@ test("loads the matching skin SVGs once and keeps the colorful Audcore mark loca
       .map((n) => n.attrs.stroke),
     ["#38b9ec", "#f3ad50", "#ef655e"],
   );
+});
+
+test("track control and alert SVG assets use 24x24 viewBox and single path children only", async () => {
+  for (const file of ["fx.svg", "solo.svg", "polarity.svg", "alert.svg"]) {
+    const raw = await readFile(new URL(`../assets/${file}`, import.meta.url), "utf8");
+    assert.match(raw, /<svg\b[^>]*\bviewBox="0 0 24 24"/, file);
+    const childTags = [...raw.matchAll(/<([a-zA-Z0-9:-]+)\b/g)]
+      .map((m) => m[1])
+      .filter((tag) => tag !== "svg");
+    assert.deepEqual(childTags, ["path"], `${file} must have a single <path> child`);
+    assert.match(raw, /<path\b[^>]*\bd="M[^"]+"/, file);
+  }
 });

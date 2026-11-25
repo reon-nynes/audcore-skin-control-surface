@@ -1,6 +1,6 @@
 # Skin icons
 
-The skin uses the SVGs in this directory in the matching controls. The table records the files sourced from [Coolicons by Kryston Schwarze](https://github.com/krystonschwarze/coolicons/tree/802d7a831eb3e978b742d3b3e3bf974441e70d80) (MIT; see `LICENSE`). The supplied `record.svg` is used for REC, and `polarity.svg` is available for future use.
+The skin uses the SVGs in this directory in the matching controls. The table records the files sourced from [Coolicons by Kryston Schwarze](https://github.com/krystonschwarze/coolicons/tree/802d7a831eb3e978b742d3b3e3bf974441e70d80) (MIT; see `LICENSE`). Custom single-path SVGs `fx.svg`, `solo.svg`, `polarity.svg`, `record.svg`, and `alert.svg` back the mixer track controls (`FX`, `Solo`, `Phase`, `REC`) and the high-latency FX warning badge.
 
 The colorful Audcore menu mark stays inline and does not use `mixer.svg`. Close has no approved asset, so it retains the existing inline cross. The operation-order buttons retain their text arrows because no up/down SVGs are supplied. Most Coolicons use the regular line variant; transport Play/Pause use filled glyphs.
 
@@ -37,3 +37,8 @@ The colorful Audcore menu mark stays inline and does not use `mixer.svg`. Close 
 | `zoom-out.svg`     | `line/regular/zoom-out.svg`              |
 | `sun.svg`          | `line/regular/sun.svg`                   |
 | `moon.svg`         | `line/regular/moon.svg`                  |
+| `fx.svg`           | Custom single-path FX bypass glyph       |
+| `solo.svg`         | Custom single-path Solo `S` glyph        |
+| `polarity.svg`     | Custom single-path phase invert glyph    |
+| `record.svg`       | Custom single-path `REC` glyph           |
+| `alert.svg`        | Custom single-path `!` delay badge glyph |
