@@ -85,6 +85,10 @@ with sync_playwright() as playwright:
     assert abs(fx_edge_seam.bounding_box()["height"] - send_edge_seam.bounding_box()["height"]) < 0.5, (
         "FX and send edge seam buttons must have unified height"
     )
+    # Non-overflowing send lists must have zero vertical scroll overflow (no spurious scrollbar from seam SVG)
+    for idx in (0, 1, 2, 3, 4):
+        overflow = strips.nth(idx).locator(".send-list").evaluate("e => e.scrollHeight - e.clientHeight")
+        assert overflow == 0, f"strip {idx} send-list must not overflow vertically, got {overflow}px"
 
     # Toggle sidechain send off -> gray send icon, FX sidechain icon loses .connected
     sc_enable.click()

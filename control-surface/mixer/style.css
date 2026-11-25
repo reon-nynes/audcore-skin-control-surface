@@ -794,6 +794,7 @@
   color: var(--accent);
   display: grid;
   place-items: center;
+  overflow: hidden;
 }
 .slot-insert.above {
   /* FX rows have a 2px gap, so center the hit area 1px above the row. */
