@@ -249,7 +249,35 @@ with sync_playwright() as playwright:
     page.mouse.up()
     wait_frames(page)
 
+    # 5. Muted strip overlay: dark overlay in dark mode, white overlay in light mode, footer stays untinted above overlay
+    muted_chat = strips.nth(2)  # chat is muted in fixture
+    dark_overlay = muted_chat.evaluate(
+        """e => ({
+            filter: getComputedStyle(e).filter,
+            overlayBg: getComputedStyle(e, '::after').backgroundColor,
+            overlayZ: Number(getComputedStyle(e, '::after').zIndex),
+            footerZ: Number(getComputedStyle(e.querySelector('.channel-footer')).zIndex),
+        })"""
+    )
+    assert dark_overlay["filter"] == "none", f"muted strip should use overlay, not filter: {dark_overlay}"
+    assert dark_overlay["overlayBg"].startswith("rgba(0, 0, 0,"), f"dark mode muted overlay must be dark: {dark_overlay}"
+    assert dark_overlay["footerZ"] > dark_overlay["overlayZ"], f"track title footer must sit above muted overlay: {dark_overlay}"
+
+    page.evaluate("audcore.appearance.setTheme('light')")
+    wait_frames(page)
+    light_overlay = muted_chat.evaluate(
+        """e => ({
+            overlayBg: getComputedStyle(e, '::after').backgroundColor,
+            overlayZ: Number(getComputedStyle(e, '::after').zIndex),
+            footerZ: Number(getComputedStyle(e.querySelector('.channel-footer')).zIndex),
+        })"""
+    )
+    assert light_overlay["overlayBg"].startswith("rgba(255, 255, 255,"), f"light mode muted overlay must be white: {light_overlay}"
+    assert light_overlay["footerZ"] > light_overlay["overlayZ"], f"track title footer must sit above light muted overlay: {light_overlay}"
+    page.evaluate("audcore.appearance.setTheme('dark')")
+    wait_frames(page)
+
     print(
-        "PASS: routing arrows, merged single cap, disabled dashed stem, blue/gray send dots & SC icons, persistent live fill bar, and drag-to-send with strict fx-list & cycle guards"
+        "PASS: routing arrows, merged single cap, disabled dashed stem, blue/gray send dots & SC icons, persistent live fill bar, drag-to-send with strict fx-list & cycle guards, and muted dark/light overlay keeping footer untinted"
     )
     browser.close()

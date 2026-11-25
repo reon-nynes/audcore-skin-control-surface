@@ -378,7 +378,22 @@
   border-right: 0;
 }
 .channel-strip.muted {
-  filter: brightness(0.58);
+  filter: none;
+}
+.channel-strip.muted::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: rgba(0, 0, 0, 0.42);
+  pointer-events: none;
+  z-index: 5;
+}
+:root[data-theme="light"] .channel-strip.muted::after {
+  background: rgba(255, 255, 255, 0.52);
+}
+.channel-strip.muted > .channel-footer {
+  position: relative;
+  z-index: 6;
 }
 .channel-routing {
   flex: 1 1 0;
