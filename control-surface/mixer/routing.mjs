@@ -182,7 +182,7 @@ export function resolveHoverConnections(state, hover) {
         targetKind: "input",
         targetChannelId: target.id,
         color: source.displayColor,
-        enabled: Boolean(send.enabled),
+        enabled: Boolean(send.enabled) && !source.muted,
       });
     } else if (dest.kind === "sidechain") {
       const targetId = owners.get(dest.instance);
@@ -195,7 +195,7 @@ export function resolveHoverConnections(state, hover) {
         targetChannelId: target.id,
         targetEffectInstance: dest.instance,
         color: source.displayColor,
-        enabled: Boolean(send.enabled),
+        enabled: Boolean(send.enabled) && !source.muted,
       });
     }
     return result;
@@ -216,7 +216,7 @@ export function resolveHoverConnections(state, hover) {
             targetKind: "input",
             targetChannelId: target.id,
             color: source.displayColor,
-            enabled: Boolean(send.enabled),
+            enabled: Boolean(send.enabled) && !source.muted,
           });
         }
       }
@@ -240,7 +240,7 @@ export function resolveHoverConnections(state, hover) {
             targetChannelId: target.id,
             targetEffectInstance: hover.effectInstance,
             color: source.displayColor,
-            enabled: Boolean(send.enabled),
+            enabled: Boolean(send.enabled) && !source.muted,
           });
         }
       }

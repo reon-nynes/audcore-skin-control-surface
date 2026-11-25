@@ -174,7 +174,7 @@ test("resolveHoverConnections returns send-to-input, send-to-sidechain, and skip
     [],
   );
 
-  // Hover input receiving multiple sends (wet <- chat(2), singing(3), reverb(4))
+  // Hover input receiving multiple sends (wet <- chat(2, muted), singing(3), reverb(4))
   const inputConns = resolveHoverConnections(host, {
     kind: "input",
     channelId: wet.id,
@@ -185,6 +185,10 @@ test("resolveHoverConnections returns send-to-input, send-to-sidechain, and skip
       (c) => c.targetKind === "input" && c.targetChannelId === wet.id,
     ),
   );
+  const chatConn = inputConns.find((c) => c.sourceChannelId === byNum(2).id);
+  const singingConn = inputConns.find((c) => c.sourceChannelId === singing.id);
+  assert.equal(chatConn.enabled, false, "muted source track must render dashed/disabled");
+  assert.equal(singingConn.enabled, true, "unmuted source track with enabled send stays active");
 
   // Hover sidechain FX (music.YI instance 1 <- singing(3))
   const fxConns = resolveHoverConnections(host, {

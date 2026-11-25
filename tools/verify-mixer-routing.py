@@ -147,10 +147,12 @@ with sync_playwright() as playwright:
         == "right"
     )
 
-    # Multi-send fan-in: wet(5) input receives 3 sends from left (chat, singing, reverb) -> 3 stems, 1 single cap!
+    # Multi-send fan-in: wet(5) input receives 3 sends from left (chat[muted], singing, reverb) -> 3 stems (2 active + 1 dashed muted), 1 single cap!
     wet.locator(".channel-input").hover()
     wait_frames(page)
     expect(overlay.locator(".mixer-routing-stem")).to_have_count(3)
+    expect(overlay.locator(".mixer-routing-active .mixer-routing-stem")).to_have_count(2)
+    expect(overlay.locator(".mixer-routing-disabled .mixer-routing-stem")).to_have_count(1)
     expect(overlay.locator(".mixer-routing-cap")).to_have_count(1)
     assert (
         overlay.locator(".mixer-routing-cap").get_attribute("data-arrival-side")
