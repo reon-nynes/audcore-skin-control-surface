@@ -169,13 +169,12 @@ export function formatSendLevel(value) {
   return Number(text) === 0 ? "0.0" : text;
 }
 export function linkGroups(channel) {
-  return [
-    ...new Set(
-      [channel.identity.mute_group, channel.identity.recording_group]
-        .filter((g) => g !== null && g !== undefined && String(g) !== "")
-        .map(String),
-    ),
-  ];
+  const g = channel?.identity?.mute_group;
+  return g !== null && g !== undefined && String(g) !== "" ? [String(g)] : [];
+}
+export function recordingGroup(channel) {
+  const g = channel?.identity?.recording_group;
+  return g !== null && g !== undefined && String(g) !== "" ? String(g) : null;
 }
 const SHORT_MODS = {
   ctrl: "C",

@@ -9,6 +9,7 @@ import {
   formatSendLevel,
   SPACER_WIDTHS,
   linkGroups,
+  recordingGroup,
 } from "../control-surface/mixer/presentation.mjs";
 import { createProject } from "../control-surface/project/model.mjs";
 import { validateProject } from "../control-surface/project/codec.mjs";
@@ -60,7 +61,13 @@ test("send values and native group labels are presented without float tails", ()
   assert.equal(formatSendLevel(3), "3.0");
   assert.equal(formatSendLevel(-0.01), "0.0");
   assert.deepEqual(
-    linkGroups({ identity: { mute_group: "A1", recording_group: "A2" } }),
-    ["A1", "A2"],
+    linkGroups({ identity: { mute_group: "A1", recording_group: "B" } }),
+    ["A1"],
   );
+  assert.equal(
+    recordingGroup({ identity: { mute_group: "A1", recording_group: "B" } }),
+    "B",
+  );
+  assert.equal(recordingGroup({ identity: { mute_group: "A1" } }), null);
+  assert.equal(recordingGroup({ identity: { recording_group: "" } }), null);
 });
