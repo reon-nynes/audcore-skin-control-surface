@@ -1,3 +1,5 @@
+import { clampOperationValue } from "../mixer/strip-layout.mjs";
+
 /** Decode only message shapes captured from the supplied host. Raw identities never enter .audctl. */
 export function readEvent(event, previous) {
   if (!Number.isSafeInteger(event?.revision))
@@ -284,7 +286,8 @@ export function createHostAdapter(bridge) {
           .map(([k, v]) => [k, Object.keys(v)]),
       ),
     },
-    subscribeMeters: (f) => bridge.meters?.subscribe(f) || (() => {}),
+    subscribeMeters: (f) =>
+      bridge.meters?.subscribe(f, { loudness: true }) || (() => {}),
     subscribeNotifications: (f) =>
       bridge.notifications?.subscribe((event) =>
         f({ ...event, type: event.type ?? event.level }),
@@ -322,9 +325,11 @@ export function createHostAdapter(bridge) {
         throw Error("Send is missing or its route changed");
       if (field !== "level" && field !== "enabled" && field !== "tap")
         throw Error("Invalid send control");
+      const sendMax =
+        this.currentState().raw?.channelControls?.gainLimit === true ? 0 : 6;
       if (
         field === "level" &&
-        (!Number.isFinite(value) || value < -60 || value > 6)
+        (!Number.isFinite(value) || value < -60 || value > sendMax)
       )
         throw Error("Invalid send level");
       if (field === "enabled" && typeof value !== "boolean")
@@ -515,12 +520,14 @@ export function createHostAdapter(bridge) {
       return bridge.menu[`open${kind}`](c.identity.id, rect, c.identity);
     },
     async execute(op, target) {
-      if (this.currentState && !this.currentState().ready)
+      const state = this.currentState?.();
+      if (state && !state.ready)
         throw Error("Waiting for audcore state");
+      const effective = clampOperationValue(op, state);
       const { channel, effect, send } = target;
       const c = channel?.identity;
-      if (op.kind === "transport.playing")
-        return bridge.transport.setPlaying(op.value);
+      if (effective.kind === "transport.playing")
+        return bridge.transport.setPlaying(effective.value);
       const channelMethods = {
         "channel.mute": "setMute",
         "channel.hidden": "setHidden",
@@ -532,40 +539,44 @@ export function createHostAdapter(bridge) {
         "channel.fxBypass": "setFxBypass",
         "channel.name": "setName",
       };
-      if (channelMethods[op.kind])
-        return bridge.channel[channelMethods[op.kind]](c.id, op.value, c);
+      if (channelMethods[effective.kind])
+        return bridge.channel[channelMethods[effective.kind]](
+          c.id,
+          effective.value,
+          c,
+        );
       const sendMethods = {
         "send.level": "setSendLevel",
         "send.enabled": "setSendEnabled",
         "send.tap": "setSendTap",
       };
-      if (sendMethods[op.kind])
-        return bridge.channel[sendMethods[op.kind]](
+      if (sendMethods[effective.kind])
+        return bridge.channel[sendMethods[effective.kind]](
           c.id,
           send.index,
-          op.value,
+          effective.value,
           send.identity,
         );
       const effectMethods = {
         "effect.bypass": "setBypass",
         "effect.wet": "setWet",
       };
-      if (op.kind === "effect.primary")
+      if (effective.kind === "effect.primary")
         return bridge.effect.setPrimary(
           c.id,
           effect.identity.instance,
-          Number(op.parameter),
-          op.value,
+          Number(effective.parameter),
+          effective.value,
           effect.identity,
         );
-      if (effectMethods[op.kind])
-        return bridge.effect[effectMethods[op.kind]](
+      if (effectMethods[effective.kind])
+        return bridge.effect[effectMethods[effective.kind]](
           c.id,
           effect.identity.instance,
-          op.value,
+          effective.value,
           effect.identity,
         );
-      throw Error(`Operation unavailable: ${op.kind}`);
+      throw Error(`Operation unavailable: ${effective.kind}`);
     },
   };
 }

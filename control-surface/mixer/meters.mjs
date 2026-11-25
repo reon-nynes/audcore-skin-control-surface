@@ -1,6 +1,6 @@
 /** The real bridge forwards message.meters as an array, outside authoritative revisions. */
 export const PEAK_HOLD_MS = 650;
-export const PEAK_DECAY_PER_SEC = 24 / 72; // 24 dB/s across the -60..+12 dB meter span
+export const PEAK_DECAY_PER_SEC = 24 / 72; // 24 dB/s across the default -60..+12 dB meter span
 
 export function normalizeMeters(frame, state) {
   const levels = new Map();
@@ -36,6 +36,14 @@ export function normalizeMeters(frame, state) {
         rmsR = meter.rms;
       }
     }
+    const loudness = Number.isFinite(meter.loudness) ? meter.loudness : null;
+    const hasStereoLoudness =
+      Array.isArray(meter.stereo_loudness) &&
+      meter.stereo_loudness.length >= 2 &&
+      Number.isFinite(meter.stereo_loudness[0]) &&
+      Number.isFinite(meter.stereo_loudness[1]);
+    const loudnessL = hasStereoLoudness ? meter.stereo_loudness[0] : loudness;
+    const loudnessR = hasStereoLoudness ? meter.stereo_loudness[1] : loudness;
     levels.set(id, {
       peak: meter.peak,
       peakL: meter.peak_l,
@@ -43,22 +51,40 @@ export function normalizeMeters(frame, state) {
       rms: meter.rms,
       rmsL,
       rmsR,
+      loudness,
+      loudnessL,
+      loudnessR,
     });
   }
   return levels;
 }
 
-/** Share the fader's -60..+12 dB scale; silence and sub-floor signals stay dark. */
-export function meterFraction(amplitude) {
+/** Map a dB / LUFS value onto the -60..maxDb meter rail; sub-floor signals stay dark. */
+export function dbMeterFraction(db, maxDb = 12) {
+  if (!Number.isFinite(db) || db <= -60) return 0;
+  const span = maxDb + 60;
+  if (!(span > 0)) return 0;
+  return Math.max(0, Math.min(1, (db + 60) / span));
+}
+
+/** Share the fader's -60..maxDb scale; silence and sub-floor signals stay dark. */
+export function meterFraction(amplitude, maxDb = 12) {
   if (!Number.isFinite(amplitude) || amplitude <= 0) return 0;
-  return Math.max(0, Math.min(1, (20 * Math.log10(amplitude) + 60) / 72));
+  return dbMeterFraction(20 * Math.log10(amplitude), maxDb);
 }
 
 /** Advance a classic DAW peak-hold indicator: instant attack, brief hold, smooth falloff. */
-export function stepPeakHold(hold, peakAmplitude, barFraction, now) {
-  const peakFraction = meterFraction(peakAmplitude);
+export function stepPeakHold(
+  hold,
+  peakAmplitude,
+  barFraction,
+  now,
+  maxDb = 12,
+) {
+  const peakFraction = meterFraction(peakAmplitude, maxDb);
   const floor = Math.max(peakFraction, barFraction);
-  const clipThreshold = meterFraction(1);
+  const clipThreshold = meterFraction(1, maxDb);
+  const decayPerSec = 24 / Math.max(1, maxDb + 60);
   if (!hold) {
     return {
       level: floor,
@@ -79,7 +105,7 @@ export function stepPeakHold(hold, peakAmplitude, barFraction, now) {
       0,
       (now - Math.max(hold.updatedAt, holdUntil)) / 1000,
     );
-    level = Math.max(floor, level - PEAK_DECAY_PER_SEC * dt);
+    level = Math.max(floor, level - decayPerSec * dt);
     if (level < clipThreshold) clipping = false;
   }
   if (level <= 0) {

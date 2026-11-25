@@ -109,3 +109,84 @@ test("hidden operation resolves its current native channel before writing visibi
   assert.equal(calls[0][1], true);
   assert.equal(calls[0][2].chain_uuid, c.id);
 });
+
+test("adapter enforces gainLimit on setSendValue and clamps channel.gain and send.level in execute", async () => {
+  const s = state(),
+    c = [...s.channels.values()][1],
+    send = c.sends[0],
+    sendWrites = [],
+    gainWrites = [];
+  let current = s;
+  const adapter = createHostAdapter({
+    channel: {
+      setSendLevel: async (...args) => sendWrites.push(args),
+      setGain: async (...args) => gainWrites.push(args),
+    },
+  });
+  adapter.currentState = () => current;
+
+  await adapter.setSendValue(
+    { channel: c.id, send: send.discriminator, destination: send.targetChannelId },
+    "level",
+    6,
+  );
+  assert.equal(sendWrites.at(-1)[2], 6);
+
+  await adapter.execute(
+    { id: "g1", kind: "channel.gain", channel: c.id, value: 6 },
+    { channel: c },
+  );
+  await adapter.execute(
+    {
+      id: "s1",
+      kind: "send.level",
+      channel: c.id,
+      sendDiscriminator: send.discriminator,
+      value: 3,
+    },
+    { channel: c, send },
+  );
+  assert.equal(gainWrites.at(-1)[1], 6);
+  assert.equal(sendWrites.at(-1)[2], 3);
+
+  current = {
+    ...s,
+    raw: { ...s.raw, channelControls: { gainLimit: true } },
+  };
+  assert.throws(
+    () =>
+      adapter.setSendValue(
+        {
+          channel: c.id,
+          send: send.discriminator,
+          destination: send.targetChannelId,
+        },
+        "level",
+        0.1,
+      ),
+    /Invalid send level/,
+  );
+  await adapter.setSendValue(
+    { channel: c.id, send: send.discriminator, destination: send.targetChannelId },
+    "level",
+    0,
+  );
+  assert.equal(sendWrites.at(-1)[2], 0);
+
+  await adapter.execute(
+    { id: "g2", kind: "channel.gain", channel: c.id, value: 6 },
+    { channel: c },
+  );
+  await adapter.execute(
+    {
+      id: "s2",
+      kind: "send.level",
+      channel: c.id,
+      sendDiscriminator: send.discriminator,
+      value: 3,
+    },
+    { channel: c, send },
+  );
+  assert.equal(gainWrites.at(-1)[1], 0);
+  assert.equal(sendWrites.at(-1)[2], 0);
+});

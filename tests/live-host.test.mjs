@@ -15,6 +15,7 @@ import {
 import {
   normalizeMeters,
   meterFraction,
+  dbMeterFraction,
   stepPeakHold,
   PEAK_HOLD_MS,
 } from "../control-surface/mixer/meters.mjs";
@@ -108,6 +109,77 @@ test("meter frames map runtime IDs to current channel UUIDs, clamp finite amplit
   // Settles cleanly to 0 after sufficient time.
   hold = stepPeakHold(hold, 0, 0, 10000);
   assert.equal(hold.level, 0);
+
+  // Loudness parsing (LUFS/dB), stereo fallback, and maxDb rail scaling.
+  const firstId = [...state.channels.keys()][0];
+  const withStereoLoudness = normalizeMeters(
+    [
+      {
+        id: 0,
+        peak: 0.5,
+        peak_l: 0.5,
+        peak_r: 0.4,
+        rms: 0.2,
+        loudness: -18,
+        stereo_loudness: [-16, -20],
+      },
+    ],
+    state,
+  ).get(firstId);
+  assert.equal(withStereoLoudness.loudness, -18);
+  assert.equal(withStereoLoudness.loudnessL, -16);
+  assert.equal(withStereoLoudness.loudnessR, -20);
+
+  const withMonoLoudness = normalizeMeters(
+    [
+      {
+        id: 0,
+        peak: 0.5,
+        peak_l: 0.5,
+        peak_r: 0.4,
+        rms: 0.2,
+        loudness: -22,
+        stereo_loudness: null,
+      },
+    ],
+    state,
+  ).get(firstId);
+  assert.equal(withMonoLoudness.loudness, -22);
+  assert.equal(withMonoLoudness.loudnessL, -22);
+  assert.equal(withMonoLoudness.loudnessR, -22);
+
+  const withoutLoudness = normalizeMeters(
+    [{ id: 0, peak: 0.5, peak_l: 0.5, peak_r: 0.4, rms: 0.2, loudness: NaN }],
+    state,
+  ).get(firstId);
+  assert.equal(withoutLoudness.loudness, null);
+  assert.equal(withoutLoudness.loudnessL, null);
+  assert.equal(withoutLoudness.loudnessR, null);
+
+  assert.equal(dbMeterFraction(-120), 0);
+  assert.equal(dbMeterFraction(-60), 0);
+  assert.equal(dbMeterFraction(NaN), 0);
+  assert.equal(dbMeterFraction(-24, 12), 0.5);
+  assert.equal(dbMeterFraction(0, 12), 5 / 6);
+  assert.equal(dbMeterFraction(12, 12), 1);
+  assert.equal(dbMeterFraction(0, 0), 1);
+  assert.equal(dbMeterFraction(-30, 0), 0.5);
+  assert.equal(meterFraction(1, 0), 1);
+  assert.equal(stepPeakHold(undefined, 1, 0, 1000, 0).level, 1);
+
+  let subArgs = null;
+  const meterAdapter = createHostAdapter({
+    meters: {
+      subscribe(fn, options) {
+        subArgs = [fn, options];
+        return () => {};
+      },
+    },
+  });
+  const listener = () => {};
+  meterAdapter.subscribeMeters(listener);
+  assert.equal(subArgs[0], listener);
+  assert.deepEqual(subArgs[1], { loudness: true });
 });
 
 test("new toggle matching tolerates native float32 parameter roundoff", async () => {
