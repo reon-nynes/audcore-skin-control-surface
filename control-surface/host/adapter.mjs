@@ -53,6 +53,7 @@ export function readEvent(event, previous) {
           "solo_safe",
           "recording",
           "recording_stopping",
+          "recording_tap",
           "mute_group",
           "mute_shortcut",
           "recording_group",
@@ -146,7 +147,7 @@ export function normalizeState(raw, revision, epoch) {
     for (const e of c.rack) {
       if (effectsByInstance.has(e.instance))
         effectsByInstance.set(e.instance, null);
-      else effectsByInstance.set(e.instance, e.effect_uuid);
+      else effectsByInstance.set(e.instance, e);
     }
   for (const c of raw.channels) {
     if (c.chain_uuid === null || c.chain_uuid === undefined) {
@@ -214,10 +215,11 @@ export function normalizeState(raw, revision, epoch) {
         const target = raw.channels.find(
           (t) => s.dest.kind === "chain" && t.id === s.dest.id,
         )?.chain_uuid;
-        const effect =
+        const targetEffect =
           s.dest.kind === "sidechain"
             ? effectsByInstance.get(s.dest.instance)
             : null;
+        const effect = targetEffect?.effect_uuid;
         const destination =
             target ??
             (s.dest.kind === "sidechain"
@@ -245,7 +247,7 @@ export function normalizeState(raw, revision, epoch) {
           label: target
             ? null
             : s.dest.kind === "sidechain"
-              ? raw.sidechainLabels?.[s.dest.instance] || "Missing sidechain"
+              ? raw.effectLabels?.[s.dest.instance] || targetEffect?.alias || targetEffect?.name || raw.sidechainLabels?.[s.dest.instance] || "Missing sidechain"
               : raw.outputLabels?.[s.dest.pair]?.stereo || "Output",
           discriminator: typeof s.id === "string" && s.id ? s.id : fallback,
           fallbackDiscriminator: fallback,

@@ -10,6 +10,13 @@ import {
   getOperationDefinitions,
   resolveOperation,
 } from "../control-surface/operations/catalog.mjs";
+import { smoothRms } from "../control-surface/mixer/meters.mjs";
+test("RMS rise and fall are independent of frame cadence", () => {
+  for (const [from, to, ms, expected] of [[0, 1, 100, 1 - Math.exp(-1)], [1, 0, 350, Math.exp(-1)]]) {
+    assert.ok(Math.abs(smoothRms(from, to, ms) - expected) < 1e-9);
+    assert.ok(Math.abs(smoothRms(smoothRms(from, to, ms / 2), to, ms / 2) - expected) < 1e-9);
+  }
+});
 const raw = JSON.parse(
   fs.readFileSync(
     new URL("./fixtures/host/live-snapshot.json", import.meta.url),

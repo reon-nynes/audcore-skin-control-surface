@@ -3,6 +3,7 @@ import {
   formatSendLevel,
   linkGroups,
   recordingGroup,
+  tapMarker,
   channelShortcut,
   fxDelay,
 } from "./presentation.mjs";
@@ -22,6 +23,7 @@ import {
 } from "./routing.mjs";
 import {
   normalizeMeters,
+  smoothRms,
   meterFraction,
   dbMeterFraction,
   stepPeakHold,
@@ -49,10 +51,34 @@ export function mountMixer(
     beginHistoryGesture,
     onError = () => {},
     onEditSpacer = () => {},
+    onOutsidePress = () => {},
+    holdingClickTarget = () => false,
     getGeneration = () => 0,
   },
 ) {
   const controls = new Map();
+  let selectedChannelId = null, selectionEpoch, selectionGeneration;
+  const selectTrack = (id) => {
+    if (id === selectedChannelId) return;
+    root.querySelector(".selected-track")?.classList.remove("selected-track");
+    selectedChannelId = id;
+    if (id) {
+      selectionEpoch = store.getState().epoch;
+      selectionGeneration = getGeneration();
+      root.querySelector(`.channel-strip[data-channel="${CSS.escape(id)}"]`)?.classList.add("selected-track");
+    }
+  };
+  const getSelectedChannelId = () => {
+    const state = store.getState();
+    const channel = state.channels.get(selectedChannelId);
+    if (!state.ready || !channel || channel.hidden || selectionEpoch !== state.epoch ||
+        selectionGeneration !== getGeneration()) selectTrack(null);
+    return selectedChannelId;
+  };
+  const selectFromPointer = event => {
+    if (event.button === 0) selectTrack(event.target.closest(".channel-strip")?.dataset.channel ?? null);
+  };
+  root.addEventListener("pointerdown", selectFromPointer, true);
   root.onpointerdown = windowDragHandler(
     adapter,
     ".mixer,.channel-strip,.channel-routing,.fx-list,.fx-content,.fx-virtual,.fx-empty,.fx-delay,.send-list,.send-content,.send-virtual,.send-empty,.mixer-spacer",
@@ -62,6 +88,8 @@ export function mountMixer(
   const epochGuard = createEpochGuard(store);
   const clipped = new Set();
   const peakHolds = new Map();
+  const rmsEnvelopes = new Map();
+  let lastFrameAt = 0, frameHasLoudness = false;
   let levels = new Map(),
     meterEpoch,
     meterGeneration,
@@ -76,6 +104,8 @@ export function mountMixer(
       levels.clear();
       clipped.clear();
       peakHolds.clear();
+      rmsEnvelopes.clear();
+      frameHasLoudness = false;
       meterEpoch = state.epoch;
       meterGeneration = generation;
     }
@@ -101,10 +131,15 @@ export function mountMixer(
     const state = store.getState();
     syncMeterContext(state);
     const faderMaxDb = resolveChannelControls(state.raw).faderMaxDb;
+    const loudnessEnabled = state.raw?.meterOptions?.loudness === true;
+    if (!loudnessEnabled) frameHasLoudness = false;
+    root.classList.toggle("loudness-enabled", loudnessEnabled);
     const now = performance.now();
     let keepAnimating = false;
     for (const [id, { lanes, clip }] of controls) {
       const level = levels.get(id);
+      const envelopes = rmsEnvelopes.get(id) ?? {};
+      rmsEnvelopes.set(id, envelopes);
       for (const {
         node,
         rmsFill,
@@ -116,14 +151,24 @@ export function mountMixer(
       } of lanes) {
         const rmsVal = level?.[rmsField] ?? 0;
         const peakVal = level?.[peakField] ?? 0;
-        const loudnessVal = level?.[loudnessField] ?? null;
-        const rmsFrac = meterFraction(rmsVal, faderMaxDb);
+        const loudnessVal = frameHasLoudness ? level?.[loudnessField] ?? null : null;
+        const previous = envelopes[rmsField];
+        // Time spent idle belongs to the previous reading.
+        const start = Math.max(previous?.at ?? now, lastFrameAt);
+        const atFrame = previous
+          ? smoothRms(previous.value, previous.target, start - previous.at)
+          : 0;
+        let displayed = smoothRms(atFrame, rmsVal, now - start);
+        if (Math.abs(displayed - rmsVal) < 0.00001) displayed = rmsVal;
+        else keepAnimating = true;
+        envelopes[rmsField] = { value: displayed, target: rmsVal, at: now };
+        const rmsFrac = meterFraction(displayed, faderMaxDb);
         const loudnessFrac = dbMeterFraction(loudnessVal, faderMaxDb);
         const holdKey = `${id}:${peakField}`;
         const hold = stepPeakHold(
           peakHolds.get(holdKey),
           peakVal,
-          rmsFrac,
+          meterFraction(rmsVal, faderMaxDb),
           now,
           faderMaxDb,
         );
@@ -154,6 +199,8 @@ export function mountMixer(
     const state = store.getState();
     syncMeterContext(state);
     levels = normalizeMeters(frame, state);
+    lastFrameAt = performance.now();
+    frameHasLoudness = state.raw?.meterOptions?.loudness === true;
     // Keep a peak even if a quieter frame replaces it before the next paint.
     for (const [id, { peak, peakL, peakR }] of levels)
       if (Math.max(peak, peakL, peakR) >= 1) clipped.add(id);
@@ -271,6 +318,7 @@ export function mountMixer(
   function bindBypass(node, target, current, apply) {
     bypassDots.set(node, { ...target, apply });
     node.onclick = (event) => {
+      if (event.ctrlKey && target.id.startsWith("fx:")) return;
       // Mouse clicks are handled on pointerdown/up. Keep keyboard and touch activation.
       if (!event.detail || ["touch", "pen"].includes(event.pointerType))
         safe(() => runHistoryEdit((edit) => apply(!current, edit)));
@@ -280,6 +328,7 @@ export function mountMixer(
         event.pointerType !== "mouse" ||
         event.button !== 0 ||
         event.altKey ||
+        (event.ctrlKey && target.id.startsWith("fx:")) ||
         node.disabled ||
         paint ||
         gesture ||
@@ -590,6 +639,11 @@ export function mountMixer(
       node.addEventListener("pointercancel", finish);
     };
   }
+  function positionMark(tap) {
+    const text = tapMarker(tap);
+    return text ? el("span", { class: "tap-marker", text }) : null;
+  }
+  let cancelSendEntry, entryValid;
   function bindSendLevel(node, row, c, s, sendMaxDb = 6) {
     const target = {
       channel: c.id,
@@ -606,7 +660,7 @@ export function mountMixer(
     const syncFill = (db) => {
       row.style.setProperty(
         "--send-fill",
-        `${(sendLevelFillFraction(db) * 100).toFixed(2)}%`,
+        `${(sendLevelFillFraction(db, sendMaxDb) * 100).toFixed(2)}%`,
       );
     };
     syncFill(value);
@@ -667,26 +721,40 @@ export function mountMixer(
         value: formatSendLevel(value),
         "aria-label": node.getAttribute("aria-label"),
       });
-      let closed = false;
-      const finish = (commit) => {
-        if (closed) return;
+      const listeners = new AbortController();
+      const validEpoch = epochGuard.capture();
+      const generation = getGeneration();
+      entryValid = () => {
+        const state = store.getState();
+        return validEpoch() && getGeneration() === generation &&
+          resolveChannelControls(state.raw).sendMaxDb === sendMaxDb &&
+          state.channels.get(c.id)?.sends.some(send => send.discriminator === s.discriminator);
+      };
+      const finish = (commit, outside = false) => {
+        if (listeners.signal.aborted) return;
+        commit = commit && entryValid();
         const parsed =
           input.value !== "" && Number.isFinite(Number(input.value))
             ? Number(formatSendLevel(Number(input.value)))
             : null;
         if (commit && (parsed === null || parsed < -60 || parsed > sendMaxDb)) {
-          input.reportValidity();
-          return;
+          if (!outside) {
+            input.reportValidity();
+            return;
+          }
+          commit = false;
         }
-        closed = true;
-        input.remove();
+        listeners.abort();
+        cancelSendEntry = undefined;
+        entryValid = undefined;
+        input.replaceWith(node);
         if (commit) {
           begin();
-          input.value = formatSendLevel(parsed);
           write(parsed);
           end();
-        } else render();
+        }
       };
+      cancelSendEntry = () => finish(false);
       input.onpointerdown = (e) => e.stopPropagation();
       input.onkeydown = (e) => {
         if (e.key === "Enter") {
@@ -698,18 +766,13 @@ export function mountMixer(
           finish(false);
         }
       };
-      input.onblur = () => {
-        const parsed =
-          input.value !== "" && Number.isFinite(Number(input.value))
-            ? Number(formatSendLevel(Number(input.value)))
-            : null;
-        if (parsed !== null && parsed >= -60 && parsed <= sendMaxDb)
-          finish(true);
-        else {
-          closed = true;
-          render();
+      input.onblur = () => finish(true, true);
+      document.addEventListener("pointerdown", (event) => {
+        if (event.target !== input) {
+          onOutsidePress(event.pointerId);
+          finish(true, true);
         }
-      };
+      }, { capture: true, signal: listeners.signal });
       node.replaceWith(input);
       input.focus();
       input.select();
@@ -744,8 +807,10 @@ export function mountMixer(
     if (done) safe(() => done).then(render);
   }
   function render() {
+    if (entryValid && !entryValid()) cancelSendEntry();
     if (
       disposed ||
+      holdingClickTarget() ||
       gesture ||
       paint ||
       dragging ||
@@ -781,6 +846,10 @@ export function mountMixer(
         : controlsConfig.effects
           ? Math.max(24, (Math.max(routingHeight, stripHeight) - 5) * (1 - fxRatio))
           : Math.max(24, Math.max(routingHeight, stripHeight));
+    getSelectedChannelId();
+    for (const id of rmsEnvelopes.keys()) {
+      if (!state.channels.has(id)) rmsEnvelopes.delete(id);
+    }
     controls.clear();
     root.replaceChildren();
     const items = mixerItems(p, state),
@@ -826,7 +895,7 @@ export function mountMixer(
       }
       const c = item.channel;
       const strip = el("section", {
-        class: `channel-strip${c.alignRight ? " align-right" : ""}${c.muted ? " muted" : ""}${showRouting ? "" : " routing-hidden"}`,
+        class: `channel-strip${c.id === selectedChannelId ? " selected-track" : ""}${c.alignRight ? " align-right" : ""}${c.muted ? " muted" : ""}${showRouting ? "" : " routing-hidden"}`,
         "data-channel": c.id,
         "data-mixer-item": `channel:${c.id}`,
         "data-align-right": String(item.alignRight),
@@ -1140,7 +1209,6 @@ export function mountMixer(
         }
         const name =
           state.channels.get(s.targetChannelId)?.name ||
-          state.raw.sidechainLabels?.[s.identity.dest.instance] ||
           s.label ||
           s.targetChannelId;
         const isSidechain = s.identity?.dest?.kind === "sidechain";
@@ -1188,9 +1256,8 @@ export function mountMixer(
         );
         const label = el("button", {
           class: "send-name",
-          text: name,
           title: name,
-        });
+        }, [positionMark(s.tap), name]);
         label.onclick = () => {
           const bounds = label.getBoundingClientRect();
           safe(() =>
@@ -1536,6 +1603,7 @@ export function mountMixer(
           },
           [
             icon("recLabel"),
+            positionMark(c.identity.recording_tap),
             recGroup
               ? el("span", {
                   class: "rec-group",
@@ -1658,8 +1726,11 @@ export function mountMixer(
   return {
     render,
     updateMeters,
+    getSelectedChannelId,
+    clearSelection: () => selectTrack(null),
     dispose() {
       disposed = true;
+      cancelSendEntry?.();
       epochGuard.dispose();
       sizeObserver.disconnect();
       routingOverlay.dispose();
@@ -1667,6 +1738,7 @@ export function mountMixer(
       actions.dispose();
       cancelAnimationFrame(meterFrame);
       hide();
+      root.removeEventListener("pointerdown", selectFromPointer, true);
       root.removeEventListener("wheel", routeWheel);
       window.removeEventListener("pagehide", hide);
       root.replaceChildren();

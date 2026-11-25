@@ -15,7 +15,7 @@ def box_center(box):
 
 def parse_rgb(color_str):
     nums = [float(x) for x in re.findall(r"[\d.]+", color_str)]
-    return nums[:3]
+    return [v * 255 for v in nums[:3]] if color_str.startswith("color(srgb") else nums[:3]
 
 
 def luminance(rgb):
@@ -49,6 +49,8 @@ with sync_playwright() as playwright:
             const r = previewHost.getState();
             r.channels[0].mute_group = "A2";
             r.channels[0].recording_group = "B";
+            r.channels[0].recording_tap = 0;
+            r.channels[0].sends[0].tap = 1;
             r.channels[0].mute_shortcut = "Ctrl+B";
             previewHost.openDocument([], "session-copy", r.channels);
             previewHost.setChannelControls({
@@ -73,6 +75,12 @@ with sync_playwright() as playwright:
     expect(music.locator(".channel-shortcut .shortcut-key")).to_have_text("B")
     expect(music.locator(".record-button svg")).to_have_count(1)
     expect(music.locator(".record-button .rec-group")).to_have_text("B")
+    rec_mark = music.locator(".record-button .tap-marker")
+    send_mark = music.locator(".send-row .tap-marker").first
+    expect(rec_mark).to_have_text("I")
+    expect(send_mark).to_have_text("E")
+    assert rec_mark.bounding_box()["width"] == send_mark.bounding_box()["width"]
+    assert rec_mark.bounding_box()["x"] < music.locator(".rec-group").bounding_box()["x"]
     expect(music.locator(".mute-button svg")).to_have_count(1)
     for sel in (
         ".fx-bypass-button",
@@ -444,7 +452,7 @@ with sync_playwright() as playwright:
     )
     assert row_styles["rowBg"] in ("rgba(0, 0, 0, 0)", "transparent"), row_styles
     assert abs(row_styles["beforeLeft"]) < 0.5, row_styles
-    assert abs(row_styles["beforeWidth"] / row_styles["rowWidth"] - 0.5) < 0.03, row_styles
+    assert abs(row_styles["beforeWidth"] / row_styles["rowWidth"] - 30 / 66) < 0.03, row_styles
     assert row_styles["levelOpacity"] == 0, row_styles
 
     sbox = music_send.bounding_box()
@@ -456,9 +464,14 @@ with sync_playwright() as playwright:
     page.mouse.move(sbox["x"] + sbox["width"] * 0.75, sbox["y"] + sbox["height"] / 2)
     wait_frames(page)
     assert float(music_send.locator(".send-level").evaluate("e => getComputedStyle(e).opacity")) == 1
-    print("PASS 6: full-row left-to-right send fill and right-half-only dB hover")
+    fx_box = music.locator(".effect-row").first.bounding_box()
+    assert abs(fx_box["x"] - sbox["x"]) < 1 and abs(fx_box["width"] - sbox["width"]) < 1
+    expect(music_send.locator(".send-level")).to_have_css("background-color", "rgba(0, 0, 0, 0)")
+    print("PASS 6: edge-to-edge send fill and transparent right-half level control")
 
     # 7. 3-layer loudness meters in dark & light themes + clipping tint
+    page.evaluate("previewHost.patch({meterOptions:{loudness:true}})")
+    wait_frames(page)
     meter_opts = page.evaluate("previewHost.meterOptions")
     assert meter_opts == {"loudness": True}, f"expected loudness: True, got {meter_opts}"
 
@@ -540,6 +553,31 @@ with sync_playwright() as playwright:
     )
     print("PASS 7: 3-layer peak/RMS/loudness meters across dark/light themes and clipping state")
 
+    page.evaluate("previewHost.patch({meterOptions:{loudness:false}})")
+    expect(music.locator(".meter-loudness-fill").first).to_be_hidden()
+    assert page.evaluate("previewHost.meterOptions.loudness") is False
+    page.evaluate("previewHost.meters([{id:0,peak:0.6,peak_l:0.6,peak_r:0.5,rms:0.2}])")
+    expect(music.locator(".meter-rms-fill").first).to_have_css("background-color", layer_info["loudColor"])
+    assert music.locator(".channel-fader").evaluate(
+        "e => +getComputedStyle(e).zIndex > +getComputedStyle(e.parentNode.querySelector('.meter-rail')).zIndex"
+    )
+    # Selection follows primary interaction even when the strip control handles the event.
+    music.locator(".send-level").first.click()
+    expect(page.locator(".selected-track")).to_have_count(1)
+    expect(music).to_have_class(re.compile(r"selected-track"))
+    assert music.evaluate("e => getComputedStyle(e,'::after').content") in ("none", "normal")
+    expect(music.locator(".channel-footer")).to_have_css("outline-style", "solid")
+    music.locator(".send-level-input").press("Escape")
+    mic.locator(".channel-shortcut").focus()
+    mic.locator(".channel-shortcut").click()
+    expect(mic).to_have_class(re.compile(r"selected-track"))
+    page.locator("[data-add-spacer]").click()
+    page.get_by_role("button", name="Spacer width 1/4").click()
+    expect(page.locator(".selected-track + .mixer-spacer")).to_have_count(1)
+    page.keyboard.press("Control+z")
+    expect(page.locator(".mixer-spacer")).to_have_count(0)
+    page.locator("#panel button:visible").first.focus()
+    expect(page.locator(".selected-track")).to_have_count(0)
     assert not errors, f"Unexpected browser errors: {errors}"
     print("ALL VERIFY-MIXER-CONTROLS CHECKS PASSED")
     browser.close()

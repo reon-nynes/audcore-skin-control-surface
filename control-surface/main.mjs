@@ -87,9 +87,28 @@ if (!host) {
   const views = [],
     recoveries = [],
     resources = createResourceScope(showError);
+  // Committing a send edit can trigger a host repaint before the outside click lands.
+  let outsidePress;
+  function holdClickTarget(pointerId) {
+    outsidePress?.abort();
+    const listeners = new AbortController();
+    outsidePress = listeners;
+    const release = (event) => {
+      if (event.pointerId !== undefined && event.pointerId !== pointerId) return;
+      setTimeout(() => {
+        listeners.abort();
+        if (outsidePress === listeners) {
+          outsidePress = undefined;
+          schedule();
+        }
+      }, 0);
+    };
+    for (const type of ["pointerup", "pointercancel", "blur"])
+      window.addEventListener(type, release, {capture: type !== "blur", signal: listeners.signal});
+  }
   const getProject = () => project;
   const render = () => {
-    if (closed) return;
+    if (closed || outsidePress) return;
     const previousLanguage = getLanguage();
     setLanguage(
       store.getState().raw?.i18n?.language || host.i18n?.getLanguage(),
@@ -439,10 +458,20 @@ if (!host) {
           runHistoryEdit: actionHistory.runEdit,
           beginHistoryGesture: actionHistory.beginGesture,
           onError: showError,
+          onOutsidePress: holdClickTarget,
+          holdingClickTarget: () => !!outsidePress,
           onEditSpacer: (id, anchor) => shellView?.openSpacer(id, anchor),
           getGeneration: () => surfaceGeneration,
         });
         views.push(mixer);
+        const panel = document.querySelector("#panel");
+        panel.addEventListener("pointerdown", mixer.clearSelection, true);
+        panel.addEventListener("focusin", mixer.clearSelection);
+        await resources.add(() => {
+          panel.removeEventListener("pointerdown", mixer.clearSelection, true);
+          panel.removeEventListener("focusin", mixer.clearSelection);
+          outsidePress?.abort();
+        });
         views.push(
           mountPanel(document.querySelector("#panel"), {
             store,
@@ -488,6 +517,7 @@ if (!host) {
         views.push(
           (shellView = mountShell(document.querySelector("#toolbar"), {
             fileActions: files,
+            getSelectedChannelId: mixer.getSelectedChannelId,
             projectCommands: commands,
             getProject,
             editProject,

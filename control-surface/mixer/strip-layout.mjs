@@ -62,13 +62,16 @@ export function visibleToolButtons(
       topOffset -
       bottomReserved,
   );
-  const maxFit =
-    budget < buttonHeight
-      ? 0
-      : 1 + Math.floor((budget - buttonHeight) / (buttonHeight + gap));
-  return enabledKeys.length <= maxFit
-    ? [...enabledKeys]
-    : enabledKeys.slice(enabledKeys.length - maxFit);
+  let remaining = budget;
+  let start = enabledKeys.length;
+  while (start > 0) {
+    // Two shortcut text lines (33px) plus 2px padding above and below.
+    const height = enabledKeys[start - 1] === "shortcut" ? 37 : buttonHeight;
+    if (remaining < height) break;
+    remaining -= height + gap;
+    start--;
+  }
+  return enabledKeys.slice(start);
 }
 
 export function faderScaleTicks({

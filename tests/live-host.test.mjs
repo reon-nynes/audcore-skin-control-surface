@@ -184,6 +184,17 @@ test("meter frames map runtime IDs to current channel UUIDs, clamp finite amplit
   assert.deepEqual(subArgs[1], { loudness: true });
 });
 
+test("sidechain labels preserve the target alias and omit the host descriptor", () => {
+  const raw = structuredClone(snapshot.state);
+  const target = raw.channels.flatMap(c => c.rack)[0];
+  target.alias = "侧链 Bus";
+  delete raw.effectLabels[target.instance];
+  raw.sidechainLabels[target.instance] = "侧链 侧链 Bus";
+  raw.channels[1].sends = [{id:"test-send", enabled:true, level_db:0, tap:1, dest:{kind:"sidechain",instance:target.instance}}];
+  const sender = normalizeState(raw, 1, 1).channels.get(raw.channels[1].chain_uuid);
+  assert.equal(sender.sends[0].label, "侧链 Bus");
+});
+
 test("new toggle matching tolerates native float32 parameter roundoff", async () => {
   const { initializeToggle } =
     await import("../control-surface/editor/model.mjs");

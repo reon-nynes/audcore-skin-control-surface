@@ -112,7 +112,7 @@ with sync_playwright() as playwright:
 
     # 2. Persistent right-half send-level fill + live drag & inline edit
     music_send = music.locator(".send-row").first
-    assert music_send.evaluate("e => e.style.getPropertyValue('--send-fill')") == "100.00%"
+    assert music_send.evaluate("e => e.style.getPropertyValue('--send-fill')") == "90.91%"
     music_level = music_send.locator(".send-level")
     music_level.click()
     level_input = music_send.locator(".send-level-input")
@@ -120,15 +120,15 @@ with sync_playwright() as playwright:
     level_input.fill("-30")
     level_input.press("Enter")
     wait_frames(page)
-    assert music_send.evaluate("e => e.style.getPropertyValue('--send-fill')") == "50.00%"
+    assert music_send.evaluate("e => e.style.getPropertyValue('--send-fill')") == "45.45%"
 
-    # +4 dB clamps fill to 100%
+    # +4 dB leaves room for the remaining 2 dB
     music_send.locator(".send-level").click()
     level_input = music_send.locator(".send-level-input")
     level_input.fill("4")
     level_input.press("Enter")
     wait_frames(page)
-    assert music_send.evaluate("e => e.style.getPropertyValue('--send-fill')") == "100.00%"
+    assert music_send.evaluate("e => e.style.getPropertyValue('--send-fill')") == "96.97%"
 
     # Dragging send level left updates fill live AND keeps .send-name constrained behind .send-level
     box = music_send.locator(".send-level").bounding_box()

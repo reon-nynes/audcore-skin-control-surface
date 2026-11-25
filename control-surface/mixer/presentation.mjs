@@ -172,6 +172,11 @@ export function linkGroups(channel) {
   const g = channel?.identity?.mute_group;
   return g !== null && g !== undefined && String(g) !== "" ? [String(g)] : [];
 }
+export function tapMarker(tap) {
+  if (tap === 0) return "I";
+  if (tap === 1) return "E";
+  return "";
+}
 export function recordingGroup(channel) {
   const g = channel?.identity?.recording_group;
   return g !== null && g !== undefined && String(g) !== "" ? String(g) : null;
@@ -203,6 +208,20 @@ export function channelShortcut(channel) {
       : mods.map((m) => SHORT_MODS[m.toLowerCase()] || m[0]).join("+");
   return { raw: raw.trim(), modifiers, key };
 }
+export function insertTrackSpacer(project, state, selectedChannelId, spacer) {
+  const spacers = [...(project.mixer?.spacers || [])];
+  const items = mixerItems(project, state);
+  const index = items.findIndex(item => item.channel?.id === selectedChannelId && item.kind === "channel");
+  const selected = items[index];
+  const alignRight = selected?.alignRight ?? false;
+  const next = alignRight ? selected : selected && items[index + 1];
+  const neighbor = next?.alignRight === alignRight ? next : null;
+  const beforeChannel = neighbor?.channel?.id ?? neighbor?.spacer?.beforeChannel ?? null;
+  const position = neighbor?.spacer ? spacers.indexOf(neighbor.spacer) : spacers.length;
+  spacers.splice(position, 0, { ...spacer, alignRight, beforeChannel });
+  return spacers;
+}
+
 export function mixerItems(project, state) {
   const result = [];
   for (const alignRight of [false, true]) {

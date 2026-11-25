@@ -17,6 +17,10 @@
   background: var(--surface);
   position: relative;
 }
+.selected-track > .channel-footer {
+  outline: 1px solid var(--accent);
+  outline-offset: -1px;
+}
 .mixer > .align-right {
   margin-left: 0;
 }
@@ -103,7 +107,7 @@
   flex: 0 1 auto;
   min-height: 0;
   overflow: auto;
-  padding: 0 5px;
+  padding: 0;
 }
 .send-row {
   display: block;
@@ -183,7 +187,7 @@
   border-radius: 7px;
   background:
     var(--fader-grip),
-    color-mix(in srgb, var(--track-color) 16%, #ffffff);
+    color-mix(in srgb, var(--track-color) 12%, rgb(255 255 255 / 72%));
   border: 1px solid color-mix(in srgb, var(--track-color) 32%, #ffffff);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
   margin-left: -5px;
@@ -191,7 +195,7 @@
 :root[data-theme="light"] .channel-fader::-webkit-slider-thumb {
   background:
     var(--fader-grip),
-    color-mix(in srgb, var(--track-color) 12%, #ffffff);
+    color-mix(in srgb, var(--track-color) 9%, rgb(255 255 255 / 72%));
   border: 1px solid color-mix(in srgb, var(--track-color) 28%, #cfd7de);
   box-shadow: 0 2px 6px rgba(15, 25, 35, 0.16);
 }
@@ -205,14 +209,14 @@
   border-radius: 7px;
   background:
     var(--fader-grip),
-    color-mix(in srgb, var(--track-color) 16%, #ffffff);
+    color-mix(in srgb, var(--track-color) 12%, rgb(255 255 255 / 72%));
   border: 1px solid color-mix(in srgb, var(--track-color) 32%, #ffffff);
   box-shadow: 0 2px 6px rgba(0, 0, 0, 0.35);
 }
 :root[data-theme="light"] .channel-fader::-moz-range-thumb {
   background:
     var(--fader-grip),
-    color-mix(in srgb, var(--track-color) 12%, #ffffff);
+    color-mix(in srgb, var(--track-color) 9%, rgb(255 255 255 / 72%));
   border: 1px solid color-mix(in srgb, var(--track-color) 28%, #cfd7de);
   box-shadow: 0 2px 6px rgba(15, 25, 35, 0.16);
 }
@@ -235,6 +239,8 @@
   font-variant-numeric: tabular-nums;
 }
 .meter-rail {
+  z-index: 0;
+  pointer-events: none;
   position: absolute;
   left: 9px;
   top: 14px;
@@ -284,6 +290,12 @@
   z-index: 2;
   background: var(--track-color);
 }
+.loudness-enabled .meter-rms-fill {
+  background: color-mix(in srgb, var(--track-color) 60%, white);
+}
+.loudness-enabled .meter-rms-fill.clipping {
+  background: color-mix(in srgb, var(--danger) 60%, white);
+}
 .meter-rms-fill.clipping {
   background: var(--danger);
 }
@@ -294,10 +306,13 @@
   right: 0;
   height: 0;
   z-index: 3;
-  background: color-mix(in srgb, var(--track-color) 62%, #000000);
+  background: var(--track-color);
+}
+.mixer:not(.loudness-enabled) .meter-loudness-fill {
+  display: none;
 }
 .meter-loudness-fill.clipping {
-  background: color-mix(in srgb, var(--danger) 62%, #000000);
+  background: var(--danger);
 }
 .meter-clip,
 .meter-clip:hover {
@@ -380,6 +395,24 @@
 }
 .record-button.active {
   color: var(--danger);
+}
+.tap-marker {
+  display: inline-block;
+  width: 0.85em;
+  text-align: center;
+  font-size: 10px;
+  font-weight: 700;
+  line-height: 1;
+  pointer-events: none;
+}
+.send-name .tap-marker {
+  margin-right: 3px;
+}
+.record-button .tap-marker {
+  position: absolute;
+  bottom: -1px;
+  left: -1px;
+  color: var(--track-color);
 }
 .rec-group {
   position: absolute;
@@ -508,7 +541,7 @@
   flex-direction: column;
   max-height: none;
   min-height: 0;
-  padding: 0 5px;
+  padding: 0;
   overflow: auto;
 }
 .routing-divider,
@@ -781,7 +814,11 @@
   line-height: 20px;
   font-variant-numeric: tabular-nums;
 }
-.channel-shortcut.bound {
+.channel-tools-upper .channel-shortcut {
+  height: 37px;
+  min-height: 37px;
+}
+.channel-tools-upper .channel-shortcut.bound {
   display: flex;
   flex-direction: column;
   align-items: center;
@@ -971,7 +1008,7 @@
 }
 .send-row .send-level {
   z-index: 2;
-  background: color-mix(in srgb, var(--raised) 55%, transparent);
+  background: transparent;
 }
 .send-row .send-enable {
   --dot-color: var(--accent);

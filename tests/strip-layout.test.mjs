@@ -114,7 +114,7 @@ test("visibleToolButtons drops from top down (FX first) and adapts to enabled su
     "shortcut",
     "record",
   ]);
-  // 5 buttons fit at 250..278px
+  // A bound or unbound shortcut reserves the same 37px.
   assert.deepEqual(visibleToolButtons(TOOL_ORDER, 270), [
     "solo",
     "phase",
@@ -133,12 +133,14 @@ test("visibleToolButtons drops from top down (FX first) and adapts to enabled su
     "shortcut",
     "record",
   ]);
+  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 173), ["record"]);
+  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 174), ["shortcut", "record"]);
   assert.deepEqual(visibleToolButtons(TOOL_ORDER, 180), ["shortcut", "record"]);
   assert.deepEqual(visibleToolButtons(TOOL_ORDER, 150), ["record"]);
   assert.deepEqual(visibleToolButtons(TOOL_ORDER, 132), []);
 
-  // Only 3 enabled buttons at height 200 (budget 92 -> fits 3: 26 + 58 = 84 <= 92)
-  assert.deepEqual(visibleToolButtons(["link", "shortcut", "record"], 200), [
+  // Three buttons including the taller shortcut fit at 203px.
+  assert.deepEqual(visibleToolButtons(["link", "shortcut", "record"], 203), [
     "link",
     "shortcut",
     "record",

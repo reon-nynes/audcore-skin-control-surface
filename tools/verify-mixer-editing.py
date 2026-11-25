@@ -14,6 +14,22 @@ with sync_playwright() as playwright:
     )
     expect(strip.locator('.effect-row').first.get_by_role('button', name='Insert effect here')).to_have_count(1, timeout=1500)
     expect(strip.locator(".send-row .slot-insert.below.edge").last).to_have_count(1)
+    level = strip.locator(".send-level").first
+    level.click()
+    strip.locator(".send-level-input").fill("-11")
+    page.locator("#toolbar").click(position={"x": 2, "y": 2})
+    expect(level).to_have_text("-11.0 dB")
+    level.click()
+    strip.locator(".send-level-input").fill("-12")
+    # The next level control prevents the pointer's default focus change.
+    other_level = page.locator(".channel-strip .send-level").nth(1)
+    other_level.click()
+    expect(level).to_have_text("-12.0 dB")
+    expect(page.locator(".send-level-input")).to_be_focused()
+    page.locator(".send-level-input").press("Escape")
+    writes = page.evaluate("previewHost.calls.filter(c => c.method === 'channel.setSendLevel').length")
+    assert writes == 2, writes
+    page.reload(wait_until="networkidle")
     channel = strip.locator(".effect-row").first.get_attribute("data-channel")
     page.evaluate("""channel => {
         const raw = previewHost.getState();
@@ -57,6 +73,9 @@ with sync_playwright() as playwright:
     page.wait_for_function('previewHost.calls.some(c => c.method === "history.endEdit")')
     assert page.evaluate('previewHost.calls.filter(c => c.method === "history.beginEdit").length') == 1
     assert page.evaluate('previewHost.calls.filter(c => c.method === "channel.setSendEnabled").length') == 1
+    # Build 4317 exposes no online/offline setter. Ctrl+click must not change bypass.
+    first.click(modifiers=["Control"])
+    expect(first).to_have_attribute("aria-pressed", "true")
     page.keyboard.press("Control+z")
     expect(first).to_have_attribute("aria-pressed", "false")
     expect(send).to_have_attribute("aria-pressed", "true")

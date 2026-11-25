@@ -22,7 +22,7 @@ The agreed approach keeps the existing mixer strips, send controls, meter frames
 
 ## Track selection and spacer placement
 
-- Track one transient channel identity within the skin. Clicking a strip, including one of its controls, selects it and draws a thin inset outline without moving content. Clear it on an empty mixer-background click, focus entering the control-surface panel, disappearance of the selected track, or project change. An empty FX/send slot inside a track belongs to that track. Focus moving among mixer controls or into the Add spacer menu keeps the insertion target available.
+- Track one transient channel identity within the skin. Clicking a strip, including one of its controls, selects it and draws a thin inset outline around its track name at the bottom, without moving content. Clear it on an empty mixer-background click, focus entering the control-surface panel, disappearance of the selected track, or project change. An empty FX/send slot inside a track belongs to that track. Focus moving among mixer controls or into the Add spacer menu keeps the insertion target available.
 - When the user chooses a spacer width, insert immediately after a selected left-aligned track or immediately before a selected right-aligned track, in that track’s alignment group. Preserve adjacency even when spacers already share the anchor. With no available selection, append to the left-aligned group. Use the existing project spacer order and undoable edit. Selection itself stays out of project storage and Undo/Redo.
 
 ## FX bypass gesture and host contract

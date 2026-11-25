@@ -1,8 +1,8 @@
 /** Pure routing-graph helpers, send-level fill, arrow geometry, and hover SVG overlay. */
 
-export function sendLevelFillFraction(levelDb) {
+export function sendLevelFillFraction(levelDb, maxDb = 0) {
   if (!Number.isFinite(levelDb)) return 0;
-  return Math.max(0, Math.min(1, (levelDb + 60) / 60));
+  return Math.max(0, Math.min(1, (levelDb + 60) / (60 + maxDb)));
 }
 
 export function effectAcceptsSidechain(effect, raw) {

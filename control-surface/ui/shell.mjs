@@ -1,6 +1,6 @@
 import { t } from "./i18n.mjs";
 import { el, field, iconButton } from "./dom.mjs";
-import { SPACER_WIDTHS } from "../mixer/presentation.mjs";
+import { SPACER_WIDTHS, insertTrackSpacer } from "../mixer/presentation.mjs";
 import { minGridBounds } from "../panel/layout.mjs";
 export function placeContextMenu(anchor, menuSize, viewport, gap = 4) {
   const margin = 8,
@@ -28,6 +28,7 @@ export function mountShell(
   root,
   {
     fileActions,
+    getSelectedChannelId = () => null,
     projectCommands,
     getProject,
     editProject,
@@ -302,15 +303,9 @@ export function mountShell(
                 onClick: () =>
                   safe(() => {
                     editMixer((m) => ({
-                      spacers: [
-                        ...(m.spacers || []),
-                        {
-                          id: crypto.randomUUID(),
-                          fraction,
-                          beforeChannel: null,
-                          alignRight: false,
-                        },
-                      ],
+                      spacers: insertTrackSpacer({mixer: m}, store.getState(), getSelectedChannelId(), {
+                        id: crypto.randomUUID(), fraction,
+                      }),
                     }));
                     close();
                   }),

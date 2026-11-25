@@ -19,6 +19,11 @@ import {
   fallbackInputRect,
 } from "../control-surface/mixer/routing.mjs";
 
+test("tap positions share a marker and leave the default unlabeled", async () => {
+  const { tapMarker } = await import("../control-surface/mixer/presentation.mjs");
+  assert.deepEqual([0, 1, 2, undefined].map(tapMarker), ["I", "E", "", ""]);
+});
+
 test("sendLevelFillFraction maps -60..0 dB linearly and clamps outside", () => {
   assert.equal(sendLevelFillFraction(-Infinity), 0);
   assert.equal(sendLevelFillFraction(-80), 0);
@@ -26,7 +31,9 @@ test("sendLevelFillFraction maps -60..0 dB linearly and clamps outside", () => {
   assert.equal(sendLevelFillFraction(-30), 0.5);
   assert.equal(sendLevelFillFraction(-15), 0.75);
   assert.equal(sendLevelFillFraction(0), 1);
-  assert.equal(sendLevelFillFraction(6), 1);
+  assert.equal(sendLevelFillFraction(0, 6), 60 / 66);
+  assert.equal(sendLevelFillFraction(3, 6), 63 / 66);
+  assert.equal(sendLevelFillFraction(6, 6), 1);
   assert.equal(sendLevelFillFraction(Number.NaN), 0);
 });
 
