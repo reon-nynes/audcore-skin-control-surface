@@ -114,6 +114,17 @@ with sync_playwright() as playwright:
     music_send = music.locator(".send-row").first
     assert music_send.evaluate("e => e.style.getPropertyValue('--send-fill')") == "90.91%"
     music_level = music_send.locator(".send-level")
+    box = music_level.bounding_box()
+    x, y = box["x"] + box["width"] / 2, box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    scale = music_level.evaluate("e => parseFloat(getComputedStyle(e).getPropertyValue('--ui-scale')) || 1")
+    for dx, expected in [(12, "95.45%"), (25, "100.00%")]:
+        page.mouse.move(x + dx * scale, y, steps=3)
+        actual = music_send.evaluate("e => e.style.getPropertyValue('--send-fill')")
+        assert abs(float(actual[:-1]) - float(expected[:-1])) < 0.2, (actual, expected)
+    page.mouse.up()
+    wait_frames(page)
     music_level.click()
     level_input = music_send.locator(".send-level-input")
     expect(level_input).to_be_focused()

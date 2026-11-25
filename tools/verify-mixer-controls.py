@@ -553,6 +553,11 @@ with sync_playwright() as playwright:
     )
     print("PASS 7: 3-layer peak/RMS/loudness meters across dark/light themes and clipping state")
 
+    page.evaluate("""() => {
+        previewHost.patch({meterOptions:{loudness:false}});
+        previewHost.patch({meterOptions:{loudness:true}});
+    }""")
+    expect(music.locator(".meter-lane").first).to_have_attribute("data-loudness", "")
     page.evaluate("previewHost.patch({meterOptions:{loudness:false}})")
     expect(music.locator(".meter-loudness-fill").first).to_be_hidden()
     assert page.evaluate("previewHost.meterOptions.loudness") is False
@@ -577,6 +582,20 @@ with sync_playwright() as playwright:
     page.keyboard.press("Control+z")
     expect(page.locator(".mixer-spacer")).to_have_count(0)
     page.locator("#panel button:visible").first.focus()
+    expect(page.locator(".selected-track")).to_have_count(0)
+    # Deselecting places a spacer at the end of the left group.
+    page.locator("[data-add-spacer]").click()
+    page.get_by_role("button", name="Spacer width 1/4").click()
+    expect(page.locator('.mixer-spacer:not(.align-right) + .align-right')).to_have_count(1)
+    page.keyboard.press("Control+z")
+    expect(page.locator(".mixer-spacer")).to_have_count(0)
+    right_track = page.locator(".channel-strip.align-right").first
+    right_track.locator(".gain-value").dispatch_event("pointerdown", {"button":0})
+    expect(right_track).to_have_class(re.compile(r"selected-track"))
+    page.locator("[data-add-spacer]").click()
+    page.get_by_role("button", name="Spacer width 1/4").click()
+    expect(page.locator(".mixer-spacer.align-right + .selected-track")).to_have_count(1)
+    page.locator("#mixer").dispatch_event("pointerdown", {"button":0})
     expect(page.locator(".selected-track")).to_have_count(0)
     assert not errors, f"Unexpected browser errors: {errors}"
     print("ALL VERIFY-MIXER-CONTROLS CHECKS PASSED")

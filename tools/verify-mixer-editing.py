@@ -26,7 +26,13 @@ with sync_playwright() as playwright:
     other_level.click()
     expect(level).to_have_text("-12.0 dB")
     expect(page.locator(".send-level-input")).to_be_focused()
+    page.evaluate("""async () => {
+        const channelLabels = {...previewHost.getState().channelLabels, 0:"Updated while editing"};
+        previewHost.patch({channelLabels});
+        await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    }""")
     page.locator(".send-level-input").press("Escape")
+    expect(page.locator(".channel-footer").first).to_contain_text("Updated while editing")
     writes = page.evaluate("previewHost.calls.filter(c => c.method === 'channel.setSendLevel').length")
     assert writes == 2, writes
     page.reload(wait_until="networkidle")

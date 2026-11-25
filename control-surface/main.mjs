@@ -552,9 +552,11 @@ if (!host) {
         let meterSubscribed = false;
         await resources.add(
           store.subscribe(({ before, after, reason, error, hostEvent }) => {
-            if (meterSubscribed && after.ready &&
-                !!before.raw?.meterOptions?.loudness !== !!after.raw?.meterOptions?.loudness) {
-              adapter.bridge.meters?.setLoudness?.(!!after.raw.meterOptions?.loudness)?.catch(showError);
+            const loudness = after.raw?.meterOptions?.loudness === true;
+            if (after.ready && loudness !== (before.raw?.meterOptions?.loudness === true)) {
+              mixer.invalidateLoudness();
+              if (meterSubscribed)
+                adapter.bridge.meters?.setLoudness?.(loudness)?.catch(showError);
             }
             if (reason === "gap" && error?.transient && after.identityPending) {
               schedule();

@@ -752,6 +752,9 @@ export function mountMixer(
           begin();
           write(parsed);
           end();
+        } else if (!disposed) {
+          // Host changes may have arrived while the input held focus.
+          requestAnimationFrame(render);
         }
       };
       cancelSendEntry = () => finish(false);
@@ -1726,6 +1729,10 @@ export function mountMixer(
   return {
     render,
     updateMeters,
+    invalidateLoudness() {
+      frameHasLoudness = false;
+      scheduleMeters();
+    },
     getSelectedChannelId,
     clearSelection: () => selectTrack(null),
     dispose() {

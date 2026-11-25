@@ -40,7 +40,7 @@ with sync_playwright() as p:
   assert strips.first.locator('.effect-stop').count()==1
   page.evaluate('previewHost.meters([{id:0,peak:.5,peak_l:.5,peak_r:.4,rms:.1}])')
   page.wait_for_function('Number(document.querySelector(".meter-lane").dataset.rms)===.1')
-  assert page.locator('.meter-rms-fill').first.evaluate('e=>parseFloat(e.style.height)')>0
+  page.wait_for_function("parseFloat(document.querySelector('.meter-rms-fill').style.height) > 0", timeout=1000)
   stereo=strips.first;mono=strips.nth(1)
   expect(stereo.locator('.meter-lane')).to_have_count(2)
   expect(mono.locator('.meter-lane')).to_have_count(1)
