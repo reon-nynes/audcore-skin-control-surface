@@ -11,6 +11,7 @@ import {
 } from "../operations/history.mjs";
 import { mixerItems, planMixerItemDrop } from "./presentation.mjs";
 import { canAddSendRoute } from "./routing.mjs";
+import { clampOperationValue } from "./strip-layout.mjs";
 const pluginKey = (e) =>
   JSON.stringify([
     e?.identity.path,
@@ -724,8 +725,12 @@ export function createMixerActions({
         check();
         // Configure the added route silently, restore its final enable state only
         // when ready, and remove the guarded original as the final native step.
+        const clampedLevel = clampOperationValue(
+          { kind: "send.level", value: old.levelDb },
+          store.getState(),
+        ).value;
         await setReplacement("enabled", "enabled", false);
-        await setReplacement("level", "levelDb", old.levelDb);
+        await setReplacement("level", "levelDb", clampedLevel);
         await setReplacement("tap", "tap", old.tap);
         await edit?.closeNativeGroup();
         check();

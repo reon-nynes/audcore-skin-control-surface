@@ -98,6 +98,18 @@ function graph(state) {
 }
 
 const fingerprint = (state) => JSON.stringify(graph(state));
+function clampFingerprintPositiveGains(fp) {
+  const rows = JSON.parse(fp);
+  for (const row of rows) {
+    if (typeof row.gain === "number" && row.gain > 0) row.gain = 0;
+    if (Array.isArray(row.sends)) {
+      for (const s of row.sends) {
+        if (typeof s[2] === "number" && s[2] > 0) s[2] = 0;
+      }
+    }
+  }
+  return JSON.stringify(rows);
+}
 const hasPendingEffectIdentity = (state) =>
   [...state.channels.values()].some((c) => c.effectIdentityPending);
 const authoritative = (event) =>
@@ -428,6 +440,21 @@ export function createActionHistory({
     pendingDraftBefore = undefined;
     // Ignore non-mutating events (meters, latency, labels, default primaries).
     if (startFp === b) return;
+    if (
+      !owner &&
+      after.raw?.channelControls?.gainLimit === true &&
+      clampFingerprintPositiveGains(startFp) === b
+    ) {
+      for (const group of groups) {
+        for (const action of group.actions) {
+          if (action.kind !== "native") continue;
+          action.before = clampFingerprintPositiveGains(action.before);
+          action.after = clampFingerprintPositiveGains(action.after);
+          action.path = (action.path || []).map(clampFingerprintPositiveGains);
+        }
+      }
+      return;
+    }
     // If an explicit classifier rejected this event (returned undefined/false on a
     // host that provides classifyHistoryEvent), treat it as unverified.
     if (adapter.classifyHistoryEvent && evidence !== "forward") {
@@ -566,6 +593,13 @@ export function createActionHistory({
         for (const step of undo ? [...nativeSteps].reverse() : nativeSteps) {
           if (step[from] !== fingerprint(store.getState()))
             throw Error("History state was not confirmed");
+          if (step[from] === step[to]) {
+            await adapter.bridge.history[direction]();
+            verify();
+            if (fingerprint(store.getState()) !== step[to])
+              throw Error("History state was not confirmed");
+            continue;
+          }
           const path = undo ? [...step.path].reverse() : step.path;
           let progress = -1;
           await observe(

@@ -293,3 +293,52 @@ test("replacement retains the old display slot when native removal already compa
   ]);
   actions.dispose();
 });
+
+test("selectSend clamps copied positive send level to 0 dB when gainLimit is true", async () => {
+  const host = state(),
+    c = [...host.channels.values()].find((ch) => ch.sends.length),
+    old = c.sends[0];
+  host.raw = { ...host.raw, channelControls: { gainLimit: true } };
+  old.levelDb = 4.5;
+  old.enabled = true;
+  old.tap = 2;
+  let project = reconcileMixer(createProject(host), host);
+  const replacement = {
+    ...old,
+    discriminator: "new-route",
+    targetChannelId: "new-destination",
+    levelDb: -12,
+    enabled: true,
+    tap: 2,
+    index: c.sends.length,
+  };
+  const levelWrites = [];
+  const actions = createMixerActions({
+    store: { getState: () => host, subscribe: () => () => {} },
+    getProject: () => project,
+    editProject: (f) => (project = f(structuredClone(project))),
+    getGeneration: () => 0,
+    adapter: {
+      openMenu: async () => {
+        c.sends.push(replacement);
+        project = reconcileMixer(project, host);
+      },
+      setSendValue: async (_, field, value) => {
+        if (field === "level" && value > 0)
+          throw Error("Invalid send level");
+        if (field === "level") levelWrites.push(value);
+        replacement[
+          { enabled: "enabled", level: "levelDb", tap: "tap" }[field]
+        ] = value;
+      },
+      moveSend: async () => {},
+      removeSend: async ({ send }) => {
+        c.sends = c.sends.filter((s) => s.discriminator !== send);
+      },
+    },
+  });
+  await actions.selectSend({ channel: c.id, send: old.discriminator }, {});
+  assert.deepEqual(levelWrites, [0]);
+  assert.equal(replacement.levelDb, 0);
+  actions.dispose();
+});

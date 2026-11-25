@@ -286,13 +286,21 @@ with sync_playwright() as playwright:
     expect(music.locator(".channel-routing")).to_have_count(0)
     expect(music.locator(".lower-divider")).to_have_count(0)
     assert music.locator(".channel-lower").bounding_box()["height"] / scale > 400
+    assert "null" not in music.inner_text(), f"unexpected 'null' text in strip: {music.inner_text()!r}"
+    assert not music.evaluate("e => [...e.childNodes].some(n => n.nodeType === 3)"), (
+        "strip must not contain stray text nodes when routing is hidden"
+    )
 
-    # Re-enable effects & sends, hide input -> chain-send routing arrow falls back to strip top
+    # Re-enable effects & sends, hide input -> no 'null' text node & chain-send routing arrow falls back to strip top
     page.evaluate(
         "previewHost.setChannelControls({ effects: true, sends: true, input: false })"
     )
     wait_frames(page)
     expect(music.locator(".channel-input")).to_have_count(0)
+    assert "null" not in music.inner_text(), f"unexpected 'null' text when input hidden: {music.inner_text()!r}"
+    assert not music.evaluate("e => [...e.childNodes].some(n => n.nodeType === 3)"), (
+        "strip must not contain stray text nodes when input is hidden"
+    )
     music.locator(".send-row").first.hover()
     wait_frames(page)
     overlay = page.locator("svg.mixer-routing-overlay")
@@ -301,10 +309,78 @@ with sync_playwright() as playwright:
     page.locator("#toolbar").hover()
     wait_frames(page)
 
-    # Enable gainLimit: true -> fader max=0, top tick="0", send level clamps at 0.0 dB
+    # Scrolled .fx-list.fx-bypassed keeps full visible FX viewport dimmed
+    page.evaluate("previewHost.setChannelControls({ input: true })")
+    wait_frames(page)
+    # Maximize lowerHeight via keyboard End so mic's 3-effect .fx-list overflows vertically, then scroll to bottom
+    mic.locator(".lower-divider").focus()
+    page.keyboard.press("End")
+    wait_frames(page)
+    scrim_check = mic.evaluate(
+        """strip => {
+            const fx = strip.querySelector('.fx-list');
+            fx.scrollTop = 999;
+            const routing = strip.querySelector('.channel-routing');
+            const before = getComputedStyle(routing, '::before');
+            return {
+                scrollTop: fx.scrollTop,
+                fxBypassed: fx.classList.contains('fx-bypassed'),
+                scrimBg: before.backgroundColor,
+                scrimHeight: parseFloat(before.height),
+                fxClientHeight: fx.clientHeight,
+            };
+        }"""
+    )
+    assert scrim_check["fxBypassed"] and scrim_check["scrollTop"] > 0, scrim_check
+    assert abs(scrim_check["scrimHeight"] - scrim_check["fxClientHeight"]) < 1.5, (
+        f"bypassed FX scrim must cover full visible fx-list viewport even when scrolled: {scrim_check}"
+    )
+    # Restore lowerHeight via Home + drag up to ~290px
+    mic.locator(".lower-divider").focus()
+    page.keyboard.press("Home")
+    wait_frames(page)
+    mic_div2 = mic.locator(".lower-divider").bounding_box()
+    page.mouse.move(*box_center(mic_div2))
+    page.mouse.down()
+    page.mouse.move(
+        mic_div2["x"] + mic_div2["width"] / 2,
+        mic_div2["y"] - (290 - 132) * scale,
+        steps=8,
+    )
+    page.mouse.up()
+    wait_frames(page)
+
+    # Short viewport where #mixer clientHeight is ~264px activates .compact-height so footer isn't clipped
+    page.set_viewport_size({"width": 1280, "height": 248})
+    wait_frames(page)
+    mixer_ch = page.locator("#mixer").evaluate("e => e.clientHeight")
+    if 260 <= mixer_ch < 270:
+        expect(page.locator(".mixer.compact-height")).to_have_count(1)
+    page.set_viewport_size({"width": 1280, "height": 900})
+    wait_frames(page)
+
+    # Dynamic gainLimit: true while channel is at +6 dB caps to 0 dB without breaking prior Undo
+    mic.locator(".mute-button").click()
+    wait_frames(page)
+    expect(mic.locator(".mute-button")).to_have_attribute("aria-pressed", "true")
+    page.evaluate(
+        """() => {
+            previewHost.change(0, 'gainDb', 6);
+        }"""
+    )
+    wait_frames(page)
     page.evaluate("previewHost.setChannelControls({ input: true, gainLimit: true })")
     wait_frames(page)
     expect(music.locator(".channel-fader")).to_have_attribute("max", "0")
+    expect(music.locator(".gain-value")).to_have_text("0.0")
+    # Undo twice (the pre-cap gain edit + mic mute) without suspending Undo/Redo
+    undo_btn.click()
+    wait_frames(page)
+    undo_btn.click()
+    wait_frames(page)
+    expect(mic.locator(".mute-button")).to_have_attribute("aria-pressed", "false")
+    assert "no longer be undone" not in page.locator("body").inner_text().lower()
+
     limited_ticks = music.locator(".fader-marks .fader-tick").all_inner_texts()
     assert limited_ticks[0] == "0", f"expected top tick '0' with gainLimit, got {limited_ticks}"
 
@@ -320,6 +396,14 @@ with sync_playwright() as playwright:
     expect(music_send.locator(".send-level-input")).to_have_count(1)
     level_input.press("Escape")
     wait_frames(page)
+
+    # Blurring send-level-input with boundary float "0.05" under gainLimit removes input cleanly (never orphaned)
+    music_send.locator(".send-level").click()
+    blur_input = music_send.locator(".send-level-input")
+    blur_input.fill("0.05")
+    page.locator("#toolbar").click(position={"x": 5, "y": 5})
+    wait_frames(page)
+    expect(music_send.locator(".send-level-input")).to_have_count(0)
 
     # Dragging send level right clamps at 0.0 dB
     box = music_send.locator(".send-level").bounding_box()

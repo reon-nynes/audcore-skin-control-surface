@@ -477,7 +477,7 @@ export function mountMixer(
   }
   function getMaxLowerHeight(controlsConfig, showRouting = true) {
     const stripHeight =
-      root.clientHeight < 260 ? 270 : Math.max(270, root.clientHeight);
+      root.clientHeight < 270 ? 270 : Math.max(270, root.clientHeight);
     const chromeHeight =
       (controlsConfig.input ? 34 : 0) + 34 + (showRouting ? 5 : 0);
     return Math.max(
@@ -699,12 +699,11 @@ export function mountMixer(
         }
       };
       input.onblur = () => {
-        if (
-          input.value !== "" &&
-          Number.isFinite(Number(input.value)) &&
-          Number(input.value) >= -60.05 &&
-          Number(input.value) <= sendMaxDb + 0.05
-        )
+        const parsed =
+          input.value !== "" && Number.isFinite(Number(input.value))
+            ? Number(formatSendLevel(Number(input.value)))
+            : null;
+        if (parsed !== null && parsed >= -60 && parsed <= sendMaxDb)
           finish(true);
         else {
           closed = true;
@@ -758,7 +757,7 @@ export function mountMixer(
       controlsConfig = resolveChannelControls(state.raw),
       showRouting = controlsConfig.effects || controlsConfig.sends,
       stripHeight =
-        root.clientHeight < 260 ? 270 : Math.max(270, root.clientHeight),
+        root.clientHeight < 270 ? 270 : Math.max(270, root.clientHeight),
       chromeHeight =
         (controlsConfig.input ? 34 : 0) + 34 + (showRouting ? 5 : 0),
       maxLowerHeight = getMaxLowerHeight(controlsConfig, showRouting),
@@ -1589,7 +1588,9 @@ export function mountMixer(
         generation: getGeneration(),
         order: JSON.stringify([...state.channels.keys()]),
       });
-      strip.append(input, routing, lowerDivider, lower, footer);
+      strip.append(
+        ...[input, routing, lowerDivider, lower, footer].filter(Boolean),
+      );
       root.append(strip);
       controls.set(c.id, {
         fader,
@@ -1607,7 +1608,7 @@ export function mountMixer(
     );
     root.style.setProperty("--lower-height", `${effectiveLowerHeight}px`);
     root.classList.toggle("empty", shown.length === 0);
-    root.classList.toggle("compact-height", root.clientHeight < 260);
+    root.classList.toggle("compact-height", root.clientHeight < 270);
     syncLowerLayout(effectiveLowerHeight, controlsConfig.faderMaxDb, showRouting);
     paintMeters();
     routingOverlay.refresh();

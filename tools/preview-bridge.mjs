@@ -501,21 +501,25 @@ export async function bootPreview() {
     setChannelControls(patch) {
       raw.channelControls = { ...(raw.channelControls || {}), ...patch };
       if (raw.channelControls.gainLimit === true) {
-        let capped = false;
-        for (const ch of raw.channels) {
-          if (ch.gainDb > 0) {
-            ch.gainDb = 0;
-            ch.gain_db = 0;
-            capped = true;
-          }
-          for (const s of ch.sends || []) {
-            if (s.level_db > 0) {
-              s.level_db = 0;
-              capped = true;
+        const capChannels = (chs) => {
+          let changed = false;
+          for (const ch of chs || []) {
+            if (ch.gainDb > 0) {
+              ch.gainDb = 0;
+              ch.gain_db = 0;
+              changed = true;
+            }
+            for (const s of ch.sends || []) {
+              if (s.level_db > 0) {
+                s.level_db = 0;
+                changed = true;
+              }
             }
           }
-        }
-        if (capped) {
+          return changed;
+        };
+        for (const snap of [...past, ...future]) capChannels(snap.channels);
+        if (capChannels(raw.channels)) {
           emit("patch", {
             changes: {
               channelControls: structuredClone(raw.channelControls),

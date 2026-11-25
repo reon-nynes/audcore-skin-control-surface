@@ -467,6 +467,22 @@
 .channel-routing.no-sends {
   grid-template-rows: minmax(0, 1fr);
 }
+.channel-routing > .fx-list {
+  grid-row: 1;
+  grid-column: 1;
+}
+.channel-routing > .routing-divider {
+  grid-row: 2;
+  grid-column: 1;
+}
+.channel-routing:not(.no-fx) > .send-list {
+  grid-row: 3;
+  grid-column: 1;
+}
+.channel-routing.no-fx > .send-list {
+  grid-row: 1;
+  grid-column: 1;
+}
 .channel-routing .fx-list {
   display: block;
   flex: none;
@@ -474,15 +490,17 @@
   padding: 0;
   position: relative;
 }
-.fx-list.fx-bypassed::after {
+.channel-routing:has(> .fx-list.fx-bypassed)::before {
   content: "";
-  position: absolute;
-  inset: 0;
+  grid-row: 1;
+  grid-column: 1;
+  align-self: stretch;
+  justify-self: stretch;
   background: rgba(18, 18, 18, 0.62);
   pointer-events: none;
   z-index: 5;
 }
-:root[data-theme="light"] .fx-list.fx-bypassed::after {
+:root[data-theme="light"] .channel-routing:has(> .fx-list.fx-bypassed)::before {
   background: rgba(236, 240, 243, 0.68);
 }
 .channel-routing .send-list {

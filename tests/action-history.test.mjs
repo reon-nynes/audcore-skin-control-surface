@@ -1046,3 +1046,135 @@ test("executing > 0 dB gain operation under gainLimit clamps expectation to 0 dB
   assert.equal(history.getStatus().disabled, false);
   history.dispose();
 });
+
+test("dynamic gainLimit activation caps positive gains without pushing un-undoable native step or breaking prior undo", async () => {
+  let host = state(),
+    project = createProject(host),
+    past = [],
+    future = [],
+    start;
+  const listeners = new Set(),
+    ids = [...host.channels.keys()],
+    c0 = ids[0],
+    c1 = ids[1];
+  const publish = (next, type = "channel") => {
+    const before = host;
+    host = next;
+    for (const f of listeners)
+      f({
+        before,
+        after: host,
+        reason: "change",
+        hostEvent: {
+          type,
+          changes: type === "patch" ? { graph: {} } : undefined,
+        },
+      });
+  };
+  const store = {
+    getState: () => host,
+    subscribe: (f) => (listeners.add(f), () => listeners.delete(f)),
+  };
+  const adapter = {
+    capabilities: {},
+    beginEdit: async () => {
+      start = structuredClone(host);
+    },
+    endEdit: async () => {
+      if (
+        JSON.stringify([...start.channels]) ===
+        JSON.stringify([...host.channels])
+      )
+        return;
+      past.push(start);
+      future = [];
+    },
+    execute: async (op) => {
+      const next = structuredClone(host);
+      if (op.kind === "channel.mute")
+        next.channels.get(op.channel).muted = op.value;
+      else if (op.kind === "channel.gain")
+        next.channels.get(op.channel).gainDb = op.value;
+      publish(next);
+    },
+    bridge: {
+      history: {
+        undo: async () => {
+          if (past.length) {
+            future.push(structuredClone(host));
+            const restored = past.pop();
+            // When gainLimit is active in host, restored snapshots remain capped at <= 0 dB
+            if (host.raw?.channelControls?.gainLimit === true) {
+              restored.raw = {
+                ...restored.raw,
+                channelControls: { gainLimit: true },
+              };
+              for (const ch of restored.channels.values())
+                if (ch.gainDb > 0) ch.gainDb = 0;
+            }
+            publish(restored, "patch");
+          }
+        },
+        redo: async () => {},
+      },
+    },
+  };
+  const history = createActionHistory({
+    adapter,
+    store,
+    getProject: () => project,
+    commitProject: (p) => (project = p),
+  });
+
+  // Put c0 at +6 dB via an initial recorded edit (-6 -> +6), and mute c1 as a second edit
+  host.channels.get(c0).gainDb = -6;
+  await history.runEdit((edit) =>
+    edit.operation({ id: "g0", kind: "channel.gain", channel: c0, value: 6 }),
+  );
+  await history.runEdit((edit) =>
+    edit.operation({ id: "m1", kind: "channel.mute", channel: c1, value: true }),
+  );
+  assert.equal(host.channels.get(c0).gainDb, 6);
+  assert.equal(host.channels.get(c1).muted, true);
+
+  // Host preference gainLimit turns true and caps c0 gainDb -> 0 outside native history
+  const capped = structuredClone(host);
+  capped.raw = { ...capped.raw, channelControls: { gainLimit: true } };
+  capped.channels.get(c0).gainDb = 0;
+  publish(capped, "patch");
+
+  assert.equal(history.getStatus().disabled, false);
+
+  // First Undo must undo c1's mute (NOT fail trying to undo the preference cap!)
+  await history.undo();
+  assert.equal(history.getStatus().disabled, false);
+  assert.equal(host.channels.get(c1).muted, false);
+  assert.equal(host.channels.get(c0).gainDb, 0);
+
+  // Second Undo restores c0 back to -6 dB cleanly
+  await history.undo();
+  assert.equal(history.getStatus().disabled, false);
+  assert.equal(host.channels.get(c0).gainDb, -6);
+  assert.equal(history.getStatus().canUndo, false);
+
+  // Also verify 0 -> +6 edit collapsed to 0 -> 0 under gainLimit keeps native stack aligned
+  host.raw = { ...host.raw, channelControls: { gainLimit: false } };
+  host.channels.get(c0).gainDb = 0;
+  await history.runEdit((edit) =>
+    edit.operation({ id: "m2", kind: "channel.mute", channel: c1, value: true }),
+  );
+  await history.runEdit((edit) =>
+    edit.operation({ id: "g2", kind: "channel.gain", channel: c0, value: 6 }),
+  );
+  const cappedZero = structuredClone(host);
+  cappedZero.raw = { ...cappedZero.raw, channelControls: { gainLimit: true } };
+  cappedZero.channels.get(c0).gainDb = 0;
+  publish(cappedZero, "patch");
+
+  await history.undo(); // pops 0 -> 0 clamped native step cleanly
+  assert.equal(history.getStatus().disabled, false);
+  await history.undo(); // pops c1 mute
+  assert.equal(history.getStatus().disabled, false);
+  assert.equal(host.channels.get(c1).muted, false);
+  history.dispose();
+});
