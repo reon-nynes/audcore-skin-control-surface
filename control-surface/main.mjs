@@ -519,8 +519,13 @@ if (!host) {
             onError: showError,
           }),
         );
+        let meterSubscribed = false;
         await resources.add(
           store.subscribe(({ before, after, reason, error, hostEvent }) => {
+            if (meterSubscribed && after.ready &&
+                !!before.raw?.meterOptions?.loudness !== !!after.raw?.meterOptions?.loudness) {
+              adapter.bridge.meters?.setLoudness?.(!!after.raw.meterOptions?.loudness)?.catch(showError);
+            }
             if (reason === "gap" && error?.transient && after.identityPending) {
               schedule();
               return;
@@ -571,8 +576,9 @@ if (!host) {
           }),
         );
         await resources.add(
-          adapter.subscribeMeters((frame) => mixer.updateMeters(frame)),
+          adapter.subscribeMeters((frame) => mixer.updateMeters(frame), !!store.getState().raw?.meterOptions?.loudness),
         );
+        meterSubscribed = true;
         await iconsReady;
         persist();
         render();

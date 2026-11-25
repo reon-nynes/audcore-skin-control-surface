@@ -286,8 +286,8 @@ export function createHostAdapter(bridge) {
           .map(([k, v]) => [k, Object.keys(v)]),
       ),
     },
-    subscribeMeters: (f) =>
-      bridge.meters?.subscribe(f, { loudness: true }) || (() => {}),
+    subscribeMeters: (f, loudness) =>
+      bridge.meters?.subscribe(f, { loudness }) || (() => {}),
     subscribeNotifications: (f) =>
       bridge.notifications?.subscribe((event) =>
         f({ ...event, type: event.type ?? event.level }),

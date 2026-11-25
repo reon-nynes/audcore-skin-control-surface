@@ -177,7 +177,9 @@ test("meter frames map runtime IDs to current channel UUIDs, clamp finite amplit
     },
   });
   const listener = () => {};
-  meterAdapter.subscribeMeters(listener);
+  meterAdapter.subscribeMeters(listener, false);
+  assert.deepEqual(subArgs[1], { loudness: false });
+  meterAdapter.subscribeMeters(listener, true);
   assert.equal(subArgs[0], listener);
   assert.deepEqual(subArgs[1], { loudness: true });
 });
