@@ -425,6 +425,17 @@ function resolveHoverDescriptor(root, target) {
   return null;
 }
 
+export function fallbackInputRect(stripRect) {
+  return {
+    left: stripRect.left,
+    right: stripRect.right,
+    top: stripRect.top,
+    bottom: Math.min(stripRect.bottom, stripRect.top + 28),
+    width: stripRect.width,
+    height: Math.min(stripRect.height, 28),
+  };
+}
+
 export function createRoutingOverlay(root, { getState, getScale }) {
   const host = root.parentElement || document.body;
   const svg = document.createElementNS(SVG_NS, "svg");
@@ -451,6 +462,13 @@ export function createRoutingOverlay(root, { getState, getScale }) {
 
   const findInputNode = (channelId) => {
     for (const node of root.querySelectorAll(".channel-input[data-channel]")) {
+      if (node.dataset.channel === channelId) return node;
+    }
+    return null;
+  };
+
+  const findStripNode = (channelId) => {
+    for (const node of root.querySelectorAll(".channel-strip[data-channel]")) {
       if (node.dataset.channel === channelId) return node;
     }
     return null;
@@ -504,25 +522,35 @@ export function createRoutingOverlay(root, { getState, getScale }) {
     const items = [];
     for (const conn of connections) {
       const srcEl = findSendNode(conn.sourceChannelId, conn.sendId);
-      const dstEl =
-        conn.targetKind === "input"
-          ? findInputNode(conn.targetChannelId)
-          : findEffectNode(conn.targetEffectInstance);
-      if (!srcEl || !dstEl) continue;
+      if (!srcEl) continue;
+      let rawDstRect = null;
+      if (conn.targetKind === "input") {
+        const inputEl = findInputNode(conn.targetChannelId);
+        if (inputEl) {
+          rawDstRect = inputEl.getBoundingClientRect();
+        } else {
+          const stripEl = findStripNode(conn.targetChannelId);
+          if (stripEl) {
+            rawDstRect = fallbackInputRect(stripEl.getBoundingClientRect());
+          }
+        }
+      } else {
+        const dstEl = findEffectNode(conn.targetEffectInstance);
+        if (dstEl) {
+          rawDstRect = clampRectVertical(
+            dstEl.getBoundingClientRect(),
+            dstEl.closest(".fx-list"),
+          );
+        }
+      }
+      if (!rawDstRect) continue;
       const srcRect = toLocal(
         clampRectVertical(
           srcEl.getBoundingClientRect(),
           srcEl.closest(".send-list"),
         ),
       );
-      const dstRect = toLocal(
-        conn.targetKind === "effect"
-          ? clampRectVertical(
-              dstEl.getBoundingClientRect(),
-              dstEl.closest(".fx-list"),
-            )
-          : dstEl.getBoundingClientRect(),
-      );
+      const dstRect = toLocal(rawDstRect);
       const targetKey =
         conn.targetKind === "input"
           ? `input:${conn.targetChannelId}`

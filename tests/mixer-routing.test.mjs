@@ -16,6 +16,7 @@ import {
   canAddSendRoute,
   resolveHoverConnections,
   buildRoutingGeometry,
+  fallbackInputRect,
 } from "../control-surface/mixer/routing.mjs";
 
 test("sendLevelFillFraction maps -60..0 dB linearly and clamps outside", () => {
@@ -542,12 +543,48 @@ test("channelShortcut parses single keys, single modifier combos, and multi-modi
     modifiers: "Ctrl",
     key: "B",
   });
+  assert.deepEqual(channelShortcut({ identity: { mute_shortcut: "Ctrl + Shift + K" } }), {
+    raw: "Ctrl + Shift + K",
+    modifiers: "C+S",
+    key: "K",
+  });
+});
+
+test("fallbackInputRect anchors hidden-input chain-send arrows to the top 28px of the destination strip", () => {
   assert.deepEqual(
-    channelShortcut({ identity: { mute_shortcut: "Ctrl + Shift + K" } }),
+    fallbackInputRect({
+      left: 100,
+      right: 174,
+      top: 40,
+      bottom: 540,
+      width: 74,
+      height: 500,
+    }),
     {
-      raw: "Ctrl + Shift + K",
-      modifiers: "C+S",
-      key: "K",
+      left: 100,
+      right: 174,
+      top: 40,
+      bottom: 68,
+      width: 74,
+      height: 28,
+    },
+  );
+  assert.deepEqual(
+    fallbackInputRect({
+      left: 10,
+      right: 84,
+      top: 5,
+      bottom: 20,
+      width: 74,
+      height: 15,
+    }),
+    {
+      left: 10,
+      right: 84,
+      top: 5,
+      bottom: 20,
+      width: 74,
+      height: 15,
     },
   );
 });

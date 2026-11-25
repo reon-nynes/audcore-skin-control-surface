@@ -1,3 +1,8 @@
+import {
+  MIN_LOWER_HEIGHT,
+  MAX_LOWER_HEIGHT,
+} from "../mixer/strip-layout.mjs";
+
 export const LIMITS = {
   file: 32 * 1024 * 1024,
   icon: 2 * 1024 * 1024,
@@ -103,8 +108,15 @@ export function validateProject(p) {
             .length, "Invalid send display slots");
   }
   if (p.mixer !== undefined)
-    require(p.mixer &&
-      number(p.mixer.fxRatio, 0.1, 0.9), "Invalid mixer divider");
+    require(
+      p.mixer &&
+        typeof p.mixer === "object" &&
+        !Array.isArray(p.mixer) &&
+        (p.mixer.fxRatio === undefined || number(p.mixer.fxRatio, 0.1, 0.9)) &&
+        (p.mixer.lowerHeight === undefined ||
+          number(p.mixer.lowerHeight, MIN_LOWER_HEIGHT, MAX_LOWER_HEIGHT)),
+      "Invalid mixer divider",
+    );
   if (p.mixer?.spacers !== undefined) {
     const spacers = p.mixer.spacers;
     require(Array.isArray(spacers) && spacers.length <= 128, "Invalid spacers");

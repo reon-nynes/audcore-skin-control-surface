@@ -8,6 +8,7 @@ import {
   readOperationValue,
   resolveOperation,
 } from "./catalog.mjs";
+import { clampOperationValue } from "../mixer/strip-layout.mjs";
 
 const equal = (a, b) => JSON.stringify(a) === JSON.stringify(b);
 const round = (v) => (Number.isFinite(v) ? Math.round(v * 1e4) / 1e4 : v);
@@ -17,6 +18,7 @@ const sameValue = (a, b) =>
     : a === b;
 
 const IGNORED_PANEL_FIELDS = new Set(["floating", "dockWidth", "mode", "visible"]);
+const IGNORED_MIXER_FIELDS = new Set(["fxRatio", "lowerHeight"]);
 
 function changedFields(before, after) {
   return [...new Set([...Object.keys(before), ...Object.keys(after)])]
@@ -26,14 +28,17 @@ function changedFields(before, after) {
 
 function projectChange(before, after) {
   const fields = changedFields(before, after).filter(
-    ({ key }) => key !== "channels" && key !== "panel",
+    ({ key }) => key !== "channels" && key !== "panel" && key !== "mixer",
   );
   const channels = changedFields(before.channels, after.channels);
   const panel = changedFields(before.panel || {}, after.panel || {}).filter(
     ({ key }) => !IGNORED_PANEL_FIELDS.has(key),
   );
-  return fields.length || channels.length || panel.length
-    ? { fields, channels, panel }
+  const mixer = changedFields(before.mixer || {}, after.mixer || {}).filter(
+    ({ key }) => !IGNORED_MIXER_FIELDS.has(key),
+  );
+  return fields.length || channels.length || panel.length || mixer.length
+    ? { fields, channels, panel, mixer }
     : undefined;
 }
 
@@ -61,8 +66,6 @@ function graph(state) {
     muted: c.muted,
     gain: round(c.gainDb),
     hidden: c.hidden,
-    solo: c.solo,
-    safe: c.soloSafe,
     phase: c.phase,
     bypass: c.fxBypass,
     ignoreLatency: c.identity.ignore_latency,
@@ -244,15 +247,18 @@ function operationExpectation(
   read = (state) => readOperationValue(op, state),
 ) {
   if (op.kind === "channel.mute") return muteExpectation(op);
-  const native = !["transport.playing", "channel.recording"].includes(op.kind);
+  const native = ![
+    "transport.playing",
+    "channel.recording",
+    "channel.solo",
+    "channel.soloSafe",
+  ].includes(op.kind);
   function mask(state) {
     const rows = graph(state);
     const channel = rows.find((c) => c.id === op.channel);
     if (!channel) return rows;
     const field = {
       "channel.gain": "gain",
-      "channel.solo": "solo",
-      "channel.soloSafe": "safe",
       "channel.phase": "phase",
       "channel.fxBypass": "bypass",
       "channel.hidden": "hidden",
@@ -362,12 +368,18 @@ export function createActionHistory({
     const skins = entry.actions.filter((a) => a.kind === "skin");
     if (skins.length) {
       let next = getProject();
-      for (const skin of undo ? [...skins].reverse() : skins)
+      for (const skin of undo ? [...skins].reverse() : skins) {
         next = {
           ...applyFields(next, skin.fields, to),
           channels: applyFields(next.channels, skin.channels, to),
           panel: applyFields(next.panel || {}, skin.panel || [], to),
         };
+        if (skin.mixer?.length) {
+          const appliedMixer = applyFields(next.mixer || {}, skin.mixer, to);
+          if (Object.keys(appliedMixer).length) next.mixer = appliedMixer;
+          else delete next.mixer;
+        }
+      }
       restoreProject(next);
     }
   };
@@ -593,7 +605,7 @@ export function createActionHistory({
   const transact = (work) =>
     enqueue(async (check) => {
       const transaction = (active = {
-        project: { fields: [], channels: [], panel: [] },
+        project: { fields: [], channels: [], panel: [], mixer: [] },
       });
       const extras = new Map(),
         actions = [];
@@ -647,18 +659,22 @@ export function createActionHistory({
         },
         async operation(op) {
           check();
-          const prior = readOperationValue(op, store.getState());
-          if (sameValue(prior, op.value)) return;
-          const expectation = operationExpectation(op);
+          const effectiveOp = clampOperationValue(op, store.getState());
+          const prior = readOperationValue(effectiveOp, store.getState());
+          if (sameValue(prior, effectiveOp.value)) return;
+          const expectation = operationExpectation(effectiveOp);
           await edit.native(expectation, () =>
-            adapter.execute(op, resolveOperation(op, store.getState())),
+            adapter.execute(
+              effectiveOp,
+              resolveOperation(effectiveOp, store.getState()),
+            ),
           );
           if (!expectation.native) {
-            const key = operationKey(op);
+            const key = operationKey(effectiveOp);
             extras.set(key, {
-              op,
+              op: effectiveOp,
               before: extras.get(key)?.before ?? prior,
-              after: readOperationValue(op, store.getState()),
+              after: readOperationValue(effectiveOp, store.getState()),
             });
           }
         },
@@ -806,7 +822,7 @@ export function createActionHistory({
       } else if (capturedGroup) {
         let skin = capturedGroup.actions.find((a) => a.kind === "skin");
         if (!skin) {
-          skin = { kind: "skin", fields: [], channels: [], panel: [] };
+          skin = { kind: "skin", fields: [], channels: [], panel: [], mixer: [] };
           capturedGroup.actions.push(skin);
         }
         mergeProject(skin, delta);
@@ -838,7 +854,7 @@ export function createActionHistory({
 
 function mergeProject(delta, next) {
   if (!next) return;
-  for (const section of ["fields", "channels", "panel"])
+  for (const section of ["fields", "channels", "panel", "mixer"])
     for (const change of next[section] || []) {
       delta[section] ??= [];
       const existing = delta[section].find((field) => field.key === change.key);
@@ -857,7 +873,10 @@ function compactProject(delta) {
   const panel = (delta.panel || []).filter(
     ({ before, after }) => !equal(before, after),
   );
-  return fields.length || channels.length || panel.length
-    ? { fields, channels, panel }
+  const mixer = (delta.mixer || []).filter(
+    ({ before, after }) => !equal(before, after),
+  );
+  return fields.length || channels.length || panel.length || mixer.length
+    ? { fields, channels, panel, mixer }
     : undefined;
 }

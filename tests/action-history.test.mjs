@@ -889,3 +889,160 @@ test("panel position, size, mode, and visibility changes are excluded from histo
   assert.equal(s.project().panel.visible, false);
   s.history.dispose();
 });
+
+test("mixer.lowerHeight and mixer.fxRatio are excluded from history and preserved across spacer undo", async () => {
+  const s = setup();
+
+  s.edit((p) => ({ ...p, mixer: { fxRatio: 0.6, lowerHeight: 240 } }));
+  assert.equal(s.history.getStatus().canUndo, false);
+
+  const c = [...s.host().channels.keys()][0];
+  s.edit((p) => ({
+    ...p,
+    mixer: {
+      ...p.mixer,
+      spacers: [{ id: "sp1", fraction: 0.5, beforeChannel: c }],
+    },
+  }));
+  assert.equal(s.history.getStatus().canUndo, true);
+
+  s.edit((p) => ({
+    ...p,
+    mixer: { ...p.mixer, fxRatio: 0.45, lowerHeight: 340 },
+  }));
+
+  await s.history.undo();
+  assert.equal(s.project().mixer.spacers, undefined);
+  assert.equal(s.project().mixer.fxRatio, 0.45);
+  assert.equal(s.project().mixer.lowerHeight, 340);
+  s.history.dispose();
+});
+
+test("channel.solo and channel.soloSafe act as runtime extra operations without consuming native history or breaking on multi-channel channel_batch", async () => {
+  let host = state(),
+    project = createProject(host),
+    nativeUndos = 0;
+  const listeners = new Set(),
+    ids = [...host.channels.keys()],
+    c0 = ids[0],
+    c1 = ids[1];
+  const publish = (next, type = "channel_batch") => {
+    const before = host;
+    host = next;
+    for (const f of listeners)
+      f({ before, after: host, reason: "change", hostEvent: { type } });
+  };
+  const store = {
+    getState: () => host,
+    subscribe: (f) => (listeners.add(f), () => listeners.delete(f)),
+  };
+  const adapter = {
+    capabilities: {},
+    beginEdit: async () => {
+      throw Error("Solo must not open a native edit group");
+    },
+    endEdit: async () => {},
+    execute: async (op) => {
+      const next = structuredClone(host);
+      if (op.kind === "channel.solo") {
+        // Simulate exclusive_solo / multi-channel runtime channel_batch
+        next.channels.get(op.channel).solo = op.value;
+        if (op.value) next.channels.get(c1).solo = false;
+      } else if (op.kind === "channel.soloSafe") {
+        next.channels.get(op.channel).soloSafe = op.value;
+      }
+      publish(next, "channel_batch");
+    },
+    bridge: {
+      history: {
+        undo: async () => {
+          nativeUndos++;
+        },
+        redo: async () => {},
+      },
+    },
+  };
+  // Pre-set c1 solo = true to verify multi-channel solo batch doesn't trip mask()
+  host.channels.get(c1).solo = true;
+
+  const history = createActionHistory({
+    adapter,
+    store,
+    getProject: () => project,
+    commitProject: (p) => (project = p),
+  });
+
+  await history.runEdit((edit) =>
+    edit.operation({ id: "s0", kind: "channel.solo", channel: c0, value: true }),
+  );
+  assert.equal(host.channels.get(c0).solo, true);
+  assert.equal(history.getStatus().disabled, false);
+  assert.equal(history.getStatus().canUndo, true);
+
+  await history.undo();
+  assert.equal(nativeUndos, 0);
+  assert.equal(host.channels.get(c0).solo, false);
+  assert.equal(history.getStatus().disabled, false);
+
+  await history.redo();
+  assert.equal(host.channels.get(c0).solo, true);
+
+  // External native Solo menu toggling solo_safe and clearing solo leaves history healthy
+  const ext = structuredClone(host);
+  ext.channels.get(c0).solo = false;
+  ext.channels.get(c1).soloSafe = true;
+  publish(ext, "channel_batch");
+  assert.equal(history.getStatus().disabled, false);
+  history.dispose();
+});
+
+test("executing > 0 dB gain operation under gainLimit clamps expectation to 0 dB without suspending history", async () => {
+  let host = state();
+  host.raw = { ...host.raw, channelControls: { gainLimit: true } };
+  const c = [...host.channels.keys()][0];
+  host.channels.get(c).gainDb = -6;
+  let project = createProject(host);
+  const listeners = new Set();
+  const publish = (next) => {
+    const before = host;
+    host = next;
+    for (const f of listeners)
+      f({ before, after: host, reason: "change", hostEvent: { type: "channel" } });
+  };
+  const store = {
+    getState: () => host,
+    subscribe: (f) => (listeners.add(f), () => listeners.delete(f)),
+  };
+  const adapter = {
+    capabilities: {},
+    beginEdit: async () => {},
+    endEdit: async () => {},
+    execute: async (op) => {
+      const next = structuredClone(host);
+      // Host caps gain to 0 when gainLimit is active
+      next.channels.get(op.channel).gainDb = Math.min(op.value, 0);
+      publish(next);
+    },
+    bridge: { history: { undo: async () => {}, redo: async () => {} } },
+  };
+  const history = createActionHistory({
+    adapter,
+    store,
+    getProject: () => project,
+    commitProject: (p) => (project = p),
+  });
+
+  await history.runEdit((edit) =>
+    edit.operation({ id: "g", kind: "channel.gain", channel: c, value: 6 }),
+  );
+  assert.equal(host.channels.get(c).gainDb, 0);
+  assert.equal(history.getStatus().disabled, false);
+  assert.equal(history.getStatus().canUndo, true);
+
+  // Executing +6 dB again when already at 0 dB is a clean no-op
+  await history.runEdit((edit) =>
+    edit.operation({ id: "g2", kind: "channel.gain", channel: c, value: 6 }),
+  );
+  assert.equal(history.getStatus().disabled, false);
+  history.dispose();
+});

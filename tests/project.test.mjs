@@ -8,6 +8,7 @@ import {
 import {
   parseProject,
   serializeProject,
+  validateProject,
 } from "../control-surface/project/codec.mjs";
 export const png =
   "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j4E8AAAAASUVORK5CYII=";
@@ -84,4 +85,29 @@ test("invalid imports cannot smuggle relative actions or broken dimensions and a
     updateProject(p, (q) => ({ ...q, panel: { ...q.panel, columns: -1 } })),
   );
   assert.deepEqual(p, before);
+});
+
+test("validateProject accepts optional mixer.lowerHeight within [132, 10000] and rejects out-of-range values", () => {
+  const p = createProject({ channels: new Map() }, { id: "p" });
+  assert.doesNotThrow(() =>
+    validateProject({ ...p, mixer: { fxRatio: 0.72 } }),
+  );
+  assert.doesNotThrow(() =>
+    validateProject({ ...p, mixer: { fxRatio: 0.72, lowerHeight: 132 } }),
+  );
+  assert.doesNotThrow(() =>
+    validateProject({ ...p, mixer: { fxRatio: 0.72, lowerHeight: 1400 } }),
+  );
+  assert.doesNotThrow(() =>
+    validateProject({ ...p, mixer: { lowerHeight: 290 } }),
+  );
+  assert.throws(
+    () => validateProject({ ...p, mixer: { fxRatio: 0.72, lowerHeight: 100 } }),
+    /mixer/i,
+  );
+  assert.throws(
+    () =>
+      validateProject({ ...p, mixer: { fxRatio: 0.72, lowerHeight: 10001 } }),
+    /mixer/i,
+  );
 });
