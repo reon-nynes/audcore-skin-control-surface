@@ -1,6 +1,7 @@
 import { t } from "./i18n.mjs";
 import { el, field, iconButton } from "./dom.mjs";
 import { SPACER_WIDTHS } from "../mixer/presentation.mjs";
+import { minGridBounds } from "../panel/layout.mjs";
 export function placeContextMenu(anchor, menuSize, viewport, gap = 4) {
   const margin = 8,
     maxLeft = Math.max(margin, viewport.width - menuSize.width - margin),
@@ -337,7 +338,8 @@ export function mountShell(
       }
       return;
     }
-    for (const [key, label, options] of [
+    const bounds = minGridBounds(p.buttons, p.panel.columns);
+    for (const [key, label, options, current] of [
       [
         "scale",
         "Surface scale (%)",
@@ -345,24 +347,35 @@ export function mountShell(
           .filter((v, i, a) => a.indexOf(v) === i)
           .sort((a, b) => a - b)
           .map((v) => [String(v), Math.round(v * 100) + "%"]),
+        p.panel.scale ?? 1,
       ],
       [
         "columns",
         "Columns per row",
         Array.from({ length: 32 }, (_, i) => [String(i + 1), String(i + 1)]),
+        p.panel.columns,
       ],
-    ])
-      body.append(
-        field(
-          t(label),
-          select(label, options, String(p.panel[key] ?? 1), (v) =>
-            editProject((p) => ({
-              ...p,
-              panel: { ...p.panel, [key]: Number(v) },
-            })),
-          ),
-        ),
-      );
+      [
+        "rows",
+        "Rows",
+        Array.from({ length: 32 }, (_, i) => [String(i + 1), String(i + 1)]),
+        Math.max(p.panel.rows ?? bounds.minRows, bounds.minRows),
+      ],
+    ]) {
+      const node = select(label, options, String(current), (v) => {
+        const latest = getProject();
+        const latestBounds = minGridBounds(latest.buttons, latest.panel.columns);
+        let value = Number(v);
+        if (key === "columns") value = Math.max(latestBounds.minColumns, value);
+        if (key === "rows") value = Math.max(latestBounds.minRows, value);
+        node.value = String(value);
+        editProject((p) => ({
+          ...p,
+          panel: { ...p.panel, [key]: value },
+        }));
+      });
+      body.append(field(t(label), node));
+    }
     for (const item of getRecoveries())
       body.append(
         el("button", {

@@ -16,6 +16,8 @@ const sameValue = (a, b) =>
     ? Math.abs(a - b) < 1e-4
     : a === b;
 
+const IGNORED_PANEL_FIELDS = new Set(["floating", "dockWidth", "mode", "visible"]);
+
 function changedFields(before, after) {
   return [...new Set([...Object.keys(before), ...Object.keys(after)])]
     .filter((key) => !equal(before[key], after[key]))
@@ -24,10 +26,15 @@ function changedFields(before, after) {
 
 function projectChange(before, after) {
   const fields = changedFields(before, after).filter(
-    ({ key }) => key !== "channels",
+    ({ key }) => key !== "channels" && key !== "panel",
   );
   const channels = changedFields(before.channels, after.channels);
-  return fields.length || channels.length ? { fields, channels } : undefined;
+  const panel = changedFields(before.panel || {}, after.panel || {}).filter(
+    ({ key }) => !IGNORED_PANEL_FIELDS.has(key),
+  );
+  return fields.length || channels.length || panel.length
+    ? { fields, channels, panel }
+    : undefined;
 }
 
 function applyFields(current, changes, side) {
@@ -359,6 +366,7 @@ export function createActionHistory({
         next = {
           ...applyFields(next, skin.fields, to),
           channels: applyFields(next.channels, skin.channels, to),
+          panel: applyFields(next.panel || {}, skin.panel || [], to),
         };
       restoreProject(next);
     }
@@ -584,7 +592,9 @@ export function createActionHistory({
 
   const transact = (work) =>
     enqueue(async (check) => {
-      const transaction = (active = { project: { fields: [], channels: [] } });
+      const transaction = (active = {
+        project: { fields: [], channels: [], panel: [] },
+      });
       const extras = new Map(),
         actions = [];
       let group;
@@ -796,7 +806,7 @@ export function createActionHistory({
       } else if (capturedGroup) {
         let skin = capturedGroup.actions.find((a) => a.kind === "skin");
         if (!skin) {
-          skin = { kind: "skin", fields: [], channels: [] };
+          skin = { kind: "skin", fields: [], channels: [], panel: [] };
           capturedGroup.actions.push(skin);
         }
         mergeProject(skin, delta);
@@ -828,8 +838,9 @@ export function createActionHistory({
 
 function mergeProject(delta, next) {
   if (!next) return;
-  for (const section of ["fields", "channels"])
-    for (const change of next[section]) {
+  for (const section of ["fields", "channels", "panel"])
+    for (const change of next[section] || []) {
+      delta[section] ??= [];
       const existing = delta[section].find((field) => field.key === change.key);
       if (existing) existing.after = change.after;
       else delta[section].push(change);
@@ -837,11 +848,16 @@ function mergeProject(delta, next) {
 }
 
 function compactProject(delta) {
-  const fields = delta.fields.filter(
+  const fields = (delta.fields || []).filter(
     ({ before, after }) => !equal(before, after),
   );
-  const channels = delta.channels.filter(
+  const channels = (delta.channels || []).filter(
     ({ before, after }) => !equal(before, after),
   );
-  return fields.length || channels.length ? { fields, channels } : undefined;
+  const panel = (delta.panel || []).filter(
+    ({ before, after }) => !equal(before, after),
+  );
+  return fields.length || channels.length || panel.length
+    ? { fields, channels, panel }
+    : undefined;
 }

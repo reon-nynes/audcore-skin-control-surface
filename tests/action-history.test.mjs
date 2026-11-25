@@ -854,3 +854,38 @@ test("coalesced gesture writes drop stale intermediate drag values", async () =>
   await s.history.undo();
   assert.equal(s.host().channels.get(c).gainDb, 0);
 });
+
+test("panel position, size, mode, and visibility changes are excluded from history and preserved across undo", async () => {
+  const s = setup();
+
+  // Moving/resizing/docking/toggling visibility creates NO history entries
+  s.edit((p) => ({
+    ...p,
+    panel: { ...p.panel, floating: { x: 120, y: 80, width: 520, height: 460 } },
+  }));
+  s.edit((p) => ({ ...p, panel: { ...p.panel, dockWidth: 440 } }));
+  s.edit((p) => ({ ...p, panel: { ...p.panel, mode: "floating" } }));
+  s.edit((p) => ({ ...p, panel: { ...p.panel, visible: false } }));
+  assert.equal(s.history.getStatus().canUndo, false);
+
+  // Grid columns/rows ARE recorded, and undoing them preserves current floating position/size
+  s.edit((p) => ({ ...p, panel: { ...p.panel, columns: 5, rows: 3 } }));
+  assert.equal(s.history.getStatus().canUndo, true);
+  s.edit((p) => ({
+    ...p,
+    panel: { ...p.panel, floating: { x: 200, y: 150, width: 600, height: 500 } },
+  }));
+  await s.history.undo();
+  assert.equal(s.project().panel.columns, 3);
+  assert.equal(s.project().panel.rows, 4);
+  assert.deepEqual(s.project().panel.floating, {
+    x: 200,
+    y: 150,
+    width: 600,
+    height: 500,
+  });
+  assert.equal(s.project().panel.dockWidth, 440);
+  assert.equal(s.project().panel.mode, "floating");
+  assert.equal(s.project().panel.visible, false);
+  s.history.dispose();
+});

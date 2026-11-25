@@ -20,6 +20,7 @@ export function createProject(
       scale: 1,
       mode: "docked",
       columns: 3,
+      rows: 4,
       dockWidth: 360,
       rowHeight: 88,
       floating: { x: 24, y: 24, width: 360, height: 400 },

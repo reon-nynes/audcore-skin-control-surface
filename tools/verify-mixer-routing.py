@@ -353,7 +353,60 @@ with sync_playwright() as playwright:
     expect(mix.locator(".meter-clip")).to_be_hidden()
     expect(strips.nth(7).locator(".meter-clip")).to_be_hidden()
 
+    # 7. Control surface panel: dot-only toggle state, configurable Rows with auto-resize & occupied-cell clamp, and panel geometry excluded from Undo history
+    # Resize docked panel width -> Undo must remain disabled (geometry excluded from history)
+    page.goto("http://127.0.0.1:54700/", wait_until="networkidle")
+    wait_frames(page)
+    undo_btn = page.get_by_role("button", name="Undo", exact=True)
+    expect(undo_btn).to_be_disabled()
+    dock_div = page.locator(".dock-divider")
+    div_box = dock_div.bounding_box()
+    page.mouse.move(*box_center(div_box))
+    page.mouse.down()
+    page.mouse.move(div_box["x"] - 60, div_box["y"] + div_box["height"] / 2, steps=5)
+    page.mouse.up()
+    wait_frames(page)
+    expect(undo_btn).to_be_disabled()
+
+    # Add a toggle button -> verify .key-state has ONLY .key-light dot and empty text (no On/Off)
+    page.get_by_role("button", name="Add button", exact=True).click()
+    wait_frames(page)
+    page.get_by_role("button", name="Done", exact=True).click()
+    wait_frames(page)
+    toggle_state = page.locator(".surface-key .key-state").first
+    expect(toggle_state.locator(".key-light")).to_have_count(1)
+    assert toggle_state.inner_text().strip() == "", f"toggle state must have dot only, got {toggle_state.inner_text()!r}"
+
+    # Move button to row 2, col 2 (0-indexed -> requires at least 3 rows and 3 columns)
+    for key in ("ArrowRight", "ArrowRight", "ArrowDown", "ArrowDown"):
+        page.locator(".surface-key").first.focus()
+        page.keyboard.press(f"Alt+{key}")
+        wait_frames(page)
+    assert page.locator(".key-wrap").first.evaluate("e => [e.style.gridRow, e.style.gridColumn]") == [
+        "3 / span 1",
+        "3 / span 1",
+    ]
+
+    # Open Layout settings: setting Rows=1 or Columns=1 auto-overrides to 3 (lowest valid covering occupied cell)
+    page.get_by_role("button", name="Layout settings", exact=True).click()
+    wait_frames(page)
+    rows_select = page.get_by_label("Rows", exact=True)
+    cols_select = page.get_by_label("Columns per row", exact=True)
+    rows_select.select_option("1")
+    wait_frames(page)
+    assert rows_select.input_value() == "3", f"rows should auto-override to 3, got {rows_select.input_value()}"
+    cols_select.select_option("1")
+    wait_frames(page)
+    assert cols_select.input_value() == "3", f"columns should auto-override to 3, got {cols_select.input_value()}"
+
+    # Changing Rows from 3 to 6 auto-resizes button cells down to fit 6 rows
+    h3 = page.locator(".key-wrap").first.bounding_box()["height"]
+    rows_select.select_option("6")
+    wait_frames(page)
+    h6 = page.locator(".key-wrap").first.bounding_box()["height"]
+    assert h6 < h3 * 0.65, f"6 rows should auto-resize cells smaller than 3 rows ({h6} vs {h3})"
+
     print(
-        "PASS: routing arrows, merged single cap, disabled dashed stem, blue/gray send dots & SC icons, persistent live fill bar, drag-to-send with strict fx-list & cycle guards, muted dark/light overlay keeping footer untinted, receiving-only FX SC badge, and signal-chain clip clear"
+        "PASS: routing arrows, merged single cap, disabled dashed stem, blue/gray send dots & SC icons, persistent live fill bar, drag-to-send with fx-list fallback & right-click cancel, muted dark/light overlay, receiving-only FX SC badge, signal-chain clip clear, dot-only toggle, auto-resized clamped grid rows, and geometry-free history"
     )
     browser.close()

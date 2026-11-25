@@ -6,6 +6,7 @@ import {
   snapButtonSpan,
   fitGrid,
   positionButtons,
+  minGridBounds,
 } from "../control-surface/panel/layout.mjs";
 test("explicit grid coordinates retain empty cells and move pushes only colliding tiles", () => {
   const buttons = [
@@ -203,4 +204,66 @@ test("fitGrid avoids false overflow from fractional row heights", () => {
     );
     assert.ok(fit.cellHeight * 3 + 12 <= availableHeight);
   }
+});
+
+test("minGridBounds returns lowest valid rows and columns covering occupied cells", () => {
+  const buttons = [
+    { id: "a", row: 0, column: 0, columnSpan: 1, rowSpan: 1 },
+    { id: "b", row: 1, column: 2, columnSpan: 2, rowSpan: 2 },
+  ];
+  assert.deepEqual(minGridBounds(buttons, 4), {
+    minColumns: 4,
+    minRows: 3,
+  });
+  // Empty grid allows reducing down to 1x1
+  assert.deepEqual(minGridBounds([], 3), {
+    minColumns: 1,
+    minRows: 1,
+  });
+  // Unpositioned buttons use their packed placements
+  assert.deepEqual(
+    minGridBounds(
+      [
+        { id: "x", columnSpan: 2, rowSpan: 1 },
+        { id: "y", columnSpan: 1, rowSpan: 2 },
+      ],
+      3,
+    ),
+    { minColumns: 3, minRows: 2 },
+  );
+});
+
+test("fitGrid auto-resizes cellHeight to fill configured rows across availableHeight", () => {
+  const { placements } = packButtons(
+    [{ id: "a", row: 0, column: 0, columnSpan: 1, rowSpan: 1 }],
+    3,
+  );
+  const textSizes = [{ id: "a", height: 18 }];
+  // Tall panel with 2 rows expands cells beyond 88px to fill availableHeight
+  const tall = fitGrid({
+    placements,
+    availableHeight: 406,
+    textSizes,
+    rows: 2,
+  });
+  assert.equal(tall.cellHeight, 200);
+  assert.equal(tall.overflow, false);
+  // 4 rows in 418px -> (418 - 18) / 4 = 100px per row
+  const four = fitGrid({
+    placements,
+    availableHeight: 418,
+    textSizes,
+    rows: 4,
+  });
+  assert.equal(four.cellHeight, 100);
+  assert.equal(four.overflow, false);
+  // Empty grid with configured rows still computes auto-resized row height
+  const empty = fitGrid({
+    placements: [],
+    availableHeight: 418,
+    textSizes: [],
+    rows: 4,
+  });
+  assert.equal(empty.cellHeight, 100);
+  assert.equal(empty.overflow, false);
 });

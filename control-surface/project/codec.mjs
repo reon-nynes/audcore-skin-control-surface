@@ -123,6 +123,7 @@ export function validateProject(p) {
     number(panel.scale ?? 1, 0.5, 2) &&
     ["docked", "floating", "fullscreen"].includes(panel.mode) &&
     integer(panel.columns, 1, 32) &&
+    (panel.rows === undefined || integer(panel.rows, 1, 32)) &&
     number(panel.dockWidth, 120, 10000) &&
     number(panel.rowHeight ?? 88, 32, 1000) &&
     f &&

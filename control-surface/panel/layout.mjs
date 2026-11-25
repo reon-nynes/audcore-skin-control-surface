@@ -129,6 +129,17 @@ export function resizeButton({
     { cellWidth: cellSize.width, cellHeight: cellSize.height, columns },
   );
 }
+export function minGridBounds(buttons, columns) {
+  if (!buttons?.length) return { minColumns: 1, minRows: 1 };
+  const { placements } = packButtons(buttons, columns);
+  let minColumns = 1,
+    minRows = 1;
+  for (const p of placements) {
+    minColumns = Math.max(minColumns, p.column + p.columnSpan);
+    minRows = Math.max(minRows, p.row + p.rowSpan);
+  }
+  return { minColumns, minRows };
+}
 export function fitGrid({
   placements,
   availableHeight,
@@ -136,11 +147,17 @@ export function fitGrid({
   contentScale = 1,
   editing = false,
   preferredHeight = 88,
+  rows: configuredRows,
 }) {
-  const rows = Math.max(0, ...placements.map((p) => p.row + p.rowSpan));
+  const packedRows = Math.max(0, ...placements.map((p) => p.row + p.rowSpan));
+  const fixedRows =
+    Number.isInteger(configuredRows) && configuredRows > 0
+      ? Math.max(configuredRows, packedRows)
+      : 0;
+  const rows = fixedRows || packedRows;
   if (!rows)
     return { cellHeight: preferredHeight, hideIcons: false, overflow: false };
-  const sizes = new Map(textSizes.map((t) => [t.id, t]));
+  const sizes = new Map((textSizes || []).map((t) => [t.id, t]));
   let textMin = 28,
     iconMin = 26 + 30 * contentScale;
   for (const p of placements) {
@@ -165,7 +182,9 @@ export function fitGrid({
       0,
       Math.floor((availableHeight - (rows - 1) * 6) / rows),
     ),
-    cellHeight = Math.max(textMin, Math.min(preferredHeight, available)),
+    cellHeight = fixedRows
+      ? Math.max(textMin, available)
+      : Math.max(textMin, Math.min(preferredHeight, available)),
     hideIcons = cellHeight < iconMin;
   return {
     cellHeight,

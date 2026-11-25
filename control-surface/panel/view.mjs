@@ -179,12 +179,20 @@ export function mountPanel(
         generation === getGeneration() &&
         p.id === getProject().id
       ) {
-        if (kind === "button" || kind === "tile")
-          editProject((p) => ({
-            ...p,
+        if (kind === "button" || kind === "tile") {
+          const { rowCount: nextRows } = packButtons(
+            result.buttons,
+            p.panel.columns,
+          );
+          editProject((cur) => ({
+            ...cur,
+            panel:
+              cur.panel.rows !== undefined && nextRows > cur.panel.rows
+                ? { ...cur.panel, rows: Math.min(32, nextRows) }
+                : cur.panel,
             buttons: result.buttons,
           }));
-        else changePanel(result);
+        } else changePanel(result);
       }
       render();
     };
@@ -235,9 +243,13 @@ export function mountPanel(
       return {
         id: b.id,
         height,
-        ...(b.type === "toggle" ? { verticalPadding: 22 + 6 } : {}),
       };
     });
+    const configuredRows = p.panel.rows,
+      displayRows =
+        Number.isInteger(configuredRows) && configuredRows > 0
+          ? Math.max(configuredRows, rowCount)
+          : rowCount;
     const fit = fitGrid({
       placements,
       availableHeight: Math.max(0, bodyHeight - 20),
@@ -246,10 +258,11 @@ export function mountPanel(
       contentScale: internalScale,
       editing: isEditing(),
       preferredHeight: p.panel.rowHeight || 88,
+      rows: configuredRows,
     });
     if (!keepCellHeight) cellHeight = fit.cellHeight;
     const contentHeight =
-      20 + rowCount * cellHeight + Math.max(0, rowCount - 1) * 6;
+      20 + displayRows * cellHeight + Math.max(0, displayRows - 1) * 6;
     const overflowing = keepCellHeight
       ? contentHeight > bodyHeight
       : fit.overflow;
@@ -389,9 +402,8 @@ export function mountPanel(
           )
             return;
           e.preventDefault();
-          editProject((p) => ({
-            ...p,
-            buttons: positionButtons(p.buttons, p.panel.columns, b.id, {
+          editProject((p) => {
+            const buttons = positionButtons(p.buttons, p.panel.columns, b.id, {
               row: Math.max(
                 0,
                 place.row +
@@ -409,8 +421,17 @@ export function mountPanel(
                         : 0),
                 ),
               ),
-            }),
-          }));
+            });
+            const { rowCount: nextRows } = packButtons(buttons, p.panel.columns);
+            return {
+              ...p,
+              panel:
+                p.panel.rows !== undefined && nextRows > p.panel.rows
+                  ? { ...p.panel, rows: Math.min(32, nextRows) }
+                  : p.panel,
+              buttons,
+            };
+          });
         };
       }
       if (b.icon && p.assets[b.icon] && b.display !== "text")
@@ -434,7 +455,7 @@ export function mountPanel(
               class: `key-state${b.state ? " on" : ""}`,
               "aria-hidden": "true",
             },
-            [el("i", { class: "key-light" }), t(b.state ? "On" : "Off")],
+            el("i", { class: "key-light" }),
           ),
         );
       key.append(
@@ -467,9 +488,8 @@ export function mountPanel(
           )
             return;
           e.preventDefault();
-          editProject((p) => ({
-            ...p,
-            buttons: positionButtons(p.buttons, p.panel.columns, b.id, {
+          editProject((p) => {
+            const buttons = positionButtons(p.buttons, p.panel.columns, b.id, {
               columnSpan: Math.max(
                 1,
                 Math.min(
@@ -490,8 +510,17 @@ export function mountPanel(
                     (e.key === "ArrowDown" ? 1 : e.key === "ArrowUp" ? -1 : 0),
                 ),
               ),
-            }),
-          }));
+            });
+            const { rowCount: nextRows } = packButtons(buttons, p.panel.columns);
+            return {
+              ...p,
+              panel:
+                p.panel.rows !== undefined && nextRows > p.panel.rows
+                  ? { ...p.panel, rows: Math.min(32, nextRows) }
+                  : p.panel,
+              buttons,
+            };
+          });
         };
         wrap.append(resize);
       }

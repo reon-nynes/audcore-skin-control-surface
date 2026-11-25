@@ -264,24 +264,18 @@
   }
 }
 
-.surface-key[aria-pressed] {
-  padding-top: 22px;
-}
 .key-state {
   position: absolute;
   right: 7px;
-  top: 5px;
+  top: 7px;
   display: flex;
   align-items: center;
-  gap: 4px;
-  font-size: calc(10px * var(--button-content-scale, 1));
-  line-height: calc(12px * var(--button-content-scale, 1));
   color: var(--muted);
   pointer-events: none;
 }
 .key-light {
-  width: 5px;
-  height: 5px;
+  width: 7px;
+  height: 7px;
   border-radius: 50%;
   background: var(--muted);
 }
