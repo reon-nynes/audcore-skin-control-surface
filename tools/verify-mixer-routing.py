@@ -277,7 +277,41 @@ with sync_playwright() as playwright:
     page.evaluate("audcore.appearance.setTheme('dark')")
     wait_frames(page)
 
+    # 6. FX sidechain mark disappears when no sidechain send targets it, and clicking a clip indicator clears the connected signal chain
+    # Remove singing's sidechain send to YI (and chat's added sidechain send to YI) -> YI should have 0 .effect-sidechain marks
+    page.evaluate(
+        """() => {
+            const raw = previewHost.getState();
+            for (const c of raw.channels) {
+                c.sends = c.sends.filter(s => s.dest.kind !== 'sidechain');
+            }
+            previewHost.patch({ channels: raw.channels });
+        }"""
+    )
+    wait_frames(page)
+    expect(yi_row.locator(".effect-sidechain")).to_have_count(0)
+
+    # Trigger clipping across music(0), mix(6), output(7) and verify clicking one clears all connected channels in the signal chain
+    page.evaluate(
+        """() => {
+            previewHost.meters([
+                { id: 0, peak: 1.2, peak_l: 1.2, peak_r: 1.2, rms: 0.9 },
+                { id: 6, peak: 1.2, peak_l: 1.2, peak_r: 1.2, rms: 0.9 },
+                { id: 7, peak: 1.2, peak_l: 1.2, peak_r: 1.2, rms: 0.9 },
+            ]);
+        }"""
+    )
+    wait_frames(page)
+    expect(music.locator(".meter-clip")).to_be_visible()
+    expect(mix.locator(".meter-clip")).to_be_visible()
+    expect(strips.nth(7).locator(".meter-clip")).to_be_visible()
+    mix.locator(".meter-clip").click()
+    wait_frames(page)
+    expect(music.locator(".meter-clip")).to_be_hidden()
+    expect(mix.locator(".meter-clip")).to_be_hidden()
+    expect(strips.nth(7).locator(".meter-clip")).to_be_hidden()
+
     print(
-        "PASS: routing arrows, merged single cap, disabled dashed stem, blue/gray send dots & SC icons, persistent live fill bar, drag-to-send with strict fx-list & cycle guards, and muted dark/light overlay keeping footer untinted"
+        "PASS: routing arrows, merged single cap, disabled dashed stem, blue/gray send dots & SC icons, persistent live fill bar, drag-to-send with strict fx-list & cycle guards, muted dark/light overlay keeping footer untinted, receiving-only FX SC badge, and signal-chain clip clear"
     )
     browser.close()

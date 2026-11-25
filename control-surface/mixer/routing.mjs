@@ -28,6 +28,57 @@ export function connectedSidechainInstances(state) {
   return connected;
 }
 
+export function receivingSidechainInstances(state) {
+  const receiving = new Set();
+  if (!state?.channels) return receiving;
+  for (const channel of state.channels.values()) {
+    for (const send of channel.sends || []) {
+      if (send.identity?.dest?.kind === "sidechain") {
+        const instance = send.identity.dest.instance;
+        if (Number.isSafeInteger(instance)) receiving.add(instance);
+      }
+    }
+  }
+  return receiving;
+}
+
+export function connectedSignalChainChannels(state, startChannelId) {
+  const result = new Set();
+  if (!state?.channels?.has(startChannelId)) return result;
+  const owners = buildEffectOwners(state);
+  const undirected = new Map();
+  const link = (a, b) => {
+    if (!a || !b || a === b) return;
+    if (!undirected.has(a)) undirected.set(a, new Set());
+    if (!undirected.has(b)) undirected.set(b, new Set());
+    undirected.get(a).add(b);
+    undirected.get(b).add(a);
+  };
+  for (const channel of state.channels.values()) {
+    for (const send of channel.sends || []) {
+      const dest = send.identity?.dest;
+      if (dest?.kind === "chain" && state.channels.has(send.targetChannelId)) {
+        link(channel.id, send.targetChannelId);
+      } else if (dest?.kind === "sidechain") {
+        const owner = owners.get(dest.instance);
+        if (owner) link(channel.id, owner);
+      }
+    }
+  }
+  result.add(startChannelId);
+  const queue = [startChannelId];
+  while (queue.length) {
+    const current = queue.shift();
+    for (const neighbor of undirected.get(current) || []) {
+      if (!result.has(neighbor)) {
+        result.add(neighbor);
+        queue.push(neighbor);
+      }
+    }
+  }
+  return result;
+}
+
 function buildEffectOwners(state) {
   const owners = new Map();
   for (const channel of state.channels.values()) {

@@ -70,7 +70,7 @@ const paths = {
   grip: "M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01",
   undo: "M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6",
   resize: "m10 21 11-11M16 21l5-5",
-  sidechain: "M4 6h5a4 4 0 0 1 4 4v2h7m-4-4 4 4-4 4M4 18h6",
+  sidechain: "M3 5h5a5 5 0 0 1 5 5v2h8m-5-5 5 5-5 5M3 19h7",
 };
 const svgNamespace = "http://www.w3.org/2000/svg";
 const assetIcons = new Map();
@@ -197,6 +197,9 @@ export function icon(name) {
     return svg;
   }
   path.setAttribute("d", paths[name] || paths.settings);
+  if (name === "sidechain") {
+    svg.setAttribute("stroke-width", "2.8");
+  }
   svg.append(path);
   if (name === "mute") {
     const center = document.createElementNS(svg.namespaceURI, "circle");

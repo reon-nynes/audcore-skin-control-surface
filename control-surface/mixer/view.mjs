@@ -13,6 +13,8 @@ import {
   sendLevelFillFraction,
   effectAcceptsSidechain,
   connectedSidechainInstances,
+  receivingSidechainInstances,
+  connectedSignalChainChannels,
   canAddSendRoute,
   createRoutingOverlay,
 } from "./routing.mjs";
@@ -612,7 +614,8 @@ export function mountMixer(
     root.replaceChildren();
     const items = mixerItems(p, state),
       shown = items.filter((i) => i.kind === "channel").map((i) => i.channel),
-      connectedSc = connectedSidechainInstances(state);
+      connectedSc = connectedSidechainInstances(state),
+      receivingSc = receivingSidechainInstances(state);
     for (const item of items) {
       if (item.kind === "spacer") {
         const gap = el("div", {
@@ -714,7 +717,8 @@ export function mountMixer(
           effect = c.effects.find((e) => e.instance === instance);
         if (effect) {
           const acceptsSc = effectAcceptsSidechain(effect, state.raw),
-            scConnected = acceptsSc && connectedSc.has(effect.identity.instance);
+            scReceiving = receivingSc.has(effect.identity.instance),
+            scConnected = connectedSc.has(effect.identity.instance);
           const row = el("div", {
               class: `effect-row${effect.offline ? " offline" : ""}`,
               "data-drop-kind": "effect",
@@ -783,7 +787,7 @@ export function mountMixer(
               }),
             );
           row.append(dot, name);
-          if (acceptsSc)
+          if (scReceiving)
             row.append(
               el(
                 "span",
@@ -1161,8 +1165,13 @@ export function mountMixer(
         title: clipLabel,
         "aria-label": clipLabel,
         onClick: (event) => {
-          clipped.delete(c.id);
-          clip.hidden = true;
+          const chain = connectedSignalChainChannels(store.getState(), c.id);
+          const targets = chain.size ? chain : [c.id];
+          for (const id of targets) {
+            clipped.delete(id);
+            const entry = controls.get(id);
+            if (entry) entry.clip.hidden = true;
+          }
           if (event.detail === 0) fader.focus();
         },
       });

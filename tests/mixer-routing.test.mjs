@@ -10,6 +10,8 @@ import {
   sendLevelFillFraction,
   effectAcceptsSidechain,
   connectedSidechainInstances,
+  receivingSidechainInstances,
+  connectedSignalChainChannels,
   canAddSendRoute,
   resolveHoverConnections,
   buildRoutingGeometry,
@@ -472,4 +474,36 @@ test("resolveSendCreateHover highlights accepting track outside fx-list and stri
     }),
     { mode: "none", highlights: [], drop: undefined },
   );
+});
+
+test("receivingSidechainInstances includes instances with any incoming sidechain send and connectedSignalChainChannels traces upstream and downstream", () => {
+  const host = state();
+  const byNum = (n) =>
+    [...host.channels.values()].find((c) => c.identity.id === n);
+  const music = byNum(0),
+    mic = byNum(1),
+    singing = byNum(3),
+    mix = byNum(6),
+    output = byNum(7);
+
+  // YI (instance 1) has an incoming sidechain send from singing(3) even if disabled
+  assert.equal(receivingSidechainInstances(host).has(1), true);
+  assert.equal(receivingSidechainInstances(host).has(2), false);
+  const scSend = singing.sends.find((s) => s.identity.dest.kind === "sidechain");
+  scSend.enabled = false;
+  assert.equal(receivingSidechainInstances(host).has(1), true);
+  assert.equal(connectedSidechainInstances(host).has(1), false);
+
+  // Removing the sidechain send removes it from receivingSidechainInstances
+  singing.sends = singing.sends.filter((s) => s !== scSend);
+  assert.equal(receivingSidechainInstances(host).has(1), false);
+
+  // Isolate music(0) -> mix(6) -> output(7) vs an unrelated standalone channel
+  const standalone = { ...structuredClone(music), id: "standalone-ch", sends: [] };
+  host.channels.set(standalone.id, standalone);
+  const chainFromMix = connectedSignalChainChannels(host, mix.id);
+  assert.equal(chainFromMix.has(music.id), true); // upstream of mix
+  assert.equal(chainFromMix.has(mic.id), true); // upstream via wet -> mix
+  assert.equal(chainFromMix.has(output.id), true); // downstream of mix
+  assert.equal(chainFromMix.has(standalone.id), false); // disconnected channel stays untouched
 });
