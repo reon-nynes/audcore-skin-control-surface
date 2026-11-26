@@ -5,6 +5,7 @@ import { createHostAdapter } from "../control-surface/host/adapter.mjs";
 import { createHostStore } from "../control-surface/host/store.mjs";
 import { createActionHistory } from "../control-surface/operations/history.mjs";
 import { createProject, updateProject } from "../control-surface/project/model.mjs";
+import { createMixerActions } from "../control-surface/mixer/actions.mjs";
 
 const snapshot = JSON.parse(
   readFileSync(new URL("./fixtures/host/snapshot.json", import.meta.url)),
@@ -46,7 +47,21 @@ async function setup(t, configure = () => {}) {
   });
   const binding = {};
   history.bindDocument(binding);
+  const actions = createMixerActions({
+    store,
+    adapter,
+    getProject: () => project,
+    editProject: update => {
+      const next = updateProject(project, update);
+      const previous = project;
+      project = next;
+      history.recordProject(previous, project);
+    },
+    getGeneration: () => 0,
+    runEdit: history.runEdit,
+  });
   t.after(() => {
+    actions.dispose();
     history.dispose();
     store.stop();
     assert.deepEqual(storeErrors, []);
@@ -96,7 +111,7 @@ async function setup(t, configure = () => {}) {
     return p;
   });
   return {
-    adapter, bridge, history, binding, calls, statuses, channel,
+    adapter, actions, bridge, history, binding, calls, statuses, channel,
     publish, channelEvent, gainEvent, muteEvents, mutePatch, patchChannels, scriptHistory,
     gain, mutes, slots, addGap,
     editGain: value => history.runEdit(edit => gain(edit, value)),
@@ -1332,4 +1347,181 @@ test("effect.offline confirmed by Audcore 4405 channel rack and effect_batch del
   assert.equal(s.adapter.currentState().epoch, initialEpoch);
   assert.equal(s.channel(0).effects[0].offline, true);
   assert.deepEqual(s.history.getStatus(), { ...emptyHistory, canUndo: true });
+});
+
+test("deleting a sidechain destination FX cascades incoming sends cleanly, restores both on undo, and still guards unrelated changes", async t => {
+  const s = await setup(t, (channels) => {
+    const targetFx = channels.find(c => c.id === 0).rack[0];
+    const c3 = channels.find(c => c.id === 3);
+    const c4 = channels.find(c => c.id === 4);
+    c3.sends.unshift({
+      dest: { kind: "sidechain", instance: targetFx.instance },
+      enabled: true,
+      level_db: -3,
+      tap: 0,
+    });
+    c4.sends.unshift({
+      dest: { kind: "sidechain", instance: targetFx.instance },
+      enabled: false,
+      level_db: -6,
+      tap: 0,
+    });
+  });
+  const ch0 = s.channel(0);
+  const targetFx = ch0.effects[0];
+  const scTarget = `sidechain:${targetFx.instance}`;
+  const hasInbound = () => [3, 4].map(id =>
+    s.channel(id).sends.some(send => send.targetChannelId === scTarget),
+  );
+  assert.deepEqual(hasInbound(), [true, true]);
+
+  const snapshotBefore = structuredClone(s.adapter.currentState().raw.channels);
+  let snapshotAfter;
+  s.bridge.effect = {
+    remove: async (channelId, runtimeInstance) => {
+      assert.equal(channelId, 0);
+      assert.equal(runtimeInstance, targetFx.identity.instance);
+      s.patchChannels(c => {
+        if (c.id === 0) c.rack = c.rack.filter(e => e.instance !== runtimeInstance);
+        c.sends = c.sends.filter(
+          send => !(send.dest?.kind === "sidechain" && send.dest?.instance === runtimeInstance),
+        );
+      });
+      snapshotAfter = structuredClone(s.adapter.currentState().raw.channels);
+    },
+  };
+  s.scriptHistory("undo", () => s.publish({ type: "patch", changes: { channels: structuredClone(snapshotBefore) } }));
+  s.scriptHistory("redo", () => s.publish({ type: "patch", changes: { channels: structuredClone(snapshotAfter) } }));
+
+  await s.actions.remove({
+    kind: "effect",
+    channel: ch0.id,
+    id: targetFx.instance,
+    epoch: s.adapter.currentState().epoch,
+    generation: 0,
+  });
+  assert.equal(s.channel(0).effects.some(e => e.instance === targetFx.instance), false);
+  assert.deepEqual(hasInbound(), [false, false]);
+  assert.deepEqual(s.history.getStatus(), { ...emptyHistory, canUndo: true });
+
+  await s.history.undo();
+  assert.equal(s.channel(0).effects.some(e => e.instance === targetFx.instance), true);
+  assert.deepEqual(hasInbound(), [true, true]);
+  assert.deepEqual(s.history.getStatus(), { ...emptyHistory, canRedo: true });
+
+  await s.history.redo();
+  assert.equal(s.channel(0).effects.some(e => e.instance === targetFx.instance), false);
+  assert.deepEqual(hasInbound(), [false, false]);
+  assert.deepEqual(s.history.getStatus(), { ...emptyHistory, canUndo: true });
+
+  // Safeguard check: an unrelated channel mutation during FX removal still suspends history.
+  const otherFx = s.channel(1).effects[0];
+  s.bridge.effect.remove = async () => {
+    s.patchChannels(c => {
+      if (c.id === 1) c.rack = c.rack.filter(e => e.instance !== otherFx.identity.instance);
+      if (c.id === 2) c.muted = !c.muted;
+    });
+  };
+  await assert.rejects(
+    s.actions.remove({
+      kind: "effect",
+      channel: s.channel(1).id,
+      id: otherFx.instance,
+      epoch: s.adapter.currentState().epoch,
+      generation: 0,
+    }),
+    /History state was not confirmed/,
+  );
+  assert.equal(s.history.getStatus().disabled, true);
+});
+
+test("same-document consecutive host snapshot during selectEffect does not bump epoch or break prior fader undo", async t => {
+  const s = await setup(t);
+  const mix = s.channel(6);
+  const mic = s.channel(1);
+  const original = mic.effects[0];
+  const initialMixGain = mix.gainDb;
+
+  // 1. Prior fader edit on Mix
+  const setMixGain = (v) => s.patchChannels(c => {
+    if (c.id === 6) c.gainDb = c.gain_db = v;
+  });
+  s.bridge.channel.setGain = async (id, v) => {
+    assert.equal(id, 6);
+    setMixGain(v);
+  };
+  await s.history.runEdit(edit => edit.operation({
+    id: "mixer",
+    kind: "channel.gain",
+    channel: mix.id,
+    value: -8,
+  }));
+  assert.equal(s.channel(6).gainDb, -8);
+
+  // 2. Replace Mic's first FX while an unsolicited consecutive same-document snapshot arrives mid-replacement
+  const initialEpoch = s.adapter.currentState().epoch;
+  const beforeReplace = structuredClone(s.adapter.currentState().raw.channels);
+  const addedUuid = "73cd7654-9b25-473c-8261-c9bfe9dcb8b3";
+  let afterAdd, afterMove;
+  s.bridge.effect = {
+    openBrowser: async () => {
+      s.patchChannels(c => {
+        if (c.id === 1) {
+          c.rack.push({
+            ...structuredClone(c.rack[0]),
+            instance: 99,
+            effect_uuid: addedUuid,
+            name: "XIAN",
+            alias: null,
+          });
+        }
+      });
+      afterAdd = structuredClone(s.adapter.currentState().raw.channels);
+      return { selected: true };
+    },
+    move: async (channelId, runtimeInstance, index) => {
+      assert.equal(channelId, 1);
+      assert.equal(runtimeInstance, 99);
+      // Audcore 4405 publishes an unsolicited consecutive same-document snapshot right before/during move!
+      const snapState = structuredClone(s.adapter.currentState().raw);
+      snapState.effectLabels = { ...(snapState.effectLabels || {}), 99: "Limiter" };
+      s.publish({ type: "snapshot", state: snapState });
+      s.patchChannels(c => {
+        if (c.id === 1) {
+          const from = c.rack.findIndex(e => e.instance === runtimeInstance);
+          const [moved] = c.rack.splice(from, 1);
+          c.rack.splice(index, 0, moved);
+        }
+      });
+      afterMove = structuredClone(s.adapter.currentState().raw.channels);
+    },
+    remove: async (channelId, runtimeInstance) => {
+      assert.equal(channelId, 1);
+      assert.equal(runtimeInstance, original.identity.instance);
+      s.patchChannels(c => {
+        if (c.id === 1) c.rack = c.rack.filter(e => e.instance !== runtimeInstance);
+      });
+    },
+  };
+  const undoSteps = [
+    () => s.publish({ type: "patch", changes: { channels: structuredClone(afterMove) } }),
+    () => s.publish({ type: "patch", changes: { channels: structuredClone(afterAdd) } }),
+    () => s.publish({ type: "patch", changes: { channels: structuredClone(beforeReplace) } }),
+    () => setMixGain(initialMixGain),
+  ];
+  s.scriptHistory("undo", () => undoSteps.shift()());
+
+  await s.actions.selectEffect({ channel: mic.id, instance: original.instance });
+  assert.equal(s.adapter.currentState().epoch, initialEpoch);
+  assert.equal(s.channel(1).effects[0].instance, addedUuid);
+  assert.equal(s.channel(1).effects.some(e => e.instance === original.instance), false);
+  assert.deepEqual(s.history.getStatus(), { ...emptyHistory, canUndo: true });
+
+  // Undo replacement (3 native steps), then undo prior Mix fader edit cleanly!
+  await s.history.undo();
+  assert.equal(s.channel(1).effects[0].instance, original.instance);
+  assert.equal(s.channel(1).effects.some(e => e.instance === addedUuid), false);
+  await s.history.undo();
+  assert.equal(s.channel(6).gainDb, initialMixGain);
+  assert.deepEqual(s.history.getStatus(), { ...emptyHistory, canRedo: true });
 });

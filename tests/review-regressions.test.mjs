@@ -93,6 +93,36 @@ test("queued fader leases expire on a revision gap even after resync restores ma
   guard.dispose();
   store.stop();
 });
+test("consecutive same-document snapshot preserves epoch while documentLoaded snapshot increments epoch", async () => {
+  let feed;
+  const reasons = [];
+  const store = createHostStore(
+    createHostAdapter({
+      state: {
+        subscribe: async (f) => {
+          feed = f;
+          f({ ...structuredClone(snapshot), revision: 1 });
+          return () => {};
+        },
+        resync: async () => {},
+      },
+    }),
+  );
+  await store.start();
+  store.subscribe(({ reason }) => reasons.push(reason));
+  const initialEpoch = store.getState().epoch;
+
+  // Consecutive same-document snapshot (no gap, no documentLoaded, same document & channels) preserves epoch
+  feed({ ...structuredClone(snapshot), revision: 2 });
+  assert.equal(store.getState().epoch, initialEpoch);
+  assert.equal(reasons.at(-1), "change");
+
+  // Explicit documentLoaded snapshot still bumps epoch and publishes "snapshot"
+  feed({ ...structuredClone(snapshot), revision: 3, documentLoaded: true });
+  assert.equal(store.getState().epoch, initialEpoch + 1);
+  assert.equal(reasons.at(-1), "snapshot");
+  store.stop();
+});
 test("sidechain send resolves its destination UUID and hardware output sends refuse replay", () => {
   const raw = structuredClone(snapshot.state),
     before = normalizeState(raw, 1, 1),

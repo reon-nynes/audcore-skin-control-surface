@@ -569,7 +569,8 @@ if (!host) {
               return;
             }
             if (after.ready) {
-              if (reason === "snapshot") lastSnapshotRevision = after.revision;
+              if (reason === "snapshot" || hostEvent?.type === "snapshot")
+                lastSnapshotRevision = after.revision;
               // 4317 publishes a loaded snapshot followed by a document change.
               // Resync alone supplies only the snapshot.
               const loaded =

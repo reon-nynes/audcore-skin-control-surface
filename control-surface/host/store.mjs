@@ -64,6 +64,31 @@ export function createHostStore(
       publish({ ...state, ready: false }, "gap", e);
     }
   }
+  function isSameDocumentSnapshot(event, raw) {
+    if (
+      event.type !== "snapshot" ||
+      !state.ready ||
+      resyncing ||
+      event.documentLoaded === true ||
+      event.revision !== state.revision + 1
+    )
+      return false;
+    const prevDoc = state.raw?.document;
+    const nextDoc = raw?.document;
+    if (
+      (prevDoc?.name ?? null) !== (nextDoc?.name ?? null) ||
+      (prevDoc?.path ?? null) !== (nextDoc?.path ?? null) ||
+      (prevDoc?.id ?? null) !== (nextDoc?.id ?? null)
+    )
+      return false;
+    const prevChannels = state.raw?.channels || [];
+    const nextChannels = raw?.channels || [];
+    if (!prevChannels.length && !nextChannels.length) return true;
+    const prevUuids = new Set(
+      prevChannels.map((c) => c?.chain_uuid).filter(Boolean),
+    );
+    return nextChannels.some((c) => c?.chain_uuid && prevUuids.has(c.chain_uuid));
+  }
   function receive(event) {
     if (stopped || !event || event.revision <= state.revision) return;
     if (
@@ -78,13 +103,15 @@ export function createHostStore(
     try {
       raw = adapter.readEvent(event, state.raw);
       const snapshot = event.type === "snapshot";
+      const continuitySnapshot = snapshot && isSameDocumentSnapshot(event, raw);
+      const boundarySnapshot = snapshot && !continuitySnapshot;
       const next = adapter.normalize(
         raw,
         event.revision,
-        state.epoch + (snapshot ? 1 : 0),
+        state.epoch + (boundarySnapshot ? 1 : 0),
       );
       resyncing = false;
-      publish(next, snapshot ? "snapshot" : "change", undefined, event);
+      publish(next, boundarySnapshot ? "snapshot" : "change", undefined, event);
     } catch (error) {
       if (error.transient && raw) {
         const firstPending = !state.identityPending;

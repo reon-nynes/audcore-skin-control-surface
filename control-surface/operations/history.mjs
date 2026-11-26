@@ -235,6 +235,23 @@ export function rackExpectation(
           for (const row of next)
             if (row.slotsLink === source.slotsLink) delete row.fxSlots;
         }
+        if (action === "remove") {
+          // Removing an effect also cascades away any incoming sidechain sends
+          // targeting that exact effect; unrelated sends/channels stay guarded.
+          const removedFx = before.channels
+            .get(channel)
+            ?.effects.find((e) => e.instance === id);
+          const removedSidechains = new Set([`sidechain:${id}`]);
+          if (removedFx?.identity?.instance !== undefined)
+            removedSidechains.add(`sidechain:${removedFx.identity.instance}`);
+          for (const row of prior) {
+            if (Array.isArray(row.sends)) {
+              row.sends = row.sends.filter(
+                (send) => !removedSidechains.has(send[1]),
+              );
+            }
+          }
+        }
       }
       if (!equal(linkGroupsSnapshot(before), linkGroupsSnapshot(after)))
         return "unexpected";

@@ -548,15 +548,21 @@ export function createMixerActions({
         effectSignature = (effect) =>
           JSON.stringify([
             effect.instance,
-            effect.name,
             effect.bypass,
             effect.offline,
             effect.wet,
-            effect.primaries,
+            (effect.primaries || [])
+              .filter(
+                (p) =>
+                  !Number.isFinite(p.defaultNormalized) ||
+                  Math.abs(p.normalized - p.defaultNormalized) > 1e-4,
+              )
+              .map((p) => [p.id, Math.round(p.normalized * 1e4) / 1e4]),
             effect.identity?.path,
             effect.identity?.fuid,
             effect.identity?.cid,
             effect.identity?.name,
+            effect.identity?.alias ?? null,
             effect.identity?.effect_uuid,
             effect.identity?.instance,
           ]),

@@ -158,3 +158,83 @@ test("cancelled, ambiguous, or stale FX selection preserves the original effect"
     h.actions.dispose();
   }
 });
+
+test("selectEffect tolerates async display label updates and default primary metadata arrival during placement", async () => {
+  let added;
+  const h = fixture(async ({ channel, original, publish }) => {
+    added = replacementOf(original, "gain");
+    added.name = "GAIN";
+    added.primaries = [];
+    channel.effects.push(added);
+    publish();
+  });
+  const baseMove = h.actions;
+  // Mutate display label and add default primary metadata during moveEffect (like Audcore 4405).
+  const origRemove = h.removed;
+  const h2 = fixture(async ({ channel, original, publish }) => {
+    added = replacementOf(original, "gain");
+    added.name = "GAIN";
+    added.primaries = [];
+    channel.effects.push(added);
+    publish();
+  });
+  const target = h2.channel;
+  const origEffects = target.effects;
+  const listeners = new Set();
+  const host = h2.host;
+  let project = h2.project();
+  const publish = () => {
+    project = reconcileMixer(project, host);
+    const snap = { ready: host.ready, epoch: host.epoch };
+    for (const listener of listeners) listener({ before: snap, after: snap });
+  };
+  const removed = [];
+  const actions = createMixerActions({
+    store: {
+      getState: () => host,
+      subscribe: (l) => (listeners.add(l), () => listeners.delete(l)),
+    },
+    adapter: {
+      addEffect: async () => {
+        added = replacementOf(h2.original, "gain");
+        added.name = "GAIN";
+        added.primaries = [];
+        target.effects.push(added);
+        publish();
+      },
+      moveEffect: async ({ instance }, index) => {
+        const from = target.effects.findIndex((e) => e.instance === instance);
+        const [fx] = target.effects.splice(from, 1);
+        fx.name = "Gain";
+        fx.primaries = [
+          {
+            id: "0",
+            name: "Gain",
+            normalized: 0.5,
+            defaultNormalized: 0.5,
+          },
+        ];
+        target.effects.splice(index, 0, fx);
+        publish();
+      },
+      removeEffect: async ({ instance }) => {
+        removed.push(instance);
+        target.effects = target.effects.filter((e) => e.instance !== instance);
+        publish();
+      },
+    },
+    getProject: () => project,
+    editProject: (edit) => (project = edit(structuredClone(project))),
+    getGeneration: () => 0,
+  });
+  await actions.selectEffect({
+    channel: target.id,
+    instance: h2.original.instance,
+  });
+  assert.deepEqual(removed, [h2.original.instance]);
+  assert.ok(target.effects.some((e) => e.instance === added.instance));
+  assert.ok(!target.effects.some((e) => e.instance === h2.original.instance));
+  actions.dispose();
+  h.actions.dispose();
+  h2.actions.dispose();
+});
