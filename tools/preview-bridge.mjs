@@ -68,9 +68,13 @@ export async function bootPreview() {
         throw Error("Channel identity changed");
       calls.push({ method, id, value });
       if (c[field] !== value) checkpoint();
-      c[field] = value;
-      c[graphField] = value;
-      emit("channel", { id, field, graphField, value });
+      const linkedGain = field === "gainDb" && raw.graph?.link_groups?.[c.mute_group]?.gain;
+      const members = linkedGain ? raw.channels.filter(row => row.mute_group === c.mute_group) : [c];
+      for (const member of members) {
+        member[field] = value;
+        member[graphField] = value;
+        emit("channel", { id: member.id, field, graphField, value });
+      }
       return Promise.resolve();
     };
   const bridge = {
@@ -262,6 +266,7 @@ export async function bootPreview() {
     };
   for (const [method, field] of [
     ["setBypass", "bypass"],
+    ["setOffline", "offline"],
     ["setWet", "wet"],
   ])
     bridge.effect[method] = async (id, instance, value, expected) => {

@@ -15,6 +15,7 @@ const definitions = [
   ["send.enabled", "Send enabled", "boolean", "enabled"],
   ["send.tap", "Send tap", "number", "tap", 0, 2, 1],
   ["effect.bypass", "Effect bypass", "boolean", "bypass"],
+  ["effect.offline", "Effect offline", "boolean", "offline"],
   ["effect.wet", "Effect wet", "number", "wet", 0, 1, 0.01],
   ["effect.primary", "Effect parameter", "number", "normalized", 0, 1, 0.001],
 ].map(([kind, label, type, field, min, max, step]) => ({
@@ -30,7 +31,9 @@ const definitions = [
 }));
 export function getOperationDefinitions(capabilities = {}) {
   return definitions.filter(
-    (d) => d.kind !== "effect.primary" || capabilities.primary !== false,
+    (d) =>
+      (d.kind !== "effect.primary" || capabilities.primary !== false) &&
+      (d.kind !== "effect.offline" || capabilities.effectOffline !== false),
   );
 }
 export function operationKey(op) {

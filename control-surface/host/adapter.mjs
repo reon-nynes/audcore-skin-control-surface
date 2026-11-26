@@ -26,6 +26,59 @@ export function readEvent(event, previous) {
         throw Error("Invalid patch");
       raw[key] = structuredClone(value);
     }
+  } else if (event.type === "graph_patch") {
+    const changes = event.changes;
+    if (
+      !raw.graph ||
+      typeof raw.graph !== "object" ||
+      Array.isArray(raw.graph) ||
+      !changes ||
+      typeof changes !== "object" ||
+      Array.isArray(changes) ||
+      !Object.keys(changes).length ||
+      Object.keys(changes).some(
+        (key) => !["link_groups", "link_slots"].includes(key),
+      )
+    )
+      throw Error("Invalid graph patch");
+    raw.graph = { ...raw.graph, ...structuredClone(changes) };
+  } else if (event.type === "effect_batch") {
+    const seen = new Set();
+    if (
+      !Array.isArray(event.changes) ||
+      !event.changes.length ||
+      event.changes.some((change) => {
+        if (
+          !change ||
+          !Number.isSafeInteger(change.id) ||
+          seen.has(change.id) ||
+          !raw.channels.some((c) => c.id === change.id) ||
+          !Array.isArray(change.rack)
+        )
+          return true;
+        seen.add(change.id);
+        return false;
+      })
+    )
+      throw Error("Invalid effect batch");
+    for (const change of event.changes) {
+      const rack = structuredClone(change.rack);
+      const channel = raw.channels.find((c) => c.id === change.id);
+      channel.rack = rack;
+      const chain = raw.graph?.chains?.find((c) => c.id === change.id);
+      if (chain) chain.rack = structuredClone(rack);
+    }
+  } else if (event.type === "structure") {
+    if (
+      !Array.isArray(event.channels) ||
+      !Array.isArray(event.chains) ||
+      !raw.graph ||
+      typeof raw.graph !== "object" ||
+      Array.isArray(raw.graph)
+    )
+      throw Error("Invalid structure event");
+    raw.channels = structuredClone(event.channels);
+    raw.graph = { ...raw.graph, chains: structuredClone(event.chains) };
   } else if (event.type === "channel" || event.type === "channel_batch") {
     const changes =
       event.type === "channel"
@@ -38,16 +91,26 @@ export function readEvent(event, previous) {
             })),
           );
     if (!Array.isArray(changes)) throw Error("Unsupported channel batch");
+    const forbidden = new Set(["id", "__proto__", "prototype", "constructor"]);
     for (const change of changes) {
       const channel = raw.channels.find((c) => c.id === change.id);
       if (
         !channel ||
+        typeof change.field !== "string" ||
+        !change.field ||
+        forbidden.has(change.field) ||
+        (change.graphField !== undefined &&
+          (typeof change.graphField !== "string" ||
+            !change.graphField ||
+            forbidden.has(change.graphField))) ||
         ![
           "muted",
           "gainDb",
           "name",
           "phase",
           "fxBypass",
+          "fx_bypass",
+          "bypass",
           "ignore_latency",
           "solo",
           "solo_safe",
@@ -60,14 +123,32 @@ export function readEvent(event, previous) {
           "hidden",
           "align_right",
           "inputs",
+          "virtual_input",
           "sends",
+          "rack",
           "channel_mode",
+          "color",
+          "icon",
+          "purpose",
+          "chain_uuid",
+          "source_uuid",
         ].includes(change.field)
       )
         throw Error("Unsupported channel change");
-      channel[change.field] = structuredClone(change.value);
-      if (change.graphField)
-        channel[change.graphField] = structuredClone(change.value);
+      if (change.field === "rack" && !Array.isArray(change.value))
+        throw Error("Invalid channel rack");
+      const value = structuredClone(change.value);
+      channel[change.field] = value;
+      if (change.displayColor !== undefined) {
+        channel.displayColor = change.displayColor;
+      } else if (change.graphField === "color" || change.field === "color") {
+        delete channel.displayColor;
+      }
+      if (change.graphField) {
+        channel[change.graphField] = structuredClone(value);
+        const chain = raw.graph?.chains?.find((c) => c.id === change.id);
+        if (chain) chain[change.graphField] = structuredClone(value);
+      }
     }
   } else if (event.type === "order") {
     const ids = event.ids;
@@ -113,42 +194,115 @@ export function readEvent(event, previous) {
     };
   } else throw Error(`Unverified host event: ${event.type}`);
   if (!Array.isArray(raw.channels)) throw Error("Invalid channel list");
-  if (!(event.type === "patch" && Object.hasOwn(event.changes, "primary"))) {
-    const old = new Map(
-      previous.channels.flatMap((c) =>
-        c.rack.map((e) => [e.instance, e.effect_uuid]),
-      ),
-    );
-    const current = new Map(
-      raw.channels.flatMap((c) =>
-        c.rack.map((e) => [e.instance, e.effect_uuid]),
-      ),
-    );
-    for (const instance of Object.keys(raw.primary || {}))
+  const old = new Map(
+    previous.channels.flatMap((c) =>
+      c.rack.map((e) => [e.instance, e.effect_uuid]),
+    ),
+  );
+  const current = new Map(
+    raw.channels.flatMap((c) =>
+      c.rack.map((e) => [e.instance, e.effect_uuid]),
+    ),
+  );
+  const pruneStale = (map) => {
+    if (!map || typeof map !== "object") return;
+    for (const instance of Object.keys(map))
       if (
         !current.has(Number(instance)) ||
         old.get(Number(instance)) !== current.get(Number(instance))
       )
-        delete raw.primary[instance];
-  }
+        delete map[instance];
+  };
+  if (!(event.type === "patch" && Object.hasOwn(event.changes, "primary")))
+    pruneStale(raw.primary);
+  if (!(event.type === "patch" && Object.hasOwn(event.changes, "missingEffects")))
+    pruneStale(raw.missingEffects);
+  if (!(event.type === "patch" && Object.hasOwn(event.changes, "effectInfo")))
+    pruneStale(raw.effectInfo);
   return raw;
+}
+
+function readLinkedFxSlots(rack, positions, slotCount) {
+  const count = Math.max(rack.length, slotCount);
+  const slots = Array(count).fill(null);
+  let next = 0;
+  for (let i = 0; i < rack.length; i++) {
+    const raw = positions?.[rack[i].instance];
+    const desired =
+      Number.isInteger(raw) && raw >= 0 && raw < 128 ? raw : next;
+    const maxSlot = count - (rack.length - i);
+    const slot = Math.max(next, Math.min(desired, maxSlot));
+    slots[slot] = rack[i].effect_uuid;
+    next = slot + 1;
+  }
+  while (slots.at(-1) === null) slots.pop();
+  return slots;
+}
+
+function readFxSlots(rack, positions) {
+  const slots = [];
+  const occupied = new Map();
+  for (const effect of rack) {
+    const index = positions?.[effect.instance];
+    if (Number.isInteger(index) && index >= 0 && index < 128 && !slots[index]) {
+      slots[index] = effect.effect_uuid;
+      occupied.set(effect.effect_uuid, index);
+    }
+  }
+  if (!slots.length) return;
+  let next = 0;
+  for (const { effect_uuid: id } of rack) {
+    if (occupied.has(id)) {
+      next = Math.max(next, occupied.get(id) + 1);
+      continue;
+    }
+    while (slots[next]) next++;
+    const index = next < 128 ? next : slots.findIndex((slot) => !slot);
+    if (index < 0) break;
+    slots[index] = id;
+    next = index + 1;
+  }
+  // Keep display order consistent with the authoritative rack processing order.
+  let cursor = 0;
+  return Array.from(slots, (id) =>
+    id ? (rack[cursor++]?.effect_uuid ?? null) : null,
+  );
+}
+
+function readFxSlotPositions(rack, positions) {
+  if (!positions || typeof positions !== "object") return;
+  const map = new Map();
+  for (const effect of rack) {
+    const index = positions[effect.instance];
+    if (Number.isInteger(index) && index >= 0 && index < 128)
+      map.set(effect.effect_uuid, index);
+  }
+  return map.size ? map : undefined;
 }
 
 /** @typedef {{revision:number,epoch:number,ready:boolean,playing:boolean,channels:Map,display:object,raw:object}} HostState */
 export function normalizeState(raw, revision, epoch) {
   const channels = new Map();
   const effectsByInstance = new Map();
+  const linkGroups = raw.graph?.link_groups;
+  const slotLinkMaxEffects = new Map();
   const validEffectId = (id) =>
     typeof id === "string" &&
     id.length > 0 &&
     id.length <= 256 &&
     !["__proto__", "prototype", "constructor"].includes(id);
-  for (const c of raw.channels)
+  for (const c of raw.channels) {
+    if (c.mute_group && linkGroups?.[c.mute_group]?.slots === true) {
+      const prevMax = slotLinkMaxEffects.get(c.mute_group) || 0;
+      if (c.rack.length > prevMax)
+        slotLinkMaxEffects.set(c.mute_group, c.rack.length);
+    }
     for (const e of c.rack) {
       if (effectsByInstance.has(e.instance))
         effectsByInstance.set(e.instance, null);
       else effectsByInstance.set(e.instance, e);
     }
+  }
   for (const c of raw.channels) {
     if (c.chain_uuid === null || c.chain_uuid === undefined) {
       const error = Error("Waiting for new channel identity");
@@ -169,6 +323,19 @@ export function normalizeState(raw, revision, epoch) {
       uuids.add(e.effect_uuid);
       return true;
     });
+    const slotsLinked = Boolean(
+      c.mute_group && linkGroups?.[c.mute_group]?.slots === true,
+    );
+    const linkedSlotCount = slotsLinked
+      ? slotLinkMaxEffects.get(c.mute_group) || 0
+      : undefined;
+    const nativeFxSlots = slotsLinked
+      ? readLinkedFxSlots(rack, raw.graph?.link_slots, linkedSlotCount)
+      : readFxSlots(rack, raw.graph?.link_slots);
+    const nativeFxSlotPositions = readFxSlotPositions(
+      rack,
+      raw.graph?.link_slots,
+    );
     channels.set(id, {
       id,
       name:
@@ -189,6 +356,10 @@ export function normalizeState(raw, revision, epoch) {
       alignRight: !!c.align_right,
       identity: c,
       effectIdentityPending: rack.length !== c.rack.length,
+      slotsLinked,
+      linkedSlotCount,
+      nativeFxSlots,
+      nativeFxSlotPositions,
       effects: rack.map((e) => ({
         instance: e.effect_uuid,
         name: raw.effectLabels?.[e.instance] || e.alias || e.name,
@@ -281,6 +452,8 @@ export function createHostAdapter(bridge) {
     bridge,
     capabilities: {
       primary: typeof bridge.effect?.setPrimary === "function",
+      effectSlots: typeof bridge.effect?.moveSlot === "function",
+      effectOffline: typeof bridge.effect?.setOffline === "function",
       input: false,
       methods: Object.fromEntries(
         Object.entries(bridge)
@@ -395,6 +568,22 @@ export function createHostAdapter(bridge) {
         index,
         e.identity,
         c.effects[index]?.identity,
+      );
+    },
+    moveEffectSlot({ channel, instance }, index) {
+      const c = this.channelTarget(channel);
+      const e = c.effects.find((effect) => effect.instance === instance);
+      if (!e || !Number.isInteger(index) || index < 0 || index >= 128)
+        throw Error("Invalid effect slot");
+      if (!this.capabilities.effectSlots) throw Error("Linked slots unavailable");
+      const slots = c.nativeFxSlots ?? c.effects.map((effect) => effect.instance);
+      const occupant = c.effects.find((effect) => effect.instance === slots[index]);
+      return bridge.effect.moveSlot(
+        c.identity.id,
+        e.identity.instance,
+        index,
+        e.identity,
+        occupant ? occupant.identity : null,
       );
     },
     copyEffect({ channel, instance }, target, index) {
@@ -561,6 +750,7 @@ export function createHostAdapter(bridge) {
         );
       const effectMethods = {
         "effect.bypass": "setBypass",
+        "effect.offline": "setOffline",
         "effect.wet": "setWet",
       };
       if (effective.kind === "effect.primary")

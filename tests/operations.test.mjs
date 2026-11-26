@@ -96,6 +96,39 @@ test("adapter sends verified fresh effect and channel identities", async () => {
   assert.equal(calls[0][3].effect_uuid, c.effects[0].instance);
 });
 
+test("effect.offline resolves effect identity, calls effect.setOffline, and gates on capability", async () => {
+  const s = state(),
+    c = [...s.channels.values()][1],
+    calls = [];
+  const op = {
+    id: "off",
+    kind: "effect.offline",
+    channel: c.id,
+    instance: c.effects[0].instance,
+    value: true,
+  };
+  const adapterWith = createHostAdapter({
+    effect: { setOffline: async (...args) => calls.push(args) },
+  });
+  const adapterWithout = createHostAdapter({ effect: {} });
+  assert.equal(adapterWith.capabilities.effectOffline, true);
+  assert.equal(adapterWithout.capabilities.effectOffline, false);
+  assert.equal(
+    getOperationDefinitions(adapterWith.capabilities).some((d) => d.kind === "effect.offline"),
+    true,
+  );
+  assert.equal(
+    getOperationDefinitions(adapterWithout.capabilities).some((d) => d.kind === "effect.offline"),
+    false,
+  );
+  await adapterWith.execute(op, resolveOperation(op, s));
+  assert.equal(calls[0][0], 1);
+  assert.equal(calls[0][1], 2);
+  assert.equal(calls[0][2], true);
+  assert.equal(calls[0][3].channel.chain_uuid, c.id);
+  assert.equal(calls[0][3].effect_uuid, c.effects[0].instance);
+});
+
 test("hidden operation resolves its current native channel before writing visibility", async () => {
   const s = state(),
     c = [...s.channels.values()][1],

@@ -13,7 +13,11 @@ export function createProject(
     channels: Object.fromEntries(
       [...hostState.channels].map(([id, c]) => [
         id,
-        { visible: !c.hidden, fxSlots: c.effects.map((e) => e.instance) },
+        {
+          visible: !c.hidden,
+          fxSlots: c.nativeFxSlots ?? c.effects.map((e) => e.instance),
+          ...(c.slotsLinked ? { fxSlotsNative: true } : {}),
+        },
       ]),
     ),
     panel: {

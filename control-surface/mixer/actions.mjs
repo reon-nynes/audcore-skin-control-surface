@@ -6,6 +6,7 @@ import {
 } from "./model.mjs";
 import { createEpochGuard } from "../host/store.mjs";
 import {
+  effectSlotExpectation,
   rackExpectation,
   trackOrderExpectation,
 } from "../operations/history.mjs";
@@ -218,6 +219,79 @@ export function createMixerActions({
       }));
     }
   }
+  async function syncFxSlots(channel, desired, { edit, editProject, check }) {
+    const initial = store.getState().channels.get(channel);
+    // Audcore's effect.moveSlot is only enabled for channels in a slots-linked group.
+    if (!initial?.slotsLinked || !host.capabilities?.effectSlots) return false;
+    const slots = [...desired];
+    while (slots.at(-1) === null) slots.pop();
+    if (
+      Number.isInteger(initial.linkedSlotCount) &&
+      slots.length > initial.linkedSlotCount
+    )
+      return false;
+    let moved = false;
+    const maxSteps = slots.length + 1;
+    for (let step = 0; step < maxSteps; step++) {
+      check();
+      const current = store.getState().channels.get(channel);
+      if (!current || current.effectIdentityPending)
+        throw Error("Effect rack changed");
+      const original =
+        current.nativeFxSlots ?? current.effects.map((e) => e.instance);
+      const live = [...original];
+      let index = -1;
+      for (let i = 0; i < slots.length; i++) {
+        if (slots[i] === null || live[i] === slots[i]) continue;
+        if (live[i] == null) {
+          index = i;
+          break;
+        }
+        if (index < 0) index = i;
+      }
+      if (index < 0) break;
+      const instance = slots[index];
+      const source = live.indexOf(instance);
+      if (source < 0) throw Error("Effect rack changed");
+      if (!current.slotsLinked || !host.capabilities?.effectSlots) {
+        if (!moved) return false;
+        throw Error("Linked slots unavailable");
+      }
+      while (live.length <= index) live.push(null);
+      [live[source], live[index]] = [live[index], live[source]];
+      while (live.at(-1) === null) live.pop();
+      await edit?.closeNativeGroup();
+      check();
+      const confirmed = store.getState().channels.get(channel);
+      if (
+        !confirmed ||
+        confirmed.effectIdentityPending ||
+        JSON.stringify(
+          confirmed.nativeFxSlots ?? confirmed.effects.map((e) => e.instance),
+        ) !== JSON.stringify(original)
+      )
+        throw Error("Effect rack changed");
+      const invoke = () => host.moveEffectSlot({ channel, instance }, index);
+      try {
+        if (edit)
+          await edit.native(effectSlotExpectation(channel, live), invoke);
+        else await invoke();
+      } catch (error) {
+        if (
+          !moved &&
+          /^linked slots unavailable$/i.test(error.message)
+        )
+          return false;
+        throw error;
+      }
+      check();
+      moved = true;
+    }
+    if (!moved) return true;
+    editProject((p) => reconcileMixer(p, store.getState()));
+    return true;
+  }
+
   async function commitAddedSlot(
     payload,
     { effect, invoke, adapter, editProject, edit, check },
@@ -274,6 +348,11 @@ export function createMixerActions({
       before,
       options,
     );
+    if (
+      effect &&
+      await syncFxSlots(source.id, plan.slots, { edit, editProject, check })
+    )
+      return;
     const expectedOrder = [...before];
     expectedOrder.splice(plan.index, 0, added[0]);
     if (plan.index !== fresh.indexOf(added[0])) {
@@ -399,6 +478,16 @@ export function createMixerActions({
             direction: payload.kind === "send" ? -1 : 1,
           },
         );
+        if (
+          payload.kind === "effect" &&
+          channel.slotsLinked &&
+          Number.isInteger(channel.linkedSlotCount)
+        ) {
+          const trimmed = [...plan.slots];
+          while (trimmed.at(-1) === null) trimmed.pop();
+          const limit = channel.linkedSlotCount + (id !== payload.channel ? 1 : 0);
+          if (trimmed.length > limit) return false;
+        }
         return JSON.stringify(plan.slots) !== JSON.stringify(slots);
       } catch {
         return false;
@@ -427,6 +516,11 @@ export function createMixerActions({
       check();
       editProject((p) => {
         const key = payload.kind === "effect" ? "fxSlots" : "sendSlots";
+        if (
+          key === "fxSlots" &&
+          store.getState().channels.get(channel.id)?.slotsLinked
+        )
+          return reconcileMixer(p, store.getState());
         removeLayoutItem(
           p.channels[channel.id],
           key,
@@ -519,21 +613,34 @@ export function createMixerActions({
 
         const target = { channel, instance: replacement.instance },
           beforeMoveOrder = current.effects.map((effect) => effect.instance),
-          from = beforeMoveOrder.indexOf(replacement.instance),
-          afterMoveOrder = [...beforeMoveOrder];
+          from = beforeMoveOrder.indexOf(replacement.instance);
+        let afterMoveOrder = [...beforeMoveOrder], nativePlaced = false;
         if (
           from < 0 ||
           originalIndex < 0 ||
           originalIndex >= afterMoveOrder.length
         )
           throw Error("Replacement effect is missing");
-        afterMoveOrder.splice(from, 1);
-        afterMoveOrder.splice(originalIndex, 0, replacement.instance);
-        if (from !== originalIndex) {
-          await edit?.closeNativeGroup();
-          check();
-          await adapter.moveEffect(target, originalIndex);
-          check();
+        const liveSlots = current.nativeFxSlots ?? expectedLayout(store.getState());
+        const oldSlot = liveSlots.indexOf(instance);
+        const newSlot = liveSlots.indexOf(replacement.instance);
+        if (oldSlot >= 0 && newSlot >= 0) {
+          const desired = [...liveSlots];
+          [desired[oldSlot], desired[newSlot]] = [desired[newSlot], desired[oldSlot]];
+          nativePlaced = await syncFxSlots(channel, desired, {
+            edit, editProject, check,
+          });
+          if (nativePlaced) afterMoveOrder = desired.filter(Boolean);
+        }
+        if (!nativePlaced) {
+          afterMoveOrder.splice(from, 1);
+          afterMoveOrder.splice(originalIndex, 0, replacement.instance);
+          if (from !== originalIndex) {
+            await edit?.closeNativeGroup();
+            check();
+            await adapter.moveEffect(target, originalIndex);
+            check();
+          }
         }
         current = channelNow();
         if (
@@ -577,10 +684,24 @@ export function createMixerActions({
         );
         assertLayout();
 
+        if (nativePlaced) {
+          const restoredSlots = originalSlots.map((id) =>
+            id === instance ? replacement.instance : id,
+          );
+          await syncFxSlots(channel, restoredSlots, {
+            edit,
+            editProject,
+            check,
+          });
+          check();
+          allowReconciledLayout(store.getState());
+        }
+
         editProject((project) => {
           const slots = project.channels[channel]?.fxSlots || [];
           if (!allowedLayouts.has(JSON.stringify(slots)))
             throw Error("Effect layout changed before replacement commit");
+          if (nativePlaced) return reconcileMixer(project, store.getState());
           project.channels[channel].fxSlots = originalSlots.map((id) =>
             id === instance ? replacement.instance : id,
           );
@@ -802,7 +923,7 @@ export function createMixerActions({
       }
     },
     async keyboard(payload, direction, edit) {
-      const { adapter } = mutationTools(edit);
+      const { adapter, editProject } = mutationTools(edit);
       if (horizontal(payload)) {
         const keys = mixerItems(getProject(), store.getState()).map(
             (i) =>
@@ -840,12 +961,19 @@ export function createMixerActions({
       if (target < 0 || target >= order.length) return;
       if (payload.order !== JSON.stringify(order))
         throw Error("Track order changed");
-      if (payload.kind === "effect")
+      if (payload.kind === "effect") {
+        const slots = [...getProject().channels[c.id].fxSlots];
+        const from = slots.indexOf(payload.id),
+          to = slots.indexOf(order[target]);
+        if (from >= 0 && to >= 0) {
+          [slots[from], slots[to]] = [slots[to], slots[from]];
+          if (await syncFxSlots(c.id, slots, { edit, editProject, check })) return;
+        }
         await adapter.moveEffect(
           { channel: c.id, instance: payload.id },
           target,
         );
-      else await adapter.moveSend({ channel: c.id, send: payload.id }, target);
+      } else await adapter.moveSend({ channel: c.id, send: payload.id }, target);
       check();
       // Reconciliation already applies the native order to the occupied slots.
     },
@@ -923,7 +1051,13 @@ export function createMixerActions({
           if (gap >= 0) plan.slots[gap] = id;
           else plan.slots.push(id);
         }
-      } else if (plan.index !== null) {
+      }
+      if (
+        payload.kind === "effect" &&
+        await syncFxSlots(target.id, plan.slots, { edit, editProject, check })
+      )
+        return;
+      if (!copy && plan.index !== null) {
         if (payload.kind === "effect")
           await adapter.moveEffect(
             { channel: source.id, instance: payload.id },

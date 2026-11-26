@@ -947,7 +947,11 @@ test("channel.solo and channel.soloSafe act as runtime extra operations without 
       if (op.kind === "channel.solo") {
         // Simulate exclusive_solo / multi-channel runtime channel_batch
         next.channels.get(op.channel).solo = op.value;
-        if (op.value) next.channels.get(c1).solo = false;
+        if (op.value) {
+          for (const channel of [c0, c1]) {
+            if (channel !== op.channel) next.channels.get(channel).solo = false;
+          }
+        }
       } else if (op.kind === "channel.soloSafe") {
         next.channels.get(op.channel).soloSafe = op.value;
       }
@@ -982,10 +986,12 @@ test("channel.solo and channel.soloSafe act as runtime extra operations without 
   await history.undo();
   assert.equal(nativeUndos, 0);
   assert.equal(host.channels.get(c0).solo, false);
+  assert.equal(host.channels.get(c1).solo, true);
   assert.equal(history.getStatus().disabled, false);
 
   await history.redo();
   assert.equal(host.channels.get(c0).solo, true);
+  assert.equal(host.channels.get(c1).solo, false);
 
   // External native Solo menu toggling solo_safe and clearing solo leaves history healthy
   const ext = structuredClone(host);

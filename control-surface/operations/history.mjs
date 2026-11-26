@@ -1,7 +1,7 @@
 // The skin owns the undo/redo timeline as an ordered list of Action Groups.
 // Each Action Group contains one or more actions:
 // - "native": an Audcore-managed history step (replayed via bridge.history.undo/redo)
-// - "extra": a direct non-history Audcore value (e.g. transport.playing, channel.recording)
+// - "extra"/"solo": direct Audcore values outside native history
 // - "skin": embedded surface project delta (buttons, layout, latches, spacers, sparse slots)
 import {
   operationKey,
@@ -51,56 +51,110 @@ function applyFields(current, changes, side) {
   return next;
 }
 
-function graph(state) {
-  return [...state.channels.values()].map((c) => ({
-    id: c.id,
-    uuid: c.identity.chain_uuid,
-    name: c.identity.name,
-    mode: c.identity.channel_mode,
-    link: c.identity.link_group,
-    muteGroup: c.identity.mute_group,
-    recordingGroup: c.identity.recording_group,
-    source: c.identity.source_uuid,
-    icon: c.identity.icon,
-    color: c.identity.color,
-    muted: c.muted,
-    gain: round(c.gainDb),
-    hidden: c.hidden,
-    phase: c.phase,
-    bypass: c.fxBypass,
-    ignoreLatency: c.identity.ignore_latency,
-    right: c.alignRight,
-    inputs: c.identity.inputs,
-    effects: c.effects.map((e) => [
-      e.instance,
-      e.bypass,
-      round(e.wet),
-      // Default primaries may arrive after the rack patch, have float32 jitter,
-      // or be absent on redo. Ignore values within tolerance of defaultNormalized.
-      (e.primaries || [])
-        .filter(
-          (p) =>
-            !Number.isFinite(p.defaultNormalized) ||
-            Math.abs(p.normalized - p.defaultNormalized) > 1e-4,
-        )
-        .map((p) => [p.id, round(p.normalized)]),
-      e.offline,
-      e.identity.alias,
-    ]),
-    sends: c.sends.map((s) => [
-      s.discriminator,
-      s.targetChannelId,
-      round(s.levelDb),
-      s.enabled,
-      s.tap,
-    ]),
-  }));
+function linkGroupsSnapshot(state) {
+  const linkGroups = state.raw?.graph?.link_groups;
+  if (!linkGroups || typeof linkGroups !== "object") return [];
+  return Object.keys(linkGroups)
+    .sort()
+    .filter((key) => linkGroups[key] && typeof linkGroups[key] === "object")
+    .map((key) => {
+      const config = linkGroups[key];
+      return [
+        key,
+        config.mute !== false,
+        config.gain === true,
+        config.fx === true,
+        config.slots === true,
+        config.solo === true,
+      ];
+    });
 }
 
-const fingerprint = (state) => JSON.stringify(graph(state));
+function graph(state) {
+  const linkGroups = state.raw?.graph?.link_groups;
+  return [...state.channels.values()].map((c) => {
+    const muteGroup = c.identity.mute_group ?? null;
+    const groupConfig = muteGroup ? linkGroups?.[muteGroup] : undefined;
+    const legacyLink = c.identity.link_group;
+    return {
+      id: c.id,
+      uuid: c.identity.chain_uuid,
+      name: c.identity.name,
+      mode: c.identity.channel_mode,
+      link: legacyLink,
+      muteLink: muteGroup
+        ? groupConfig?.mute !== false
+          ? muteGroup
+          : null
+        : (legacyLink ?? null),
+      gainLink:
+        muteGroup && groupConfig?.gain === true
+          ? muteGroup
+          : (legacyLink ?? null),
+      fxLink:
+        muteGroup && groupConfig?.fx === true
+          ? muteGroup
+          : (legacyLink ?? null),
+      slotsLink:
+        muteGroup && groupConfig?.slots === true
+          ? muteGroup
+          : (legacyLink ?? null),
+      soloLink:
+        muteGroup && groupConfig?.solo === true
+          ? muteGroup
+          : (legacyLink ?? null),
+      muteGroup,
+      muteShortcut: c.identity.mute_shortcut || null,
+      recordingGroup: c.identity.recording_group || null,
+      recordingTap: c.identity.recording_tap ?? null,
+      source: c.identity.source_uuid,
+      icon: c.identity.icon,
+      color: c.identity.color,
+      muted: c.muted,
+      gain: round(c.gainDb),
+      hidden: c.hidden,
+      phase: c.phase,
+      bypass: c.fxBypass,
+      ignoreLatency: c.identity.ignore_latency,
+      right: c.alignRight,
+      inputs: c.identity.inputs,
+      fxSlots: c.nativeFxSlots ?? c.effects.map((e) => e.instance),
+      effects: c.effects.map((e) => [
+        e.instance,
+        e.bypass,
+        round(e.wet),
+        // Default primaries may arrive after the rack patch, have float32 jitter,
+        // or be absent on redo. Ignore values within tolerance of defaultNormalized.
+        (e.primaries || [])
+          .filter(
+            (p) =>
+              !Number.isFinite(p.defaultNormalized) ||
+              Math.abs(p.normalized - p.defaultNormalized) > 1e-4,
+          )
+          .map((p) => [p.id, round(p.normalized)]),
+        e.offline,
+        e.identity.alias ?? null,
+        e.identity.bypass_shortcut || null,
+      ]),
+      sends: c.sends.map((s) => [
+        s.discriminator,
+        s.targetChannelId,
+        round(s.levelDb),
+        s.enabled,
+        s.tap,
+      ]),
+    };
+  });
+}
+
+const snapshot = (state) => ({
+  channels: graph(state),
+  linkGroups: linkGroupsSnapshot(state),
+});
+const fingerprint = (state) => JSON.stringify(snapshot(state));
 function clampFingerprintPositiveGains(fp) {
-  const rows = JSON.parse(fp);
-  for (const row of rows) {
+  const data = JSON.parse(fp);
+  for (const row of data.channels) {
     if (typeof row.gain === "number" && row.gain > 0) row.gain = 0;
     if (Array.isArray(row.sends)) {
       for (const s of row.sends) {
@@ -108,14 +162,22 @@ function clampFingerprintPositiveGains(fp) {
       }
     }
   }
-  return JSON.stringify(rows);
+  return JSON.stringify(data);
 }
 const hasPendingEffectIdentity = (state) =>
   [...state.channels.values()].some((c) => c.effectIdentityPending);
 const authoritative = (event) =>
-  ["channel", "channel_batch", "patch", "order", "primary", "snapshot"].includes(
-    event?.type,
-  );
+  [
+    "channel",
+    "channel_batch",
+    "effect_batch",
+    "graph_patch",
+    "structure",
+    "patch",
+    "order",
+    "primary",
+    "snapshot",
+  ].includes(event?.type);
 
 export function effectMenuExpectation({ channel, instance }) {
   return {
@@ -164,6 +226,18 @@ export function rackExpectation(
         fresh = target[key];
       delete source[key];
       delete target[key];
+      if (key === "effects") {
+        delete source.fxSlots;
+        delete target.fxSlots;
+        if (source.slotsLink) {
+          for (const row of prior)
+            if (row.slotsLink === source.slotsLink) delete row.fxSlots;
+          for (const row of next)
+            if (row.slotsLink === source.slotsLink) delete row.fxSlots;
+        }
+      }
+      if (!equal(linkGroupsSnapshot(before), linkGroupsSnapshot(after)))
+        return "unexpected";
       if (!equal(prior, next)) return "unexpected";
       if (equal(old, fresh)) return "pending";
       if (
@@ -193,19 +267,78 @@ export function rackExpectation(
   };
 }
 
+export function effectSlotExpectation(channel, slots) {
+  return {
+    waitWhenDisabled: true,
+    inspect(before, after) {
+      const prior = graph(before), next = graph(after);
+      const source = prior.find((row) => row.id === channel);
+      const target = next.find((row) => row.id === channel);
+      if (!source || !target) return "unexpected";
+      const original = source.fxSlots ?? source.effects.map(([id]) => id);
+      const actual = target.fxSlots ?? target.effects.map(([id]) => id);
+      if (equal(prior, next)) return "pending";
+      delete source.fxSlots;
+      delete target.fxSlots;
+      // A slot move can also change processing order. The effects themselves
+      // and other channels must stay the same.
+      const oldEffects = new Map(source.effects.map((effect) => [effect[0], effect]));
+      if (
+        source.effects.length !== target.effects.length ||
+        target.effects.some((effect) => !equal(effect, oldEffects.get(effect[0])))
+      )
+        return "unexpected";
+      target.effects = source.effects;
+      if (!equal(linkGroupsSnapshot(before), linkGroupsSnapshot(after)))
+        return "unexpected";
+      if (!equal(prior, next)) return "unexpected";
+      if (equal(actual, slots)) return "applied";
+      return equal(actual, original) ? "pending" : "unexpected";
+    },
+  };
+}
+
 export function trackOrderExpectation(order) {
   return {
     inspect(before, after) {
       if (fingerprint(before) === fingerprint(after)) return "pending";
       const current = graph(after),
         previous = new Map(graph(before).map((c) => [c.id, c]));
-      return equal(
+      return equal(linkGroupsSnapshot(before), linkGroupsSnapshot(after)) &&
+        equal(
         current,
         order.map((id) => previous.get(id)),
       )
         ? "applied"
         : "unexpected";
     },
+  };
+}
+
+function muteGroupPrefix(group) {
+  return typeof group === "string" && /^[A-Z]\d+$/.test(group)
+    ? group[0]
+    : null;
+}
+
+function linkedMuteValue(target, value) {
+  // Audcore's numbered mute groups sharing a letter prefix (A1/A2/A3, etc.)
+  // are mutually exclusive on unmute when both groups have mute linking enabled.
+  const prefix = !value ? muteGroupPrefix(target?.muteLink) : null;
+  return (row) => {
+    if (
+      row.id === target?.id ||
+      (target?.muteLink && row.muteLink === target.muteLink)
+    )
+      return value;
+    if (
+      prefix &&
+      row.muteLink &&
+      row.muteLink !== target.muteLink &&
+      muteGroupPrefix(row.muteLink) === prefix
+    )
+      return true;
+    return row.muted;
   };
 }
 
@@ -216,27 +349,15 @@ function muteExpectation(op) {
     inspect(before, after, event) {
       const initial = graph(before),
         next = graph(after);
-      const targetRow = initial.find((c) => c.id === op.channel);
-      const group = targetRow?.muteGroup;
-      const linkGroup = targetRow?.link;
-      // Audcore's paired mute groups (A1/A2, etc.) are exclusive on unmute.
-      const pair = /^([A-Z])([12])$/.exec(group);
-      const opposite =
-        !op.value && pair ? pair[1] + (pair[2] === "1" ? "2" : "1") : null;
+      const desiredMute = linkedMuteValue(
+        initial.find((c) => c.id === op.channel),
+        op.value,
+      );
       let remaining = false;
       if (initial.length !== next.length) return "unexpected";
       for (const [i, row] of initial.entries()) {
         const current = next[i];
-        const linked =
-          (group && row.muteGroup === group) ||
-          (linkGroup && row.link === linkGroup);
-        const exclusive = opposite && row.muteGroup === opposite;
-        const desired =
-          row.id === op.channel || linked
-            ? op.value
-            : exclusive
-              ? true
-              : row.muted;
+        const desired = desiredMute(row);
         if (current.muted === row.muted) {
           if (seen.has(row.id)) return "unexpected";
           remaining ||= desired !== row.muted;
@@ -247,11 +368,129 @@ function muteExpectation(op) {
         }
         current.muted = row.muted;
       }
+      if (!equal(linkGroupsSnapshot(before), linkGroupsSnapshot(after)))
+        return "unexpected";
       if (!equal(initial, next)) return "unexpected";
       if (!seen.size) return "pending";
       return remaining ? "progress" : "applied";
     },
   };
+}
+
+const CHANNEL_HISTORY_FIELDS = new Map([
+  ["muted", "muted"],
+  ["gainDb", "gain"],
+  ["phase", "phase"],
+  ["fxBypass", "bypass"],
+  ["hidden", "hidden"],
+  ["name", "name"],
+  ["ignore_latency", "ignoreLatency"],
+  ["align_right", "right"],
+]);
+
+function channelHistoryChange(event, before, after) {
+  const fields =
+    event?.type === "channel"
+      ? [event.field]
+      : event?.type === "channel_batch"
+        ? event.changes.flatMap((change) => Object.keys(change.fields || {}))
+        : [];
+  const field = CHANNEL_HISTORY_FIELDS.get(fields[0]);
+  if (
+    !field ||
+    fields.some((key) => CHANNEL_HISTORY_FIELDS.get(key) !== field)
+  )
+    return;
+  return channelFieldChange(field, before, after);
+}
+
+function channelFieldChange(field, before, after) {
+  if (before.length !== after.length) return;
+  const ids = [];
+  for (const [i, row] of before.entries()) {
+    const next = after[i];
+    if (!equal(row, { ...next, [field]: row[field] })) return;
+    if (row[field] !== next[field]) ids.push(row.id);
+  }
+  if (ids.length) return { field, ids };
+}
+
+function channelLink(row, field) {
+  if (field === "gain") return row.gainLink;
+  if (field === "bypass") return row.fxLink;
+  if (field === "muted") return row.muteLink;
+  return row.link;
+}
+
+function linkedUndoStart(groups, cursor, step, restored) {
+  const field = step.channelChange?.field;
+  if (!field || step.channelChange.owned) return -1;
+  // A native replay can confirm that distinct notifications came from one edit.
+  // An owned edit can account for late peer notifications, but only at the
+  // start of the range. Standalone skin edits and repeated unowned rows are boundaries.
+  const ids = new Set();
+  let boundary = step.after;
+  for (let i = cursor - 1; i >= 0; i--) {
+    const { actions } = groups[i];
+    const previous = actions[0];
+    const change = previous.channelChange;
+    if (
+      change?.field !== field ||
+      (actions.length !== 1 &&
+        (!change.owned || actions.slice(1).some((action) => action.kind === "native"))) ||
+      previous.after !== boundary ||
+      previous.before === previous.after ||
+      (!change.owned && change.ids.some((id) => ids.has(id)))
+    )
+      return -1;
+    for (const id of change.ids) ids.add(id);
+    boundary = previous.before;
+    if (i === cursor - 1 || boundary !== restored) {
+      if (change.owned) return -1;
+      continue;
+    }
+
+    const beforeData = JSON.parse(restored);
+    const afterData = JSON.parse(step.after);
+    if (!equal(beforeData.linkGroups, afterData.linkGroups)) return -1;
+    const before = beforeData.channels;
+    const affected = before.filter((row) => ids.has(row.id));
+    if (field !== "muted") {
+      const link = channelLink(affected[0], field);
+      return link && affected.every((row) => channelLink(row, field) === link) ? i : -1;
+    }
+    const after = afterData.channels;
+    const matchesMute = before.some((row, index) => {
+      const desired = linkedMuteValue(row, after[index].muted);
+      return before.every((channel, j) => desired(channel) === after[j].muted);
+    });
+    return matchesMute ? i : -1;
+  }
+  return -1;
+}
+
+function isLinkGroupMuteSplit(beforeFp, midFp, afterFp) {
+  const before = JSON.parse(beforeFp);
+  const mid = JSON.parse(midFp);
+  const after = JSON.parse(afterFp);
+  if (
+    before.channels.length !== mid.channels.length ||
+    mid.channels.length !== after.channels.length ||
+    !equal(mid.linkGroups, after.linkGroups)
+  )
+    return false;
+  let muteDiff = false;
+  let linkDiff = !equal(before.linkGroups, mid.linkGroups);
+  for (let i = 0; i < mid.channels.length; i++) {
+    const b = before.channels[i],
+      m = mid.channels[i],
+      a = after.channels[i];
+    if (!equal(m, { ...a, muted: m.muted })) return false;
+    if (m.muted !== a.muted) muteDiff = true;
+    if (b.muted !== m.muted) return false;
+    if (b.muteGroup !== m.muteGroup) linkDiff = true;
+  }
+  return muteDiff && linkDiff;
 }
 
 function operationExpectation(
@@ -265,25 +504,61 @@ function operationExpectation(
     "channel.solo",
     "channel.soloSafe",
   ].includes(op.kind);
+  const channelField = {
+    "channel.gain": "gain",
+    "channel.phase": "phase",
+    "channel.fxBypass": "bypass",
+    "channel.hidden": "hidden",
+    "channel.name": "name",
+  }[op.kind];
   function mask(state) {
     const rows = graph(state);
     const channel = rows.find((c) => c.id === op.channel);
     if (!channel) return rows;
-    const field = {
-      "channel.gain": "gain",
-      "channel.phase": "phase",
-      "channel.fxBypass": "bypass",
-      "channel.hidden": "hidden",
-      "channel.name": "name",
-    }[op.kind];
-    if (field) {
-      const linkGroup = channel.link;
+    if (channelField) {
+      const linkGroup = channelLink(channel, channelField);
       for (const row of rows)
-        if (row.id === op.channel || (linkGroup && row.link === linkGroup))
-          delete row[field];
+        if (row.id === op.channel || (linkGroup && channelLink(row, channelField) === linkGroup))
+          delete row[channelField];
     }
     const fx = channel.effects.find(([id]) => id === op.instance);
-    if (op.kind === "effect.bypass" && fx) fx[1] = null;
+    if (op.kind === "effect.bypass") {
+      if (fx) fx[1] = null;
+      if (channel.slotsLink) {
+        const slotIndex = channel.fxSlots.indexOf(op.instance);
+        if (slotIndex >= 0) {
+          for (const row of rows) {
+            if (row.slotsLink !== channel.slotsLink) continue;
+            const peerId = row.fxSlots[slotIndex];
+            const peerFx =
+              peerId && row.effects.find(([id]) => id === peerId);
+            if (peerFx) peerFx[1] = null;
+          }
+        }
+      }
+    }
+    if (op.kind === "effect.offline") {
+      if (fx) {
+        fx[4] = null;
+        // Audcore refreshes or clears primary parameter state when toggling offline.
+        fx[3] = null;
+      }
+      if (channel.slotsLink) {
+        const slotIndex = channel.fxSlots.indexOf(op.instance);
+        if (slotIndex >= 0) {
+          for (const row of rows) {
+            if (row.slotsLink !== channel.slotsLink) continue;
+            const peerId = row.fxSlots[slotIndex];
+            const peerFx =
+              peerId && row.effects.find(([id]) => id === peerId);
+            if (peerFx) {
+              peerFx[4] = null;
+              peerFx[3] = null;
+            }
+          }
+        }
+      }
+    }
     if (op.kind === "effect.wet" && fx) fx[2] = null;
     if (op.kind === "effect.primary" && fx)
       fx[3] = fx[3]?.filter(([id]) => id !== op.parameter);
@@ -296,15 +571,22 @@ function operationExpectation(
   }
   return {
     native,
+    channelField,
     inspect(before, after) {
       const prior = read(before),
         current = read(after);
-      if (!equal(mask(before), mask(after))) return "unexpected";
+      if (
+        !equal(linkGroupsSnapshot(before), linkGroupsSnapshot(after)) ||
+        !equal(mask(before), mask(after))
+      )
+        return "unexpected";
       if (sameValue(current, prior)) return "pending";
       return sameValue(current, op.value) ? "applied" : "unexpected";
     },
   };
 }
+
+const SOLO_HISTORY = Symbol("solo history");
 
 export function createActionHistory({
   adapter,
@@ -362,19 +644,49 @@ export function createActionHistory({
     notify();
   };
 
+  const restoreOperation = async (op, check) => {
+    check();
+    if (!sameValue(readOperationValue(op, store.getState()), op.value))
+      await observe(
+        operationExpectation(op),
+        () => adapter.execute(op, resolveOperation(op, store.getState())),
+        replaying,
+        check,
+      );
+  };
+
+  const restoreSolo = async (entry, to, check) => {
+    // Preserve solo values from outside this edit, even if the replay setter
+    // changes them as a side effect.
+    const desired = new Map(
+      [...store.getState().channels].map(([id, channel]) => [id, channel.solo]),
+    );
+    for (const [id, change] of entry.changes) {
+      if (change.before !== change.after) desired.set(id, change[to]);
+    }
+    const target = entry.op.channel;
+    await restoreOperation({ ...entry.op, value: desired.get(target) }, check);
+    for (const [channel, value] of desired) {
+      if (
+        channel !== target &&
+        store.getState().channels.get(channel)?.solo !== value
+      )
+        await restoreOperation({ ...entry.op, channel, value }, check);
+    }
+    if (
+      [...desired].some(([id, value]) => store.getState().channels.get(id)?.solo !== value)
+    )
+      throw Error("Solo state was not restored");
+  };
+
   const restore = async (entry, to, check) => {
     const undo = to === "before";
-    const extras = entry.actions.filter((a) => a.kind === "extra");
-    for (const extra of undo ? [...extras].reverse() : extras) {
-      check();
-      const op = { ...extra.op, value: extra[to] };
-      if (!sameValue(readOperationValue(op, store.getState()), op.value))
-        await observe(
-          operationExpectation(op),
-          () => adapter.execute(op, resolveOperation(op, store.getState())),
-          replaying,
-          check,
-        );
+    const extras = entry.actions.filter(
+      (a) => a.kind === "extra" || a.kind === "solo",
+    );
+    for (const extra of undo ? extras.reverse() : extras) {
+      if (extra.kind === "solo") await restoreSolo(extra, to, check);
+      else await restoreOperation({ ...extra.op, value: extra[to] }, check);
     }
     check();
     const skins = entry.actions.filter((a) => a.kind === "skin");
@@ -415,8 +727,10 @@ export function createActionHistory({
       pendingIdentityBefore = undefined;
     }
     const owner = active || replaying;
-    const a = fingerprint(before),
-      b = fingerprint(after),
+    const beforeSnap = snapshot(before),
+      afterSnap = snapshot(after),
+      a = JSON.stringify(beforeSnap),
+      b = JSON.stringify(afterSnap),
       draft = hasPendingEffectIdentity(after);
 
     if (owner?.pending) {
@@ -464,8 +778,14 @@ export function createActionHistory({
     // Otherwise, the skin owns Ctrl+Z/Y and this settled host change is a forward
     // native edit (e.g. from native menus, ChannelSettings, EffectEditor, or hotkeys).
     if (!owner) {
+      const channelChange =
+        startFp === a && equal(beforeSnap.linkGroups, afterSnap.linkGroups)
+          ? channelHistoryChange(hostEvent, beforeSnap.channels, afterSnap.channels)
+          : undefined;
       const group = {
-        actions: [{ kind: "native", before: startFp, after: b, path: [] }],
+        actions: [
+          { kind: "native", before: startFp, after: b, path: [], channelChange },
+        ],
       };
       append(group);
       capturedGroup = group;
@@ -589,6 +909,7 @@ export function createActionHistory({
       verify.current = check.current;
       replaying = {};
       try {
+        let linkedStart = -1;
         const nativeSteps = entry.actions.filter((a) => a.kind === "native");
         for (const step of undo ? [...nativeSteps].reverse() : nativeSteps) {
           if (step[from] !== fingerprint(store.getState()))
@@ -602,6 +923,7 @@ export function createActionHistory({
           }
           const path = undo ? [...step.path].reverse() : step.path;
           let progress = -1;
+          let splitMid;
           await observe(
             {
               inspect(_, after, event) {
@@ -614,7 +936,41 @@ export function createActionHistory({
                     ? "pending"
                     : "applied";
                 const index = path.indexOf(current, Math.max(0, progress));
-                if (index < 0) return "unexpected";
+                if (index < 0) {
+                  // Assigning a channel to a mute-linked group executes
+                  // ApplyGraphDiff followed immediately by SetMute. If both
+                  // arrived in one coalesced host update, undo restores SetMute
+                  // first and requires a second native undo for ApplyGraphDiff.
+                  if (
+                    undo &&
+                    !hasPendingEffectIdentity(after) &&
+                    !step.channelChange?.owned &&
+                    !step.path.length &&
+                    isLinkGroupMuteSplit(step.before, current, step.after)
+                  ) {
+                    splitMid = current;
+                    return "applied";
+                  }
+                  // Require a single authoritative update that restored all of
+                  // the linked rows together. Individual updates stay separate.
+                  if (
+                    undo &&
+                    [
+                      "patch",
+                      "channel_batch",
+                      "effect_batch",
+                      "graph_patch",
+                      "structure",
+                    ].includes(event.type) &&
+                    !hasPendingEffectIdentity(after)
+                  ) {
+                    linkedStart = linkedUndoStart(
+                      groups, cursor, step, current,
+                    );
+                    if (linkedStart >= 0) return "applied";
+                  }
+                  return "unexpected";
+                }
                 progress = index;
                 return "pending";
               },
@@ -623,10 +979,55 @@ export function createActionHistory({
             replaying,
             verify,
           );
+          if (splitMid !== undefined) {
+            await observe(
+              {
+                inspect(_, after, event) {
+                  const current = fingerprint(after);
+                  if (current === splitMid) return "pending";
+                  if (!authoritative(event)) return "unexpected";
+                  if (current === step.before)
+                    return hasPendingEffectIdentity(after)
+                      ? "pending"
+                      : "applied";
+                  return "unexpected";
+                },
+              },
+              () => adapter.bridge.history.undo(),
+              replaying,
+              verify,
+            );
+            const actionIndex = entry.actions.indexOf(step);
+            entry.actions.splice(
+              actionIndex,
+              1,
+              { kind: "native", before: step.before, after: splitMid, path: [] },
+              { kind: "native", before: splitMid, after: step.after, path: [] },
+            );
+          }
         }
-        await restore(entry, to, verify);
+        let restored = entry;
+        if (linkedStart >= 0) {
+          const range = groups.slice(linkedStart, cursor);
+          const steps = range.map((group) => group.actions[0]);
+          const latest = steps.pop();
+          const linked = {
+            kind: "native",
+            before: steps[0].before,
+            after: latest.after,
+            path: [
+              ...steps.flatMap((step) => [...step.path, step.after]),
+              ...latest.path,
+            ],
+          };
+          restored = { actions: [linked, ...range[0].actions.slice(1)] };
+        }
+        await restore(restored, to, verify);
         verify();
-        cursor += undo ? -1 : 1;
+        if (linkedStart >= 0) {
+          groups.splice(linkedStart, cursor - linkedStart, restored);
+          cursor = linkedStart;
+        } else cursor += undo ? -1 : 1;
         notify();
       } catch (error) {
         if (check.current()) suspend();
@@ -647,7 +1048,7 @@ export function createActionHistory({
 
       async function closeGroup() {
         if (!group) return;
-        const { before, path } = group;
+        const { before, path, channelField } = group;
         group = undefined;
         try {
           await adapter.endEdit();
@@ -659,13 +1060,22 @@ export function createActionHistory({
         if (!path.length) return;
         const after = fingerprint(store.getState());
         // Net-zero edit groups produce no native history step.
-        if (before !== after)
+        if (before !== after) {
+          const change = channelField
+            ? channelFieldChange(
+                channelField,
+                JSON.parse(before).channels,
+                JSON.parse(after).channels,
+              )
+            : undefined;
           actions.push({
             kind: "native",
             before,
             after,
             path: path.slice(0, -1),
+            channelChange: change && { ...change, owned: true },
           });
+        }
       }
 
       const edit = {
@@ -687,14 +1097,18 @@ export function createActionHistory({
           if (disabled && !expectation.waitWhenDisabled) return invoke();
           const result = await observe(expectation, invoke, transaction, check);
           if (expectation.native !== false && result.applied) {
+            if (!group.path.length) group.channelField = expectation.channelField;
+            else if (group.channelField !== expectation.channelField)
+              group.channelField = undefined;
             group.path.push(fingerprint(store.getState()));
           }
           return result.response;
         },
         async operation(op) {
           check();
-          const effectiveOp = clampOperationValue(op, store.getState());
-          const prior = readOperationValue(effectiveOp, store.getState());
+          const before = store.getState();
+          const effectiveOp = clampOperationValue(op, before);
+          const prior = readOperationValue(effectiveOp, before);
           if (sameValue(prior, effectiveOp.value)) return;
           const expectation = operationExpectation(effectiveOp);
           await edit.native(expectation, () =>
@@ -703,7 +1117,20 @@ export function createActionHistory({
               resolveOperation(effectiveOp, store.getState()),
             ),
           );
-          if (!expectation.native) {
+          if (effectiveOp.kind === "channel.solo") {
+            const changes = extras.get(SOLO_HISTORY)?.changes ?? new Map();
+            const current = store.getState().channels;
+            for (const [id, channel] of before.channels) {
+              const after = current.get(id)?.solo;
+              if (after !== channel.solo) {
+                changes.set(id, {
+                  before: changes.get(id)?.before ?? channel.solo,
+                  after,
+                });
+              }
+            }
+            extras.set(SOLO_HISTORY, { kind: "solo", op: effectiveOp, changes });
+          } else if (!expectation.native) {
             const key = operationKey(effectiveOp);
             extras.set(key, {
               op: effectiveOp,
@@ -765,9 +1192,15 @@ export function createActionHistory({
           }
         }
         check();
-        for (const extra of extras.values())
-          if (!sameValue(extra.before, extra.after))
+        for (const extra of extras.values()) {
+          if (extra.kind === "solo") {
+            if (
+              [...extra.changes.values()].some(({ before, after }) => before !== after)
+            )
+              actions.push(extra);
+          } else if (!sameValue(extra.before, extra.after))
             actions.push({ kind: "extra", ...extra });
+        }
         const skin = compactProject(transaction.project);
         if (skin) actions.push({ kind: "skin", ...skin });
         if (actions.length) append({ actions });

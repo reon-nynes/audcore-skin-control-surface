@@ -1,40 +1,58 @@
-export function reconcileMixer(project, hostState) {
+function nativeFxSlotsMoved(prev, next) {
+  if (!prev) return false;
+  if (prev.slotsLinked && !next.slotsLinked) return true;
+  const oldPos = prev.nativeFxSlotPositions;
+  const newPos = next.nativeFxSlotPositions;
+  if (!oldPos && !newPos) return false;
+  if (!newPos) return Boolean(oldPos && next.effects.length > 0);
+  for (const { instance } of next.effects) {
+    if (oldPos?.get(instance) !== newPos.get(instance)) return true;
+  }
+  return false;
+}
+
+export function reconcileMixer(project, hostState, previousHostState) {
   const next = structuredClone(project);
   for (const [id, c] of hostState.channels) {
     // A picker can publish the new rack before assigning its persistent UUID.
     if (c.effectIdentityPending && next.channels[id]) continue;
-    const effectIds = new Set(c.effects.map((e) => e.instance));
-    if (next.channels[id])
-      for (const instance of [...next.channels[id].fxSlots])
+    const liveOrder = c.effects.map((e) => e.instance);
+    const existed = Object.hasOwn(next.channels, id);
+    const layout = (next.channels[id] ??= {
+      fxSlots: [...(c.nativeFxSlots ?? liveOrder)],
+    });
+    const prev = previousHostState?.channels?.get(id);
+    if (c.slotsLinked) {
+      layout.fxSlots = [...(c.nativeFxSlots ?? liveOrder)];
+      layout.fxSlotsNative = true;
+      delete layout.fxSlotsRemoved;
+    } else if (!existed) {
+      delete layout.fxSlotsNative;
+    } else if (nativeFxSlotsMoved(prev, c)) {
+      layout.fxSlots = [...(c.nativeFxSlots ?? liveOrder)];
+      delete layout.fxSlotsNative;
+      delete layout.fxSlotsRemoved;
+    } else {
+      delete layout.fxSlotsNative;
+      const effectIds = new Set(liveOrder);
+      for (const instance of [...layout.fxSlots])
         if (instance !== null && !effectIds.has(instance))
-          removeLayoutItem(next.channels[id], "fxSlots", instance);
-    if (!Object.hasOwn(next.channels, id))
-      next.channels[id] = {
-        visible: !c.hidden,
-        fxSlots: c.effects.map((e) => e.instance),
-      };
-    else
+          removeLayoutItem(layout, "fxSlots", instance);
       for (const effect of c.effects) {
-        const slots = next.channels[id].fxSlots;
+        const slots = layout.fxSlots;
         if (slots.includes(effect.instance)) continue;
-        if (
-          restoreLayoutItem(next.channels[id], "fxSlots", effect.instance, [
-            ...effectIds,
-          ])
-        )
+        if (restoreLayoutItem(layout, "fxSlots", effect.instance, liveOrder))
           continue;
         const gap = slots.indexOf(null);
         if (gap >= 0) slots[gap] = effect.instance;
         else slots.push(effect.instance);
       }
-    const layout = next.channels[id];
+      let position = 0;
+      layout.fxSlots = layout.fxSlots.map((id) =>
+        effectIds.has(id) ? liveOrder[position++] : id,
+      );
+    }
     layout.visible = !c.hidden;
-    const liveOrder = c.effects.map((e) => e.instance),
-      live = new Set(liveOrder);
-    let position = 0;
-    layout.fxSlots = layout.fxSlots.map((id) =>
-      live.has(id) ? liveOrder[position++] : id,
-    );
     layout.sendSlots ??= [];
     for (const send of c.sends || []) {
       if (

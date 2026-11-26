@@ -19,6 +19,7 @@ const booleans = new Set([
   "channel.recording",
   "channel.fxBypass",
   "effect.bypass",
+  "effect.offline",
   "send.enabled",
 ]);
 const ranges = {
@@ -81,6 +82,7 @@ export function validateProject(p) {
   for (const [id, c] of Object.entries(p.channels))
     require(key(id) &&
       typeof c.visible === "boolean" &&
+      (c.fxSlotsNative === undefined || typeof c.fxSlotsNative === "boolean") &&
       Array.isArray(c.fxSlots) &&
       c.fxSlots.length <= 128 &&
       c.fxSlots.every((v) => v === null || key(v)) &&

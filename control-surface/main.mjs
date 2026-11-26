@@ -228,8 +228,8 @@ if (!host) {
     }
     if (!storageBlocked) persist();
   };
-  const reconcileCurrent = () => {
-    const next = reconcileMixer(project, store.getState());
+  const reconcileCurrent = (previousState) => {
+    const next = reconcileMixer(project, store.getState(), previousState);
     if (storageBlocked) {
       project = next;
       schedule();
@@ -593,7 +593,7 @@ if (!host) {
                 checkAgain = true;
               } else if (boundary) {
                 syncEmbeddedDocument().catch(showError);
-              } else if (!checking && !documentLoading) reconcileCurrent();
+              } else if (!checking && !documentLoading) reconcileCurrent(before);
             }
             schedule();
           }),
