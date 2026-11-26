@@ -17,6 +17,19 @@ const hints = [
   [".add-effect", ["Click", "Add effect"]],
   [".add-send", ["Click", "Add send"], ["Drag", "Send to track or FX"]],
   [
+    ".effect-row.offline .effect-dot[data-can-offline]:not(.send-enable)",
+    ["Ctrl + Click", "Enable FX"],
+    deleteFx,
+    fxMenu,
+  ],
+  [
+    ".effect-dot[data-can-offline]:not(.send-enable)",
+    ["Click / Drag", "Toggle FX bypass"],
+    ["Ctrl + Click", "Disable FX"],
+    deleteFx,
+    fxMenu,
+  ],
+  [
     ".effect-dot:not(.send-enable):enabled",
     ["Click / Drag", "Toggle FX bypass"],
     deleteFx,

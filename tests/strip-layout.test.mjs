@@ -2,11 +2,14 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   MIN_LOWER_HEIGHT,
+  MIN_COMPACT_LOWER_HEIGHT,
+  MIN_ROUTING_HEIGHT,
   DEFAULT_LOWER_HEIGHT,
   MAX_LOWER_HEIGHT,
   TOOL_ORDER,
   DEFAULT_TOOL_METRICS,
   resolveChannelControls,
+  resolveStripVerticalLayout,
   clampOperationValue,
   visibleToolButtons,
   faderScaleTicks,
@@ -150,33 +153,33 @@ test("visibleToolButtons drops from top down (FX first) and adapts to enabled su
 test("faderScaleTicks adapts step density (6, 12, 24 dB) and respects maxDb", () => {
   const ticks6 = faderScaleTicks({ minDb: -60, maxDb: 12, railHeight: 240 });
   assert.equal(ticks6[0].db, 12);
-  assert.equal(ticks6[0].label, "12");
+  assert.equal(ticks6[0].label, "+12");
   assert.equal(ticks6[0].fraction, 1);
   assert.equal(ticks6[1].db, 6);
-  assert.equal(ticks6[1].label, "6");
+  assert.equal(ticks6[1].label, "+6");
   assert.equal(ticks6[2].db, 0);
   assert.equal(ticks6[2].label, "0");
   assert.equal(ticks6[3].db, -6);
-  assert.equal(ticks6[3].label, "6");
+  assert.equal(ticks6[3].label, "-6");
   assert.equal(ticks6.at(-2).db, -54);
-  assert.equal(ticks6.at(-2).label, "54");
-  assert.deepEqual(ticks6.at(-1), { db: -60, label: "∞", fraction: 0 });
+  assert.equal(ticks6.at(-2).label, "-54");
+  assert.deepEqual(ticks6.at(-1), { db: -60, label: "-∞", fraction: 0 });
 
   const ticks12 = faderScaleTicks({ minDb: -60, maxDb: 12, railHeight: 120 });
   assert.deepEqual(
     ticks12.map((t) => t.label),
-    ["12", "0", "12", "24", "36", "48", "∞"],
+    ["+12", "0", "-12", "-24", "-36", "-48", "-∞"],
   );
 
   const ticks24 = faderScaleTicks({ minDb: -60, maxDb: 12, railHeight: 70 });
   assert.deepEqual(
     ticks24.map((t) => t.label),
-    ["12", "12", "36", "∞"],
+    ["+12", "-12", "-36", "-∞"],
   );
 
   const ticksLimited = faderScaleTicks({ minDb: -60, maxDb: 0, railHeight: 200 });
   assert.deepEqual(ticksLimited[0], { db: 0, label: "0", fraction: 1 });
-  assert.deepEqual(ticksLimited.at(-1), { db: -60, label: "∞", fraction: 0 });
+  assert.deepEqual(ticksLimited.at(-1), { db: -60, label: "-∞", fraction: 0 });
 });
 
 test("effectLatencyMs and hasHighEffectDelay flag active >= 10 ms plugins only", () => {
@@ -201,4 +204,77 @@ test("effectLatencyMs and hasHighEffectDelay flag active >= 10 ms plugins only",
   assert.equal(hasHighEffectDelay({ ...fxHigh, offline: true }, raw), false);
   assert.equal(effectLatencyMs(fxHigh, { effectInfo: raw.effectInfo }), 0);
   assert.equal(hasHighEffectDelay(fxHigh, { effectInfo: raw.effectInfo }), false);
+});
+
+test("resolveStripVerticalLayout fits Audcore minimum heights without overflowing footer behind status bar", () => {
+  assert.equal(MIN_COMPACT_LOWER_HEIGHT, 96);
+  assert.equal(MIN_ROUTING_HEIGHT, 64);
+
+  // Normal height reserves MIN_ROUTING_HEIGHT (64px) for routing and keeps desired lowerHeight
+  const normal = resolveStripVerticalLayout({
+    viewportHeight: 824,
+    desiredLowerHeight: 290,
+    hasInput: true,
+    showRouting: true,
+  });
+  assert.equal(normal.compactHeight, false);
+  assert.equal(normal.effectiveLowerHeight, 290);
+  assert.equal(normal.maxLowerHeight, 687);
+  assert.equal(normal.routingHeight, 461);
+
+  // Audcore lowest height (~320px WebView -> 244px mixer): keeps 132px lower, shrinks routing to 39px, no vertical scroll
+  const audcoreMin = resolveStripVerticalLayout({
+    viewportHeight: 244,
+    desiredLowerHeight: 290,
+    hasInput: true,
+    showRouting: true,
+  });
+  assert.equal(audcoreMin.compactHeight, false);
+  assert.equal(audcoreMin.stripHeight, 244);
+  assert.equal(audcoreMin.effectiveLowerHeight, 132);
+  assert.equal(audcoreMin.routingHeight, 39);
+  assert.equal(
+    audcoreMin.chromeHeight + audcoreMin.routingHeight + audcoreMin.effectiveLowerHeight,
+    244,
+  );
+
+  // Even shorter viewport (252px WebView -> 176px mixer, or 320px @ 1.25x -> 180px): collapses routing, compacts lower cleanly
+  const compact = resolveStripVerticalLayout({
+    viewportHeight: 176,
+    desiredLowerHeight: 290,
+    hasInput: true,
+    showRouting: true,
+  });
+  assert.equal(compact.compactHeight, false);
+  assert.equal(compact.stripHeight, 176);
+  assert.equal(compact.effectiveLowerHeight, 103);
+  assert.equal(compact.routingHeight, 0);
+  assert.equal(
+    compact.chromeHeight + compact.routingHeight + compact.effectiveLowerHeight,
+    176,
+  );
+
+  // Ultra-tiny viewport below minStripHeight activates .compact-height scroll fallback
+  const tiny = resolveStripVerticalLayout({
+    viewportHeight: 24,
+    desiredLowerHeight: 290,
+    hasInput: true,
+    showRouting: true,
+  });
+  assert.equal(tiny.compactHeight, true);
+  assert.equal(tiny.stripHeight, 169);
+  assert.equal(tiny.effectiveLowerHeight, 96);
+  assert.equal(tiny.routingHeight, 0);
+
+  // Without routing or input, minStripHeight adapts accordingly
+  const noRouting = resolveStripVerticalLayout({
+    viewportHeight: 160,
+    desiredLowerHeight: 290,
+    hasInput: false,
+    showRouting: false,
+  });
+  assert.equal(noRouting.compactHeight, false);
+  assert.equal(noRouting.minStripHeight, 130);
+  assert.equal(noRouting.effectiveLowerHeight, 126);
+  assert.equal(noRouting.routingHeight, 0);
 });

@@ -36,7 +36,48 @@ with sync_playwright() as playwright:
         else None,
     )
 
+    # Start with the native A2 gain link already present in the first snapshot.
+    def linked_snapshot(route):
+        snapshot = route.fetch().json()
+        snapshot["state"]["graph"]["link_groups"] = {"A2": {"gain": True}}
+        route.fulfill(json=snapshot)
+
+    page.route("**/fixtures/resync.json", linked_snapshot)
     page.goto("http://127.0.0.1:54700/", wait_until="networkidle")
+    linked = page.locator(".channel-strip").filter(has=page.get_by_text("A2", exact=True))
+    faders = linked.locator(".channel-fader")
+    expect(faders).to_have_count(2)
+    initial = faders.evaluate_all("nodes => nodes.map(n => n.value)")
+    warning = page.locator(".history-warning")
+    expect(warning).to_be_hidden()
+    target = faders.last
+    target.scroll_into_view_if_needed()
+    box = target.bounding_box()
+    x = box["x"] + box["width"] / 2
+    y = box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    page.mouse.down()
+    try:
+        for offset in (12, 27):
+            page.mouse.move(x, y + offset, steps=4)
+            value = target.input_value()
+            assert value != initial[1]
+            expect(faders.first).to_have_value(value)
+            expect(linked.first.locator(".gain-value")).to_have_text(f"{float(value):.1f}")
+            expect(warning).to_be_hidden()
+    finally:
+        page.mouse.up()
+    page.keyboard.press("Control+z")
+    for index, before in enumerate(initial):
+        expect(faders.nth(index)).to_have_value(before)
+    page.keyboard.press("Control+y")
+    for index in range(2):
+        expect(faders.nth(index)).to_have_value(value)
+    expect(warning).to_be_hidden()
+    print("PASS: cold-loaded linked faders follow during drag and replay in one step")
+
+    page.unroute("**/fixtures/resync.json", linked_snapshot)
+    page.reload(wait_until="networkidle")
     wait_frames(page)
 
     strips = page.locator(".channel-strip")
@@ -73,14 +114,29 @@ with sync_playwright() as playwright:
     expect(music.locator(".channel-link .link-group")).to_have_text("A2")
     expect(music.locator(".channel-shortcut .shortcut-mods")).to_have_text("Ctrl")
     expect(music.locator(".channel-shortcut .shortcut-key")).to_have_text("B")
-    expect(music.locator(".record-button svg")).to_have_count(1)
+    expect(music.locator(".record-button > svg")).to_have_count(1)
     expect(music.locator(".record-button .rec-group")).to_have_text("B")
     rec_mark = music.locator(".record-button .tap-marker")
-    send_mark = music.locator(".send-row .tap-marker").first
-    expect(rec_mark).to_have_text("I")
-    expect(send_mark).to_have_text("E")
-    assert rec_mark.bounding_box()["width"] == send_mark.bounding_box()["width"]
+    expect(rec_mark).to_have_attribute("data-tap", "I")
+    expect(rec_mark.locator("svg")).to_have_count(1)
     assert rec_mark.bounding_box()["x"] < music.locator(".rec-group").bounding_box()["x"]
+    expect(music.locator(".send-row .send-name .tap-marker")).to_have_count(0)
+    send_switch = music.locator(".send-row .send-enable").first
+    expect(send_switch).to_have_attribute("data-tap", "E")
+    expect(send_switch.locator("svg")).to_have_count(1)
+    # Disabled normal tap switch uses muted gray for both its outline and I/E glyph in dark and light themes
+    send_switch.click()
+    wait_frames(page)
+    for theme in ("dark", "light"):
+        page.evaluate(f"audcore.appearance.setTheme('{theme}')")
+        wait_frames(page)
+        colors = send_switch.evaluate(
+            "e => ({ color: getComputedStyle(e).color, border: getComputedStyle(e).borderTopColor })"
+        )
+        assert colors["color"] == colors["border"], f"{theme}: {colors}"
+    page.evaluate("audcore.appearance.setTheme('dark')")
+    page.get_by_role("button", name="Undo", exact=True).click()
+    wait_frames(page)
     expect(music.locator(".mute-button svg")).to_have_count(1)
     for sel in (
         ".fx-bypass-button",
@@ -99,10 +155,12 @@ with sync_playwright() as playwright:
     fx_btn = music.locator(".fx-bypass-button")
     expect(fx_btn).to_have_attribute("aria-pressed", "true")
     expect(music.locator(".fx-list.fx-bypassed")).to_have_count(0)
+    assert fx_btn.evaluate("e => getComputedStyle(e, '::after').content") in ("none", "normal")
     fx_btn.click()
     wait_frames(page)
     expect(fx_btn).to_have_attribute("aria-pressed", "false")
     expect(music.locator(".fx-list.fx-bypassed")).to_have_count(1)
+    assert fx_btn.evaluate("e => getComputedStyle(e, '::after').content") == '""'
 
     phase_btn = music.locator(".phase-button")
     expect(phase_btn).to_have_attribute("aria-pressed", "false")
@@ -203,7 +261,7 @@ with sync_playwright() as playwright:
     send_h_before = music.locator(".send-list").bounding_box()["height"]
     ratio_before = fx_h_before / send_h_before
     ticks_before = music.locator(".fader-marks .fader-tick").all_inner_texts()
-    assert ticks_before[0] == "12" and ticks_before[-1] == "∞"
+    assert ticks_before[0] == "+12" and ticks_before[-1] == "-∞"
 
     div_box = music.locator(".lower-divider").bounding_box()
     # Drag down by 80px -> drops FX & Solo while keeping Phase/Link/Shortcut/REC
@@ -358,12 +416,55 @@ with sync_playwright() as playwright:
     page.mouse.up()
     wait_frames(page)
 
-    # Short viewport where #mixer clientHeight is ~264px activates .compact-height so footer isn't clipped
-    page.set_viewport_size({"width": 1280, "height": 248})
-    wait_frames(page)
-    mixer_ch = page.locator("#mixer").evaluate("e => e.clientHeight")
-    if 260 <= mixer_ch < 270:
-        expect(page.locator(".mixer.compact-height")).to_have_count(1)
+    # Low-height viewports (Audcore lowest ~320px WebView height, 252px ultra-short, and 320px at 1.25x scale)
+    # must keep every track name (.channel-footer) fully visible above #shortcut-help with zero overlap or vertical scroll.
+    for test_height, test_scale in ((320, 1.0), (252, 1.0), (320, 1.25)):
+        page.evaluate("s => audcore.appearance.setScale(s)", test_scale)
+        page.set_viewport_size({"width": 1280, "height": test_height})
+        wait_frames(page)
+        low_check = page.evaluate(
+            """() => {
+                const mixer = document.querySelector('#mixer');
+                const statusBar = document.querySelector('#shortcut-help').getBoundingClientRect();
+                const strip = document.querySelector('.channel-strip');
+                const footer = strip.querySelector('.channel-footer').getBoundingClientRect();
+                const gainUnit = strip.querySelector('.gain-unit').getBoundingClientRect();
+                const mute = strip.querySelector('.mute-button').getBoundingClientRect();
+                return {
+                    compact: mixer.classList.contains('compact-height'),
+                    scrollHeight: mixer.scrollHeight,
+                    clientHeight: mixer.clientHeight,
+                    footerTop: footer.top,
+                    footerBottom: footer.bottom,
+                    footerHeight: footer.height,
+                    statusTop: statusBar.top,
+                    gainUnitBottom: gainUnit.bottom,
+                    muteTop: mute.top,
+                    hitAtFooterCenter: Boolean(
+                        document.elementFromPoint(
+                            footer.left + footer.width / 2,
+                            footer.top + footer.height / 2,
+                        )?.closest('.channel-footer'),
+                    ),
+                };
+            }"""
+        )
+        assert not low_check["compact"], (
+            f"height={test_height} scale={test_scale} should fit without compact-height fallback: {low_check}"
+        )
+        assert low_check["scrollHeight"] <= low_check["clientHeight"] + 1, (
+            f"height={test_height} scale={test_scale} must not overflow mixer vertically: {low_check}"
+        )
+        assert low_check["footerBottom"] <= low_check["statusTop"] + 0.5, (
+            f"status bar must not cover track name at height={test_height} scale={test_scale}: {low_check}"
+        )
+        assert low_check["hitAtFooterCenter"], (
+            f"track name footer must be directly clickable/uncovered at height={test_height} scale={test_scale}: {low_check}"
+        )
+        assert low_check["gainUnitBottom"] <= low_check["muteTop"] + 0.5, (
+            f"dB readout must not overlap mute icon at height={test_height} scale={test_scale}: {low_check}"
+        )
+    page.evaluate("audcore.appearance.setScale(1)")
     page.set_viewport_size({"width": 1280, "height": 900})
     wait_frames(page)
 
@@ -460,10 +561,26 @@ with sync_playwright() as playwright:
     page.mouse.move(sbox["x"] + sbox["width"] * 0.25, sbox["y"] + sbox["height"] / 2)
     wait_frames(page)
     assert float(music_send.locator(".send-level").evaluate("e => getComputedStyle(e).opacity")) == 0
-    # Right-half hover reveals send-level
+    # Right-half hover reveals send-level and constrains send-name to actual text width
     page.mouse.move(sbox["x"] + sbox["width"] * 0.75, sbox["y"] + sbox["height"] / 2)
     wait_frames(page)
     assert float(music_send.locator(".send-level").evaluate("e => getComputedStyle(e).opacity")) == 1
+    name_box_neg = music_send.locator(".send-name").bounding_box()
+    text_box_neg = music_send.locator(".send-level-text").bounding_box()
+    assert name_box_neg["x"] + name_box_neg["width"] < text_box_neg["x"], (name_box_neg, text_box_neg)
+    # Shorter "0.0 dB" text yields a wider .send-name than "-30.0 dB"
+    music_send.locator(".send-level").click()
+    inp = music_send.locator(".send-level-input")
+    inp.fill("0")
+    inp.press("Enter")
+    wait_frames(page)
+    sbox = music_send.bounding_box()
+    page.mouse.move(sbox["x"] + sbox["width"] * 0.75, sbox["y"] + sbox["height"] / 2)
+    wait_frames(page)
+    name_box_zero = music_send.locator(".send-name").bounding_box()
+    text_box_zero = music_send.locator(".send-level-text").bounding_box()
+    assert name_box_zero["x"] + name_box_zero["width"] < text_box_zero["x"], (name_box_zero, text_box_zero)
+    assert name_box_zero["width"] > name_box_neg["width"], (name_box_zero, name_box_neg)
     fx_box = music.locator(".effect-row").first.bounding_box()
     assert abs(fx_box["x"] - sbox["x"]) < 1 and abs(fx_box["width"] - sbox["width"]) < 1
     expect(music_send.locator(".send-level")).to_have_css("background-color", "rgba(0, 0, 0, 0)")

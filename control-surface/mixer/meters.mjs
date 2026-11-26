@@ -3,7 +3,7 @@ export const PEAK_HOLD_MS = 650;
 export const PEAK_DECAY_PER_SEC = 24 / 72; // 24 dB/s across the default -60..+12 dB meter span
 
 export function smoothRms(previous, target, elapsedMs) {
-  const timeConstant = target > previous ? 100 : 350;
+  const timeConstant = target > previous ? 10 : 350;
   return target + (previous - target) * Math.exp(-Math.max(0, elapsedMs) / timeConstant);
 }
 

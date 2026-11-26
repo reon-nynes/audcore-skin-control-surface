@@ -1,4 +1,5 @@
 """Browser checks for mixer edge slots, bypass painting and surface undo/redo."""
+import re
 from playwright.sync_api import sync_playwright, expect
 
 with sync_playwright() as playwright:
@@ -79,9 +80,25 @@ with sync_playwright() as playwright:
     page.wait_for_function('previewHost.calls.some(c => c.method === "history.endEdit")')
     assert page.evaluate('previewHost.calls.filter(c => c.method === "history.beginEdit").length') == 1
     assert page.evaluate('previewHost.calls.filter(c => c.method === "channel.setSendEnabled").length') == 1
-    # Build 4317 exposes no online/offline setter. Ctrl+click must not change bypass.
+    # Build 4405 exposes effect.setOffline: Ctrl+click toggles offline without changing bypass.
+    first_row = strip.locator(".effect-row").first
+    expect(first_row).not_to_have_class(re.compile(r"\boffline\b"))
     first.click(modifiers=["Control"])
+    expect(first_row).to_have_class(re.compile(r"\boffline\b"))
     expect(first).to_have_attribute("aria-pressed", "true")
+    # Plain click on an offline FX dot must not toggle bypass.
+    first.click()
+    expect(first).to_have_attribute("aria-pressed", "true")
+    expect(first_row).to_have_class(re.compile(r"\boffline\b"))
+    # Ctrl+click again re-enables the offline FX.
+    first.click(modifiers=["Control"])
+    expect(first_row).not_to_have_class(re.compile(r"\boffline\b"))
+    expect(first).to_have_attribute("aria-pressed", "true")
+    # Undo both offline toggles, then verify original bypass paint undo/redo.
+    page.keyboard.press("Control+z")
+    expect(first_row).to_have_class(re.compile(r"\boffline\b"))
+    page.keyboard.press("Control+z")
+    expect(first_row).not_to_have_class(re.compile(r"\boffline\b"))
     page.keyboard.press("Control+z")
     expect(first).to_have_attribute("aria-pressed", "false")
     expect(send).to_have_attribute("aria-pressed", "true")

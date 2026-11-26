@@ -90,12 +90,17 @@ with sync_playwright() as playwright:
         overflow = strips.nth(idx).locator(".send-list").evaluate("e => e.scrollHeight - e.clientHeight")
         assert overflow == 0, f"strip {idx} send-list must not overflow vertically, got {overflow}px"
 
-    # Toggle sidechain send off -> gray send icon, FX sidechain icon loses .connected
+    # Toggle sidechain send off -> gray send icon with disconnected arrow, FX sidechain icon loses .connected
+    expect(sc_enable.locator(".sc-arrow-on")).to_be_visible()
+    expect(sc_enable.locator(".sc-arrow-off")).to_be_hidden()
     sc_enable.click()
     wait_frames(page)
     expect(sc_enable).to_have_class("effect-dot send-enable sidechain-send bypassed")
+    expect(sc_enable.locator(".sc-arrow-on")).to_be_hidden()
+    expect(sc_enable.locator(".sc-arrow-off")).to_be_visible()
     expect(yi_row.locator(".effect-sidechain.connected")).to_have_count(0)
     expect(yi_row.locator(".effect-sidechain")).to_have_count(1)
+    expect(yi_row.locator(".effect-sidechain .sc-arrow-off")).to_be_visible()
 
     # Hovering YI FX row while sidechain send is disabled -> shows dashed disabled stem
     yi_row.hover()

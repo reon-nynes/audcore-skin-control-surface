@@ -88,14 +88,29 @@ test("loads the matching skin SVGs once and keeps the colorful Audcore mark loca
   assert.ok(
     !requested.includes("mixer.svg") &&
       !requested.includes("close.svg") &&
-      !requested.includes("sidechain.svg"),
+      !requested.includes("sidechain.svg") &&
+      !requested.includes("sidechainI.svg") &&
+      !requested.includes("sidechainE.svg") &&
+      !requested.includes("tapI.svg") &&
+      !requested.includes("tapE.svg"),
   );
   assert.equal(icons.icon("close").children[0].attrs.d, "m6 6 12 12M6 18 18 6");
-  assert.ok(
-    icons.icon("sidechain").children[0].attrs.d &&
-      icons.icon("sidechain").children[0].attrs.d !==
-        icons.icon("__unknown_icon__").children[0].attrs.d,
-  );
+  const fallbackPath = icons.icon("__unknown_icon__").children[0].attrs.d;
+  const inlinePaths = new Set();
+  for (const name of ["sidechain", "sidechainI", "sidechainE", "tapI", "tapE"]) {
+    const svg = icons.icon(name);
+    const d = svg.children[0].attrs.d;
+    assert.ok(d && d !== fallbackPath, name);
+    inlinePaths.add(d);
+    if (name.startsWith("sidechain")) {
+      assert.deepEqual(
+        svg.children.slice(1).map((c) => c.attrs.class),
+        ["sc-arrow-on", "sc-arrow-off"],
+        name,
+      );
+    }
+  }
+  assert.equal(inlinePaths.size, 5);
   assert.equal(
     icons.icon("undo").children[0].attrs.d,
     "M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6",

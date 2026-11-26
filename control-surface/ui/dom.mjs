@@ -74,14 +74,41 @@ const paths = {
   grip: "M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01",
   undo: "M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6",
   resize: "m10 21 11-11M16 21l5-5",
-  sidechain: "M3 5h5a5 5 0 0 1 5 5v2h8m-5-5 5 5-5 5M3 19h7",
+  sidechain: "M11.8 1V5M8.8 5H14.8V11H8.8ZM11.8 11V15",
+  sidechainI:
+    "M12.2 0.5V2.2M9.4 2.2H15V7.6H9.4ZM12.2 7.6V15.5M1.6 9.5H6M3.8 9.5V14.9M1.6 14.9H6",
+  sidechainE:
+    "M12.2 0.5V8.4M9.4 8.4H15V13.8H9.4ZM12.2 13.8V15.5M6 1H1.8V7H6M1.8 4H5.3",
+  tapI: "M3.2 2.5H8.8M6 2.5V9.5M3.2 9.5H8.8",
+  tapE: "M8.6 2.5H3.8V9.5H8.6M3.8 6H7.8",
+};
+const sidechainArrows = {
+  sidechain: [
+    "M1 8H7.9M5.4 5.5L8.1 8L5.4 10.5",
+    "M0.8 8H5.1M3.1 5.7L5.3 8L3.1 10.3",
+  ],
+  sidechainI: [
+    "M1 4.9H8.4M6 2.9L8.6 4.9L6 6.9",
+    "M1 4.9H5.6M3.6 2.9L5.8 4.9L3.6 6.9",
+  ],
+  sidechainE: [
+    "M1 11.1H8.4M6 9.1L8.6 11.1L6 13.1",
+    "M1 11.1H5.6M3.6 9.1L5.8 11.1L3.6 13.1",
+  ],
 };
 const svgNamespace = "http://www.w3.org/2000/svg";
 const assetIcons = new Map();
-// Close and sidechain stay inline; the colorful Audcore menu mark is always inline.
-const assetNames = Object.keys(paths).filter(
-  (name) => name !== "close" && name !== "recLabel" && name !== "sidechain",
-);
+const inlineIcons = new Set([
+  "close",
+  "recLabel",
+  "sidechain",
+  "sidechainI",
+  "sidechainE",
+  "tapI",
+  "tapE",
+]);
+// Close, sidechain, and tap glyphs stay inline; the colorful Audcore menu mark is always inline.
+const assetNames = Object.keys(paths).filter((name) => !inlineIcons.has(name));
 const pathAttributes = new Set([
   "d",
   "fill",
@@ -157,8 +184,16 @@ export function icon(name) {
     return svg;
   }
   const svg = document.createElementNS(svgNamespace, "svg");
+  const viewBox =
+    name === "recLabel"
+      ? "0 0 40 20"
+      : name.startsWith("sidechain")
+        ? "0 0 16 16"
+        : name.startsWith("tap")
+          ? "0 0 12 12"
+          : "0 0 24 24";
   for (const [k, v] of Object.entries({
-    viewBox: name === "recLabel" ? "0 0 40 20" : "0 0 24 24",
+    viewBox,
     width: 20,
     height: 20,
     fill: "none",
@@ -202,9 +237,25 @@ export function icon(name) {
   }
   path.setAttribute("d", paths[name] || paths.settings);
   if (name === "sidechain") {
-    svg.setAttribute("stroke-width", "2.8");
+    svg.setAttribute("stroke-width", "1.5");
+  } else if (name === "sidechainI" || name === "sidechainE") {
+    svg.setAttribute("stroke-width", "1.35");
+  } else if (name === "tapI" || name === "tapE") {
+    svg.setAttribute("stroke-width", "1.5");
   }
   svg.append(path);
+  if (sidechainArrows[name]) {
+    const [onD, offD] = sidechainArrows[name];
+    for (const [cls, d] of [
+      ["sc-arrow-on", onD],
+      ["sc-arrow-off", offD],
+    ]) {
+      const arrow = document.createElementNS(svg.namespaceURI, "path");
+      arrow.setAttribute("class", cls);
+      arrow.setAttribute("d", d);
+      svg.append(arrow);
+    }
+  }
   if (name === "mute") {
     const center = document.createElementNS(svg.namespaceURI, "circle");
     for (const [key, value] of Object.entries({

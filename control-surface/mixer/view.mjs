@@ -31,9 +31,9 @@ import {
 import {
   MIN_LOWER_HEIGHT,
   DEFAULT_LOWER_HEIGHT,
-  MAX_LOWER_HEIGHT,
   TOOL_ORDER,
   resolveChannelControls,
+  resolveStripVerticalLayout,
   visibleToolButtons,
   faderScaleTicks,
   effectLatencyMs,
@@ -209,6 +209,7 @@ export function mountMixer(
   let disposed = false,
     gesture = false,
     liveEdit,
+    activeFader,
     lastFaderTap = null,
     suppressFaderDblclickUntil = 0;
   const safe = (action) => {
@@ -315,10 +316,23 @@ export function mountMixer(
   }
   const bypassDots = new WeakMap();
   let paint;
-  function bindBypass(node, target, current, apply) {
-    bypassDots.set(node, { ...target, apply });
+  function bindBypass(
+    node,
+    target,
+    current,
+    apply,
+    { offline = false, toggleOffline } = {},
+  ) {
+    bypassDots.set(node, { ...target, apply, offline });
     node.onclick = (event) => {
-      if (event.ctrlKey && target.id.startsWith("fx:")) return;
+      if (event.ctrlKey && !event.altKey && target.id.startsWith("fx:")) {
+        event.preventDefault();
+        event.stopPropagation();
+        if (toggleOffline)
+          safe(() => runHistoryEdit((edit) => toggleOffline(edit)));
+        return;
+      }
+      if (offline) return;
       // Mouse clicks are handled on pointerdown/up. Keep keyboard and touch activation.
       if (!event.detail || ["touch", "pen"].includes(event.pointerType))
         safe(() => runHistoryEdit((edit) => apply(!current, edit)));
@@ -330,6 +344,7 @@ export function mountMixer(
         event.altKey ||
         (event.ctrlKey && target.id.startsWith("fx:")) ||
         node.disabled ||
+        offline ||
         paint ||
         gesture ||
         dragging
@@ -351,6 +366,7 @@ export function mountMixer(
         if (
           !entry ||
           dot.disabled ||
+          entry.offline ||
           entry.channel !== channel ||
           seen.has(entry.id)
         )
@@ -524,18 +540,13 @@ export function mountMixer(
       node.addEventListener("pointercancel", end);
     };
   }
-  function getMaxLowerHeight(controlsConfig, showRouting = true) {
-    const stripHeight =
-      root.clientHeight < 270 ? 270 : Math.max(270, root.clientHeight);
-    const chromeHeight =
-      (controlsConfig.input ? 34 : 0) + 34 + (showRouting ? 5 : 0);
-    return Math.max(
-      MIN_LOWER_HEIGHT,
-      Math.min(
-        MAX_LOWER_HEIGHT,
-        Math.round(stripHeight - chromeHeight - (showRouting ? 64 : 0)),
-      ),
-    );
+  function getVerticalLayout(controlsConfig, showRouting = true) {
+    return resolveStripVerticalLayout({
+      viewportHeight: root.clientHeight,
+      desiredLowerHeight: getProject().mixer?.lowerHeight ?? DEFAULT_LOWER_HEIGHT,
+      hasInput: controlsConfig.input,
+      showRouting,
+    });
   }
   function syncLowerLayout(lowerHeightPx, faderMaxDb, forceHeight = false) {
     for (const entry of controls.values()) {
@@ -574,25 +585,28 @@ export function mountMixer(
         mixer: {
           fxRatio: p.mixer?.fxRatio ?? 0.72,
           ...p.mixer,
-          lowerHeight: Math.round(lowerHeight),
+          lowerHeight: Math.max(MIN_LOWER_HEIGHT, Math.round(lowerHeight)),
         },
       }));
     };
     node.onkeydown = (e) => {
       if (!["ArrowUp", "ArrowDown", "Home", "End"].includes(e.key)) return;
       e.preventDefault();
-      const maxH = getMaxLowerHeight(controlsConfig, true);
+      const { minLowerHeight: minH, maxLowerHeight: maxH } = getVerticalLayout(
+        controlsConfig,
+        true,
+      );
       const cur = Math.max(
-        MIN_LOWER_HEIGHT,
+        minH,
         Math.min(maxH, getProject().mixer?.lowerHeight ?? DEFAULT_LOWER_HEIGHT),
       );
       const next =
         e.key === "Home"
-          ? MIN_LOWER_HEIGHT
+          ? minH
           : e.key === "End"
             ? maxH
             : Math.max(
-                MIN_LOWER_HEIGHT,
+                minH,
                 Math.min(maxH, cur + (e.key === "ArrowUp" ? 12 : -12)),
               );
       save(next);
@@ -604,10 +618,13 @@ export function mountMixer(
       e.stopPropagation();
       gesture = true;
       const scale = surfaceScale(root),
-        maxH = getMaxLowerHeight(controlsConfig, true),
+        { minLowerHeight: minH, maxLowerHeight: maxH } = getVerticalLayout(
+          controlsConfig,
+          true,
+        ),
         start = e.clientY,
         initial = Math.max(
-          MIN_LOWER_HEIGHT,
+          minH,
           Math.min(
             maxH,
             getProject().mixer?.lowerHeight ?? DEFAULT_LOWER_HEIGHT,
@@ -618,7 +635,7 @@ export function mountMixer(
       const move = (ev) => {
         nextHeight = Math.round(
           Math.max(
-            MIN_LOWER_HEIGHT,
+            minH,
             Math.min(maxH, initial + (start - ev.clientY) / scale),
           ),
         );
@@ -641,10 +658,20 @@ export function mountMixer(
   }
   function positionMark(tap) {
     const text = tapMarker(tap);
-    return text ? el("span", { class: "tap-marker", text }) : null;
+    return text
+      ? el(
+          "span",
+          {
+            class: "tap-marker",
+            "data-tap": text,
+            "aria-hidden": "true",
+          },
+          icon(`tap${text}`),
+        )
+      : null;
   }
   let cancelSendEntry, entryValid;
-  function bindSendLevel(node, row, c, s, sendMaxDb = 6) {
+  function bindSendLevel(node, levelText, row, c, s, sendMaxDb = 6) {
     const target = {
       channel: c.id,
       send: s.discriminator,
@@ -663,10 +690,17 @@ export function mountMixer(
         `${(sendLevelFillFraction(db, sendMaxDb) * 100).toFixed(2)}%`,
       );
     };
+    const syncLevelWidth = () => {
+      const scale = surfaceScale(root);
+      const measured = levelText.getBoundingClientRect().width / scale;
+      const width = measured > 0 ? Math.ceil(measured) : levelText.offsetWidth;
+      if (width > 0) row.style.setProperty("--send-level-width", `${width}px`);
+    };
     syncFill(value);
     const write = (next) => {
       value = Math.round(Math.max(-60, Math.min(sendMaxDb, next)) * 10) / 10;
-      node.textContent = `${value.toFixed(1)} dB`;
+      levelText.textContent = `${value.toFixed(1)} dB`;
+      syncLevelWidth();
       syncFill(value);
       const db = value;
       liveEdit
@@ -676,10 +710,12 @@ export function mountMixer(
         )
         ?.catch(() => {});
     };
+    node.onfocus = syncLevelWidth;
     node.onpointerdown = (e) => {
       if (e.button !== 0) return;
       e.preventDefault();
       e.stopPropagation();
+      syncLevelWidth();
       dragged = false;
       const start = e.clientX,
         initial = value,
@@ -795,15 +831,18 @@ export function mountMixer(
       if (event.key.startsWith("Arrow")) end();
     };
     node.onblur = end;
+    return syncLevelWidth;
   }
-  function begin() {
+  function begin(faderId) {
     if (gesture) return;
     gesture = true;
+    activeFader = faderId;
     liveEdit = beginHistoryGesture();
   }
   function end() {
     if (!liveEdit) return;
     gesture = false;
+    activeFader = undefined;
     const group = liveEdit;
     liveEdit = undefined;
     const done = group.finish();
@@ -811,6 +850,23 @@ export function mountMixer(
   }
   function render() {
     if (entryValid && !entryValid()) cancelSendEntry();
+    if (!disposed && activeFader !== undefined) {
+      // Preserve the dragged input and its pointer capture. Audcore publishes
+      // linked gains separately and owns the actual value of each peer.
+      const state = store.getState();
+      if (state.ready) {
+        const { faderMaxDb } = resolveChannelControls(state.raw);
+        for (const [id, { fader, gain, syncThumb }] of controls) {
+          const channel = state.channels.get(id);
+          if (id === activeFader || !channel) continue;
+          const value = Math.min(channel.gainDb, faderMaxDb);
+          fader.value = String(value);
+          syncThumb(value, faderMaxDb);
+          gain.textContent = value.toFixed(1);
+        }
+      }
+      return;
+    }
     if (
       disposed ||
       holdingClickTarget() ||
@@ -824,23 +880,16 @@ export function mountMixer(
       p = getProject(),
       controlsConfig = resolveChannelControls(state.raw),
       showRouting = controlsConfig.effects || controlsConfig.sends,
-      stripHeight =
-        root.clientHeight < 270 ? 270 : Math.max(270, root.clientHeight),
-      chromeHeight =
-        (controlsConfig.input ? 34 : 0) + 34 + (showRouting ? 5 : 0),
-      maxLowerHeight = getMaxLowerHeight(controlsConfig, showRouting),
-      desiredLowerHeight = p.mixer?.lowerHeight ?? DEFAULT_LOWER_HEIGHT,
-      effectiveLowerHeight = showRouting
-        ? Math.round(
-            Math.max(
-              MIN_LOWER_HEIGHT,
-              Math.min(maxLowerHeight, desiredLowerHeight),
-            ),
-          )
-        : Math.max(MIN_LOWER_HEIGHT, stripHeight - chromeHeight),
-      routingHeight = showRouting
-        ? Math.max(64, stripHeight - chromeHeight - effectiveLowerHeight)
-        : 0,
+      layout = getVerticalLayout(controlsConfig, showRouting),
+      {
+        stripHeight,
+        minStripHeight,
+        compactHeight,
+        minLowerHeight,
+        maxLowerHeight,
+        effectiveLowerHeight,
+        routingHeight,
+      } = layout,
       // The flex wrappers clip spare rows without making them scrollable.
       routingBudget = Math.max(64, stripHeight),
       fxRatio = p.mixer?.fxRatio ?? 0.72,
@@ -980,12 +1029,14 @@ export function mountMixer(
               "data-effect-uuid": effect.instance,
               "data-has-sidechain": String(acceptsSc),
             }),
+            canToggleOffline = !!adapter.capabilities?.effectOffline,
             dot = el("button", {
               class: `effect-dot${effect.bypass ? " bypassed" : ""}`,
               title: t("{name} bypass", { name: effect.name }),
               "aria-label": t("{name} bypass", { name: effect.name }),
               "aria-pressed": effect.bypass,
-              disabled: effect.offline,
+              disabled: effect.offline && !canToggleOffline,
+              "data-can-offline": canToggleOffline ? "true" : undefined,
             });
           bindBypass(
             dot,
@@ -1005,6 +1056,25 @@ export function mountMixer(
                 value,
               };
               return edit.operation(op);
+            },
+            {
+              offline: effect.offline,
+              toggleOffline: canToggleOffline
+                ? (edit) => {
+                    const latest = store
+                      .getState()
+                      .channels.get(c.id)
+                      ?.effects.find((e) => e.instance === instance);
+                    if (!latest) return;
+                    return edit.operation({
+                      id: "mixer",
+                      kind: "effect.offline",
+                      channel: c.id,
+                      instance,
+                      value: !latest.offline,
+                    });
+                  }
+                : undefined,
             },
           );
           const name = el("button", {
@@ -1215,6 +1285,7 @@ export function mountMixer(
           s.label ||
           s.targetChannelId;
         const isSidechain = s.identity?.dest?.kind === "sidechain";
+        const tapText = tapMarker(s.tap);
         const row = el("div", {
           class: `send-row${s.enabled ? "" : " inactive"}`,
           "data-drop-kind": "send",
@@ -1233,8 +1304,13 @@ export function mountMixer(
             title: t("{name} enabled", { name }),
             "aria-label": t("{name} enabled", { name }),
             "aria-pressed": s.enabled,
+            ...(tapText ? { "data-tap": tapText } : {}),
           },
-          isSidechain ? icon("sidechain") : undefined,
+          isSidechain
+            ? icon(tapText ? `sidechain${tapText}` : "sidechain")
+            : tapText
+              ? icon(`tap${tapText}`)
+              : undefined,
         );
         bindBypass(
           enable,
@@ -1259,8 +1335,9 @@ export function mountMixer(
         );
         const label = el("button", {
           class: "send-name",
+          text: name,
           title: name,
-        }, [positionMark(s.tap), name]);
+        });
         label.onclick = () => {
           const bounds = label.getBoundingClientRect();
           safe(() =>
@@ -1279,13 +1356,27 @@ export function mountMixer(
           order: sendOrder,
         });
         const clampedSendDb = Math.min(s.levelDb, controlsConfig.sendMaxDb);
-        const level = el("button", {
-          class: "send-level",
+        const levelText = el("span", {
+          class: "send-level-text",
           text: `${clampedSendDb.toFixed(1)} dB`,
-          title: t("Send level (dB)"),
-          "aria-label": t("{name} send level (dB)", { name }),
         });
-        bindSendLevel(level, row, c, s, controlsConfig.sendMaxDb);
+        const level = el(
+          "button",
+          {
+            class: "send-level",
+            title: t("Send level (dB)"),
+            "aria-label": t("{name} send level (dB)", { name }),
+          },
+          levelText,
+        );
+        const syncLevelWidth = bindSendLevel(
+          level,
+          levelText,
+          row,
+          c,
+          s,
+          controlsConfig.sendMaxDb,
+        );
         row.append(enable, label, level);
         if (sendSlots[slot + 1] || slot === lastSendSlot)
           bindInsert(
@@ -1302,10 +1393,9 @@ export function mountMixer(
         });
         const levelHover = (e) => {
           const bounds = row.getBoundingClientRect();
-          row.classList.toggle(
-            "level-hover",
-            e.clientX >= bounds.left + bounds.width / 2,
-          );
+          const hovered = e.clientX >= bounds.left + bounds.width / 2;
+          if (hovered) syncLevelWidth();
+          row.classList.toggle("level-hover", hovered);
         };
         row.addEventListener("pointermove", levelHover);
         row.addEventListener("pointerenter", levelHover);
@@ -1347,7 +1437,7 @@ export function mountMixer(
           tabIndex: 0,
           "aria-label": t("Fader area divider"),
           "aria-orientation": "horizontal",
-          "aria-valuemin": MIN_LOWER_HEIGHT,
+          "aria-valuemin": minLowerHeight,
           "aria-valuemax": maxLowerHeight,
           "aria-valuenow": effectiveLowerHeight,
         });
@@ -1369,8 +1459,31 @@ export function mountMixer(
         value: clampedGain,
         "aria-label": t("{name} gain (dB)", { name: c.name }),
       });
+      const thumb = el(
+        "div",
+        { class: "fader-thumb", "aria-hidden": "true" },
+        [
+          el("div", { class: "fader-blur-outer" }),
+          el("div", { class: "fader-blur-mid" }),
+          el("div", { class: "fader-blur-core" }),
+          el("div", { class: "fader-thumb-grip" }),
+        ],
+      );
+      const thumbTrack = el(
+        "div",
+        { class: "fader-thumb-track", "aria-hidden": "true" },
+        thumb,
+      );
+      const syncThumb = (value, maxDb = controlsConfig.faderMaxDb) => {
+        const span = maxDb + 60;
+        const fraction =
+          span > 0 ? Math.max(0, Math.min(1, (value + 60) / span)) : 0;
+        thumb.style.setProperty("--fader-pos", fraction.toFixed(5));
+      };
+      syncThumb(clampedGain, controlsConfig.faderMaxDb);
       const resetFader = () => {
         fader.value = "0";
+        syncThumb(0, controlsConfig.faderMaxDb);
         gain.textContent = "0.0";
         send({ kind: "channel.gain", channel: c.id, value: 0 });
       };
@@ -1397,20 +1510,21 @@ export function mountMixer(
           x: e.clientX,
           y: e.clientY,
         };
-        begin();
+        begin(c.id);
       };
       fader.onpointerup = end;
       fader.onpointercancel = end;
       fader.onlostpointercapture = end;
       fader.onblur = end;
       fader.onkeydown = (e) => {
-        if (/^(Arrow|Home|End|Page)/.test(e.key)) begin();
+        if (/^(Arrow|Home|End|Page)/.test(e.key)) begin(c.id);
       };
       fader.onkeyup = (e) => {
         if (/^(Arrow|Home|End|Page)/.test(e.key)) end();
       };
       fader.oninput = () => {
         const value = Number(fader.value);
+        syncThumb(value, controlsConfig.faderMaxDb);
         gain.textContent = value.toFixed(1);
         const op = { id: "mixer", kind: "channel.gain", channel: c.id, value };
         if (liveEdit)
@@ -1638,7 +1752,7 @@ export function mountMixer(
           },
         ),
       ]);
-      lower.append(clip, rail, fader, marks, gain, db, buttons);
+      lower.append(clip, rail, thumbTrack, fader, marks, gain, db, buttons);
       const footer = el("button", {
         class: "channel-footer",
         text: `${c.icon} ${c.name}`,
@@ -1665,6 +1779,7 @@ export function mountMixer(
       root.append(strip);
       controls.set(c.id, {
         fader,
+        syncThumb,
         gain,
         lanes,
         clip,
@@ -1677,9 +1792,10 @@ export function mountMixer(
       "--fx-split",
       `${100 * (p.mixer?.fxRatio ?? 0.72)}%`,
     );
+    root.style.setProperty("--min-strip-height", `${minStripHeight}px`);
     root.style.setProperty("--lower-height", `${effectiveLowerHeight}px`);
     root.classList.toggle("empty", shown.length === 0);
-    root.classList.toggle("compact-height", root.clientHeight < 270);
+    root.classList.toggle("compact-height", compactHeight);
     syncLowerLayout(effectiveLowerHeight, controlsConfig.faderMaxDb, showRouting);
     paintMeters();
     routingOverlay.refresh();

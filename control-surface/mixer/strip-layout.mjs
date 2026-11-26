@@ -1,6 +1,69 @@
 export const MIN_LOWER_HEIGHT = 132;
+export const MIN_COMPACT_LOWER_HEIGHT = 96;
+export const MIN_ROUTING_HEIGHT = 64;
 export const DEFAULT_LOWER_HEIGHT = 290;
 export const MAX_LOWER_HEIGHT = 10000;
+
+export function resolveStripVerticalLayout({
+  viewportHeight = 0,
+  desiredLowerHeight = DEFAULT_LOWER_HEIGHT,
+  hasInput = true,
+  showRouting = true,
+} = {}) {
+  const chromeHeight = (hasInput ? 34 : 0) + 34 + (showRouting ? 5 : 0);
+  const minStripHeight = chromeHeight + MIN_COMPACT_LOWER_HEIGHT;
+  const hasViewport = Number.isFinite(viewportHeight) && viewportHeight > 0;
+  const compactHeight = hasViewport && viewportHeight < minStripHeight;
+  const stripHeight = hasViewport
+    ? Math.max(minStripHeight, viewportHeight)
+    : Math.max(
+        270,
+        chromeHeight +
+          MIN_LOWER_HEIGHT +
+          (showRouting ? MIN_ROUTING_HEIGHT : 0),
+      );
+  const availableLowerHeight = Math.max(
+    MIN_COMPACT_LOWER_HEIGHT,
+    Math.min(MAX_LOWER_HEIGHT, Math.round(stripHeight - chromeHeight)),
+  );
+  if (!showRouting) {
+    return {
+      chromeHeight,
+      minStripHeight,
+      stripHeight,
+      compactHeight,
+      minLowerHeight: Math.min(MIN_LOWER_HEIGHT, availableLowerHeight),
+      maxLowerHeight: availableLowerHeight,
+      effectiveLowerHeight: availableLowerHeight,
+      routingHeight: 0,
+    };
+  }
+  const minLowerHeight = Math.min(MIN_LOWER_HEIGHT, availableLowerHeight);
+  const maxLowerHeight = Math.max(
+    minLowerHeight,
+    Math.min(
+      MAX_LOWER_HEIGHT,
+      Math.round(stripHeight - chromeHeight - MIN_ROUTING_HEIGHT),
+    ),
+  );
+  const effectiveLowerHeight = Math.round(
+    Math.max(minLowerHeight, Math.min(maxLowerHeight, desiredLowerHeight)),
+  );
+  const routingHeight = Math.max(
+    0,
+    stripHeight - chromeHeight - effectiveLowerHeight,
+  );
+  return {
+    chromeHeight,
+    minStripHeight,
+    stripHeight,
+    compactHeight,
+    minLowerHeight,
+    maxLowerHeight,
+    effectiveLowerHeight,
+    routingHeight,
+  };
+}
 export const TOOL_ORDER = [
   "fx",
   "solo",
@@ -80,18 +143,18 @@ export function faderScaleTicks({
   railHeight = 200,
 } = {}) {
   const span = maxDb - minDb;
-  if (!(span > 0)) return [{ db: minDb, label: "∞", fraction: 0 }];
+  if (!(span > 0)) return [{ db: minDb, label: "-∞", fraction: 0 }];
   const h = Math.max(1, Number.isFinite(railHeight) ? railHeight : 200);
   const step = h / (span / 6) >= 16 ? 6 : h / (span / 12) >= 16 ? 12 : 24;
   const ticks = [];
   for (let db = maxDb; db > minDb + step * 0.5; db -= step) {
     ticks.push({
       db,
-      label: String(Math.abs(db)),
+      label: db > 0 ? `+${db}` : String(db === 0 ? 0 : db),
       fraction: (db - minDb) / span,
     });
   }
-  ticks.push({ db: minDb, label: "∞", fraction: 0 });
+  ticks.push({ db: minDb, label: "-∞", fraction: 0 });
   return ticks;
 }
 
