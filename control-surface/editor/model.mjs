@@ -1,10 +1,11 @@
+import {defaultTiming, supportsRamp} from "../operations/timing.mjs";
 import {
   authorOperation,
   authorButton,
   editOperation,
   removeOperation,
 } from "../operations/pairing.mjs";
-import { readOperationValue } from "../operations/catalog.mjs";
+import { readOperationValue, operationKey } from "../operations/catalog.mjs";
 import { createButton } from "../project/model.mjs";
 export function initializeToggle(button, state) {
   const matches = (list) =>
@@ -127,7 +128,8 @@ export function createEditorModel({
     addOperation(operation) {
       const b = current();
       if (!b) throw Error("Button is missing");
-      const op = { ...operation, id: operation.id || crypto.randomUUID() };
+      const existing = current()?.[list].find(row => operationKey(row) === operationKey(operation));
+      const op = { ...(existing || defaultTiming(supportsRamp(operation, store.getState()))), ...operation, id: operation.id || crypto.randomUUID() };
       const before = readOperationValue(op, store.getState());
       const empty = b.type === "toggle" && !b.on.length && !b.off.length;
       apply((p) => {
@@ -156,6 +158,10 @@ export function createEditorModel({
       apply((p) =>
         editOperation(p, { buttonId, list, operationId: id, value, before }),
       );
+    },
+    setOperationTiming(id, patch) {
+      const op = current()?.[list].find(row => row.id === id);
+      if (op) apply(p => authorOperation(p, {buttonId, list, operation:{...op, ...patch}, before:op.value}));
     },
     removeOperation(id) {
       apply((p) => removeOperation(p, { buttonId, list, operationId: id }));

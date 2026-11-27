@@ -20,3 +20,16 @@ test("legacy sparse overflow migrates whole buttons into reachable pages with in
   migrated.buttons[1].pageId = "missing";
   assert.throws(() => serializeProject(migrated), /page/i);
 });
+
+import {authorButton} from "../control-surface/operations/pairing.mjs";
+test("new gain ramps in 200ms and re-recording preserves explicit zero and paired timing", () => {
+  const gain = {id:"op",kind:"channel.gain",channel:"music",value:-6};
+  const b = authorButton(createButton("toggle"),"on",gain,0);
+  assert.equal(b.on[0].durationMs,200);
+  assert.equal(b.off[0].curve,"linear");
+  const instant = authorButton(b,"on",{...gain,durationMs:0,delayMs:500},0);
+  const again = authorButton(instant,"on",{...gain,value:-8},0);
+  assert.equal(again.on[0].durationMs,0);
+  assert.equal(again.off[0].delayMs,500);
+  assert.equal(authorButton(b,"on",{id:"switch",kind:"channel.mute",channel:"music",value:true},false).on[1].durationMs,0);
+});

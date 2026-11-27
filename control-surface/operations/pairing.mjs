@@ -1,3 +1,4 @@
+import {defaultTiming, supportsRamp} from "./timing.mjs";
 import { operationKey } from "./catalog.mjs";
 import { validateOperation } from "../project/codec.mjs";
 export function authorButton(button, list, operation, before) {
@@ -8,6 +9,8 @@ export function authorButton(button, list, operation, before) {
     existing = next[list][index];
   const pairId = existing?.pairId || crypto.randomUUID();
   const op = {
+    ...defaultTiming(supportsRamp(operation)),
+    ...existing,
     ...operation,
     id: existing?.id || operation.id || crypto.randomUUID(),
     origin: "explicit",
