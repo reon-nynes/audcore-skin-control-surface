@@ -1,3 +1,4 @@
+import {addPage, buttonsOnPage} from "../project/pages.mjs";
 import { t } from "./i18n.mjs";
 import { el, field, iconButton } from "./dom.mjs";
 import { SPACER_WIDTHS, insertTrackSpacer } from "../mixer/presentation.mjs";
@@ -27,7 +28,7 @@ export function placeContextMenu(anchor, menuSize, viewport, gap = 4) {
 export function mountShell(
   root,
   {
-    fileActions,
+    fileActions, getPage, selectPage, isEditing = () => false,
     getSelectedChannelId = () => null,
     projectCommands,
     getProject,
@@ -333,7 +334,23 @@ export function mountShell(
       }
       return;
     }
-    const bounds = minGridBounds(p.buttons, p.panel.columns);
+    const pageBounds = (project) => project.pages.map(page => ({page,...minGridBounds(buttonsOnPage(project,page.id),project.panel.columns)}));
+    const bounds = {minRows:Math.max(...pageBounds(p).map(b => b.minRows))};
+    if (isEditing()) {
+      const page = getPage();
+      const name = el("input",{type:"text",value:page.name,maxLength:256,"aria-label":t("Page name")});
+      name.onchange = () => editProject(p => ({...p,pages:p.pages.map(item => item.id === page.id ? {...item,name:name.value.trim() || page.name} : item)}));
+      body.append(field(t("Page name"),name),el("div",{class:"field-row"},[
+        el("button",{text:t("Add page"),onClick:() => {
+          const next = addPage(getProject()); editProject(() => next); selectPage(next.pages.at(-1).id);
+          renderPopover(true);
+        }}),
+        el("button",{text:t("Remove page"),disabled:p.pages.length === 1 || buttonsOnPage(p,page.id).length > 0,onClick:() => {
+          editProject(p => ({...p,pages:p.pages.filter(item => item.id !== page.id)}));
+          selectPage(getProject().pages[0].id); renderPopover(true);
+        }}),
+      ]));
+    }
     for (const [key, label, options, current] of [
       [
         "scale",
@@ -359,10 +376,13 @@ export function mountShell(
     ]) {
       const node = select(label, options, String(current), (v) => {
         const latest = getProject();
-        const latestBounds = minGridBounds(latest.buttons, latest.panel.columns);
-        let value = Number(v);
-        if (key === "columns") value = Math.max(latestBounds.minColumns, value);
-        if (key === "rows") value = Math.max(latestBounds.minRows, value);
+        const value = Number(v);
+        const blocked = pageBounds(latest).find(b => (key === "columns" && value < b.minColumns) || (key === "rows" && value < b.minRows));
+        if (blocked) {
+          node.value = String(latest.panel[key]);
+          onError(t("No room on page {name}",{name:blocked.page.name}));
+          return;
+        }
         node.value = String(value);
         editProject((p) => ({
           ...p,

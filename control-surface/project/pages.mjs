@@ -1,4 +1,5 @@
-import {packButtons} from "../panel/layout.mjs";
+import {t} from "../ui/i18n.mjs";
+import {packButtons, positionButtons} from "../panel/layout.mjs";
 
 export const buttonsOnPage = (project, id) => project.buttons.filter(b => b.pageId === id);
 
@@ -12,6 +13,34 @@ export function firstFreeCell(project, pageId, {columnSpan, rowSpan}) {
     }
   }
   return null;
+}
+
+export function placeButton(project, id, patch) {
+  const button = project.buttons.find(b => b.id === id);
+  const {rows,columns} = project.panel;
+  const page = buttonsOnPage(project, button.pageId);
+  const candidate = {...button,...patch};
+  const fits = (candidate.column ?? 0) + candidate.columnSpan <= columns &&
+    (candidate.row ?? 0) + candidate.rowSpan <= rows;
+  const moved = positionButtons(page, columns, id, patch);
+  if (!fits || packButtons(moved, columns).rowCount > rows)
+    throw Error(t("No room on page {name}", {name:project.pages.find(p => p.id === button.pageId).name}));
+  const byId = new Map(moved.map(b => [b.id,b]));
+  return {...project, buttons:project.buttons.map(b => byId.get(b.id) ?? b)};
+}
+
+export function moveToPage(project, id, pageId) {
+  const button = project.buttons.find(b => b.id === id);
+  if (button.pageId === pageId) return project;
+  const cell = firstFreeCell(project,pageId,button);
+  if (!cell) throw Error(t("No room on page {name}", {name:project.pages.find(p => p.id === pageId).name}));
+  return {...project, buttons:project.buttons.map(b => b.id === id ? {...b,pageId,...cell} : b)};
+}
+export function addPage(project) {
+  let number = project.pages.length + 1;
+  while (project.pages.some(p => p.name === String(number))) number++;
+  const page = {id:crypto.randomUUID(),name:String(number)};
+  return {...project,pages:[...project.pages,page]};
 }
 
 export function migratePages(old) {

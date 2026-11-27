@@ -21,6 +21,21 @@ test("legacy sparse overflow migrates whole buttons into reachable pages with in
   assert.throws(() => serializeProject(migrated), /page/i);
 });
 
+import * as pages from "../control-surface/project/pages.mjs";
+test("moving a tile or changing its span only affects its page and cannot create extra rows", () => {
+  const p = createProject({channels:new Map()});
+  p.panel.rows = 2;
+  p.pages.push({id:"two",name:"2"});
+  const first = {...createButton(),column:0,row:0};
+  const other = {...createButton("normal","two"),column:0,row:0};
+  p.buttons = [first,other];
+  assert.equal(typeof pages.placeButton,"function");
+  const next = pages.placeButton(p,first.id,{row:1});
+  assert.deepEqual(next.buttons[1],other);
+  assert.equal(next.buttons[0].row,1);
+  assert.throws(()=>pages.placeButton(next,first.id,{rowSpan:2}),/page/i);
+});
+
 import {authorButton} from "../control-surface/operations/pairing.mjs";
 test("new gain ramps in 200ms and re-recording preserves explicit zero and paired timing", () => {
   const gain = {id:"op",kind:"channel.gain",channel:"music",value:-6};

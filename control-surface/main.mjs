@@ -1,3 +1,4 @@
+import {addPage,firstFreeCell} from "./project/pages.mjs";
 import { createHostAdapter } from "./host/adapter.mjs";
 import { createHostStore } from "./host/store.mjs";
 import { startSurface, createResourceScope } from "./host/startup.mjs";
@@ -75,6 +76,7 @@ if (!host) {
     drainingHistory = false,
     lastSnapshotRevision;
   let project,
+    activePageId,
     editing = false,
     transientMode = null,
     frame,
@@ -107,6 +109,12 @@ if (!host) {
       window.addEventListener(type, release, {capture: type !== "blur", signal: listeners.signal});
   }
   const getProject = () => project;
+  const getPage = () => project.pages.find(p => p.id === activePageId) ?? project.pages[0];
+  const selectPage = id => {
+    activePageId = id;
+    editorModel?.close();
+    schedule();
+  };
   const render = () => {
     if (closed || outsidePress) return;
     const previousLanguage = getLanguage();
@@ -158,6 +166,7 @@ if (!host) {
   };
   const beginDocumentTransition = () => {
     documentLoading = true;
+    activePageId = undefined;
     surfaceGeneration++;
     recorder?.stop();
     editorModel?.close();
@@ -438,6 +447,7 @@ if (!host) {
           executor.cancel("Surface replaced");
           actionHistory.invalidatePending();
           const previous = project;
+          activePageId = undefined;
           documentLoading = false;
           documentPersistence.rebind();
           storageBlocked = false;
@@ -452,8 +462,17 @@ if (!host) {
           getGeneration: () => surfaceGeneration,
         });
         const onAddButton = () => {
-          const button = createButton("toggle");
-          editProject((p) => ({ ...p, buttons: [...p.buttons, button] }));
+          const button = createButton("toggle", getPage().id);
+          let cell = firstFreeCell(project,button.pageId,button);
+          let destination = project;
+          if (!cell) {
+            destination = addPage(project);
+            button.pageId = destination.pages.at(-1).id;
+            cell = {row:0,column:0};
+          }
+          Object.assign(button,cell);
+          editProject(() => ({ ...destination, buttons: [...destination.buttons, button] }));
+          activePageId = button.pageId;
           editing = true;
           editorModel.open(button.id);
         };
@@ -493,7 +512,7 @@ if (!host) {
             executor,
             adapter,
             onEditButton: (id) => editorModel.open(id),
-            onAddButton,
+            onAddButton, getPage, selectPage,
             onLayout: () => shellView?.toggleLayout(),
             onGeometryChange: () => shellView?.repositionPopover(),
             onError: showError,
@@ -529,7 +548,7 @@ if (!host) {
         );
         views.push(
           (shellView = mountShell(document.querySelector("#toolbar"), {
-            fileActions: files,
+            fileActions: files, getPage, selectPage, isEditing: () => editing,
             getSelectedChannelId: mixer.getSelectedChannelId,
             projectCommands: commands,
             getProject,

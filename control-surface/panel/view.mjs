@@ -1,12 +1,12 @@
-import { t } from "../ui/i18n.mjs";
+import {buttonsOnPage, firstFreeCell, placeButton} from "../project/pages.mjs";
+import {buttonIcons} from "../ui/button-icons.mjs";
+import { t, getLanguage } from "../ui/i18n.mjs";
 import { el, icon, iconButton, surfaceScale } from "../ui/dom.mjs";
 import {
   packButtons,
   fitPanel,
-  fitGrid,
   snapButtonSpan,
   panelViewport,
-  positionButtons,
 } from "./layout.mjs";
 import { windowDragHandler } from "../ui/window-drag.mjs";
 export function mountPanel(
@@ -18,7 +18,7 @@ export function mountPanel(
     executor,
     adapter,
     onEditButton,
-    onAddButton,
+    onAddButton, getPage, selectPage,
     onLayout = () => {},
     onGeometryChange = () => {},
     onError = () => {},
@@ -34,6 +34,7 @@ export function mountPanel(
     gesture,
     frame,
     disposed = false,
+    rendered, gap = 6,
     cellWidth = 80,
     cellHeight = 88;
   const keyNodes = new Map();
@@ -62,13 +63,23 @@ export function mountPanel(
       view = viewport(),
       rect = fitPanel(panel, view),
       start = { x: e.clientX, y: e.clientY },
-      internalScale = p.panel.scale ?? 1,
+      pageId = getPage().id,
       pointerScale = surfaceScale(root);
     gesture = { kind, rect, button, start };
     const initialCell = { cellWidth, cellHeight };
     const target = e.currentTarget;
     target.setPointerCapture(e.pointerId);
-    let result;
+    let result, rejected;
+    const preview = patch => {
+      try {
+        result = placeButton(p, button.id, patch);
+        rejected = undefined;
+      } catch (error) {
+        rejected = error;
+        result = undefined;
+      }
+      layoutGrid((result ?? p).buttons.filter(b => b.pageId === pageId));
+    };
     const moving = (ev) => {
       const dx = (ev.clientX - start.x) / pointerScale,
         dy = (ev.clientY - start.y) / pointerScale;
@@ -122,24 +133,20 @@ export function mountPanel(
           { width: button.width + dx, height: button.height + dy },
           {
             ...initialCell,
-            gap: 6,
+            gap,
             columns: p.panel.columns,
           },
         );
-        result = {
-          buttons: positionButtons(p.buttons, p.panel.columns, button.id, size),
-        };
-        layoutGrid(result.buttons, true);
+        preview(size);
       }
       if (kind === "tile") {
         if (Math.hypot(dx, dy) < 4 && !result) return;
-        result = {
-          buttons: positionButtons(p.buttons, p.panel.columns, button.id, {
+        preview({
             column: Math.max(
               0,
               Math.min(
                 p.panel.columns - button.columnSpan,
-                button.column + Math.round(dx / (initialCell.cellWidth + 6)),
+                button.column + Math.round(dx / (initialCell.cellWidth + gap)),
               ),
             ),
             row: Math.max(
@@ -149,13 +156,11 @@ export function mountPanel(
                 button.row +
                   Math.round(
                     (dy + body.scrollTop - button.scrollTop) /
-                      (initialCell.cellHeight + 6),
+                      (initialCell.cellHeight + gap),
                   ),
               ),
             ),
-          }),
-        };
-        layoutGrid(result.buttons, true);
+        });
       }
       if (kind !== "button" && kind !== "tile") layoutGrid();
       if (kind === "move" || kind === "panel") onGeometryChange();
@@ -164,10 +169,13 @@ export function mountPanel(
       target.removeEventListener("pointermove", moving);
       target.removeEventListener("pointerup", end);
       target.removeEventListener("pointercancel", end);
+      target.removeEventListener("lostpointercapture", end);
       gesture = undefined;
+      rendered = undefined;
+      if (event.type === "pointerup" && rejected) onError(rejected);
       if (
         kind === "tile" &&
-        !result &&
+        !result && !rejected && pageId === getPage().id &&
         event.type === "pointerup" &&
         generation === getGeneration() &&
         p.id === getProject().id
@@ -175,117 +183,48 @@ export function mountPanel(
         onEditButton(button.id);
       if (
         result &&
-        event.type !== "pointercancel" &&
+        event.type === "pointerup" && pageId === getPage().id &&
         generation === getGeneration() &&
         p.id === getProject().id
       ) {
         if (kind === "button" || kind === "tile") {
-          const { rowCount: nextRows } = packButtons(
-            result.buttons,
-            p.panel.columns,
-          );
-          editProject((cur) => ({
-            ...cur,
-            panel:
-              cur.panel.rows !== undefined && nextRows > cur.panel.rows
-                ? { ...cur.panel, rows: Math.min(32, nextRows) }
-                : cur.panel,
-            buttons: result.buttons,
-          }));
+          const positions = new Map(result.buttons.filter(b => b.pageId === pageId).map(b => [b.id,b]));
+          editProject(cur => ({...cur, buttons:cur.buttons.map(b => {
+            const place = positions.get(b.id);
+            return place && b.pageId === pageId ? {...b,row:place.row,column:place.column,rowSpan:place.rowSpan,columnSpan:place.columnSpan} : b;
+          })}));
         } else changePanel(result);
       }
       render();
     };
+    target.addEventListener("lostpointercapture",end,{once:true});
     target.addEventListener("pointermove", moving);
     target.addEventListener("pointerup", end, { once: true });
     target.addEventListener("pointercancel", end, { once: true });
   }
-  function layoutGrid(buttons = getProject().buttons, keepCellHeight = false) {
-    if (!body || !canvas || !grid) return;
-    const savedScrollTop = body.scrollTop;
-    body.classList.remove("has-overflow");
-    const p = getProject(),
-      { placements, rowCount } = packButtons(buttons, p.panel.columns),
-      internalScale = p.panel.scale ?? 1,
-      scale = surfaceScale(root),
-      bodyRect = body.getBoundingClientRect(),
-      bodyWidth =
-        bodyRect.width > 0
-          ? Math.floor(bodyRect.width / scale)
-          : body.clientWidth,
-      bodyHeight =
-        bodyRect.height > 0
-          ? Math.floor(bodyRect.height / scale)
-          : body.clientHeight;
+  function layoutGrid(buttons = buttonsOnPage(getProject(),getPage().id)) {
+    if (!grid || !body) return;
+    const {columns,rows,scale = 1} = getProject().panel;
+    const {placements} = packButtons(buttons,columns);
+    const width = body.clientWidth, height = body.clientHeight;
+    const padding = Math.min(10,width / 16,height / 16);
+    gap = Math.min(6, (width-2*padding)/(2*columns), (height-2*padding)/(2*rows));
+    cellWidth = (width-2*padding-(columns-1)*gap)/columns;
+    cellHeight = (height-2*padding-(rows-1)*gap)/rows;
+    Object.assign(grid.style,{padding:padding+"px",gap:gap+"px",
+      gridTemplateRows:"repeat("+rows+", minmax(0,1fr))",
+      gridTemplateColumns:"repeat("+columns+", minmax(0,1fr))"});
+    grid.style.setProperty("--grid-cell-width",(cellWidth+gap)+"px");
+    grid.style.setProperty("--grid-cell-height",(cellHeight+gap)+"px");
+    grid.style.setProperty("--button-content-scale",scale);
+    grid.classList.toggle("editing",isEditing());
+    grid.classList.toggle("hide-icons",cellHeight < 30*scale);
     for (const place of placements) {
       const node = keyNodes.get(place.id);
-      if (node)
-        Object.assign(node.style, {
-          gridColumn: `${place.column + 1} / span ${place.columnSpan}`,
-          gridRow: `${place.row + 1} / span ${place.rowSpan}`,
-        });
+      if (node) Object.assign(node.style,{
+        gridColumn:(place.column+1)+" / span "+place.columnSpan,
+        gridRow:(place.row+1)+" / span "+place.rowSpan});
     }
-    cellWidth = Math.max(
-      1,
-      (bodyWidth - 20 - (p.panel.columns - 1) * 6) / p.panel.columns,
-    );
-    const textSizes = buttons.map((b) => {
-      const place = placements.find((x) => x.id === b.id);
-      const measure = el("span", {
-        class: "measure-label",
-        text: b.text || t("Button"),
-      });
-      measure.style.fontSize = `${13 * internalScale}px`;
-      measure.style.width = `${Math.max(1, cellWidth * place.columnSpan + 6 * (place.columnSpan - 1) - 16)}px`;
-      root.append(measure);
-      const height = measure.getBoundingClientRect().height / scale;
-      measure.remove();
-      return {
-        id: b.id,
-        height,
-      };
-    });
-    const configuredRows = p.panel.rows,
-      displayRows =
-        Number.isInteger(configuredRows) && configuredRows > 0
-          ? Math.max(configuredRows, rowCount)
-          : rowCount;
-    const fit = fitGrid({
-      placements,
-      availableHeight: Math.max(0, bodyHeight - 20),
-      availableWidth: bodyWidth,
-      textSizes,
-      contentScale: internalScale,
-      editing: isEditing(),
-      preferredHeight: p.panel.rowHeight || 88,
-      rows: configuredRows,
-    });
-    if (!keepCellHeight) cellHeight = fit.cellHeight;
-    const contentHeight =
-      20 + displayRows * cellHeight + Math.max(0, displayRows - 1) * 6;
-    const overflowing = keepCellHeight
-      ? contentHeight > bodyHeight
-      : fit.overflow;
-    grid.style.gridTemplateColumns = `repeat(${p.panel.columns},minmax(0,1fr))`;
-    grid.style.gridAutoRows = `${cellHeight}px`;
-    grid.style.setProperty("--grid-cell-width", `${cellWidth + 6}px`);
-    grid.style.setProperty("--grid-cell-height", `${cellHeight + 6}px`);
-    grid.classList.toggle("editing", isEditing());
-    grid.classList.toggle("hide-icons", fit.hideIcons);
-    grid.classList.toggle("has-overflow", overflowing);
-    body.classList.toggle("has-overflow", overflowing);
-    grid.style.setProperty("--button-content-scale", String(internalScale));
-    const heightCss = overflowing ? `${Math.ceil(contentHeight)}px` : "100%";
-    Object.assign(grid.style, {
-      width: "100%",
-      height: heightCss,
-      transform: "none",
-    });
-    Object.assign(canvas.style, {
-      width: "100%",
-      height: heightCss,
-    });
-    if (overflowing && savedScrollTop) body.scrollTop = savedScrollTop;
   }
   function render() {
     if (disposed || gesture) return;
@@ -294,6 +233,10 @@ export function mountPanel(
       panel = { ...p.panel, mode },
       view = viewport(),
       rect = fitPanel(panel, view);
+    const page = getPage(), buttons = buttonsOnPage(p,page.id);
+    const signature = JSON.stringify([p.id, getGeneration(),p.panel,mode,view,page,p.pages.length,buttons,isEditing(),getLanguage(),surfaceScale(root)]);
+    if (rendered === signature) return;
+    rendered = signature;
     area.dataset.panelMode = p.panel.visible === false ? "hidden" : mode;
     root.hidden = p.panel.visible === false;
     area.style.setProperty(
@@ -329,7 +272,7 @@ export function mountPanel(
         class: `icon-button panel-edit${isEditing() ? " selected" : ""}`,
         "aria-pressed": isEditing(),
       }),
-      iconButton("plus", t("Add button"), () => onAddButton()),
+      iconButton("plus", t(firstFreeCell(p,page.id,{columnSpan:1,rowSpan:1}) ? "Add button" : "Add button on new page"), () => onAddButton()),
     );
     header.append(
       iconButton("settings", t("Layout settings"), () => onLayout(), {
@@ -347,9 +290,9 @@ export function mountPanel(
     grid = el("div", { class: "button-grid" });
     canvas.append(grid);
     body.append(canvas);
-    const { placements } = packButtons(p.buttons, p.panel.columns);
+    const { placements } = packButtons(buttons, p.panel.columns);
     keyNodes.clear();
-    for (const b of p.buttons) {
+    for (const b of buttons) {
       const place = placements.find((x) => x.id === b.id),
         wrap = el("div", { class: "key-wrap", "data-key": b.id });
       Object.assign(wrap.style, {
@@ -358,7 +301,7 @@ export function mountPanel(
       });
       const key = el("button", {
         type: "button",
-        class: `surface-key${b.type === "toggle" && b.state ? " is-on" : ""}${b.display === "icon" && b.icon && p.assets[b.icon] ? " icon-only" : ""}`,
+        class: `surface-key${b.type === "toggle" && b.state ? " is-on" : ""}${b.display === "icon" && (b.emojiId || (b.icon && p.assets[b.icon])) ? " icon-only" : ""}`,
         title: b.text || t("Button"),
         "aria-label": b.text || t("Button"),
         "aria-pressed": b.type === "toggle" ? b.state : undefined,
@@ -403,7 +346,7 @@ export function mountPanel(
             return;
           e.preventDefault();
           editProject((p) => {
-            const buttons = positionButtons(p.buttons, p.panel.columns, b.id, {
+            return placeButton(p, b.id, {
               row: Math.max(
                 0,
                 place.row +
@@ -422,19 +365,18 @@ export function mountPanel(
                 ),
               ),
             });
-            const { rowCount: nextRows } = packButtons(buttons, p.panel.columns);
-            return {
-              ...p,
-              panel:
-                p.panel.rows !== undefined && nextRows > p.panel.rows
-                  ? { ...p.panel, rows: Math.min(32, nextRows) }
-                  : p.panel,
-              buttons,
-            };
           });
         };
       }
-      if (b.icon && p.assets[b.icon] && b.display !== "text")
+      if (b.color) {
+        key.style.backgroundColor = b.color;
+        const rgb = [1,3,5].map(start => parseInt(b.color.slice(start,start+2),16)/255)
+          .map(v => v <= 0.04045 ? v/12.92 : ((v+0.055)/1.055)**2.4);
+        key.style.color = rgb[0]*0.2126+rgb[1]*0.7152+rgb[2]*0.0722 > 0.179 ? "#000" : "#fff";
+      }
+      if (b.emojiId && b.display !== "text")
+        key.append(el("span",{class:"key-icon key-emoji",text:buttonIcons[b.emojiId],"aria-hidden":"true"}));
+      else if (b.icon && p.assets[b.icon] && b.display !== "text")
         key.append(
           el("img", {
             class: "key-icon",
@@ -489,7 +431,7 @@ export function mountPanel(
             return;
           e.preventDefault();
           editProject((p) => {
-            const buttons = positionButtons(p.buttons, p.panel.columns, b.id, {
+            return placeButton(p, b.id, {
               columnSpan: Math.max(
                 1,
                 Math.min(
@@ -511,15 +453,6 @@ export function mountPanel(
                 ),
               ),
             });
-            const { rowCount: nextRows } = packButtons(buttons, p.panel.columns);
-            return {
-              ...p,
-              panel:
-                p.panel.rows !== undefined && nextRows > p.panel.rows
-                  ? { ...p.panel, rows: Math.min(32, nextRows) }
-                  : p.panel,
-              buttons,
-            };
           });
         };
         wrap.append(resize);
@@ -527,7 +460,7 @@ export function mountPanel(
       grid.append(wrap);
       keyNodes.set(b.id, wrap);
     }
-    if (!p.buttons.length)
+    if (!buttons.length)
       grid.append(
         el("button", {
           class: "empty-add",
@@ -535,7 +468,14 @@ export function mountPanel(
           onClick: () => onAddButton(),
         }),
       );
-    root.append(header, body);
+    const index = p.pages.findIndex(item => item.id === page.id);
+    const flip = (offset,label,glyph) => el("button",{type:"button",text:glyph,
+      "aria-label":t(label),title:t(label),disabled:!p.pages[index+offset],
+      onClick:() => selectPage(p.pages[index+offset].id)});
+    const navigation = el("nav",{class:"page-nav","aria-label":t("Pages")},[
+      flip(-1,"Previous page","‹"),el("span",{text:t("Page {name}",{name:page.name}),title:page.name}),
+      flip(1,"Next page","›")]);
+    root.append(header, navigation, body);
     if (mode === "docked") {
       const divider = el("div", {
         class: "dock-divider",
