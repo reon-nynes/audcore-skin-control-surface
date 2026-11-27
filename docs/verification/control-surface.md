@@ -1,5 +1,22 @@
 # Control surface verification
 
+## Paged control surface 1.12.0 · 2026-11-27
+
+Verified on the `codex/paged-control-surface` branch using a disposable Audcore 4405 portable installation, a copy of its native document, and the packaged skin. Linked-group playback was outside the scope of this release.
+
+| Check | Result |
+| --- | --- |
+| Node regression suite | 303 passed. Coverage includes sparse v1 migration, default and explicit-zero timing, delayed handoff, slow acknowledgements, stale writes following a manual move, and chronological Undo/Redo across two fades and a manual gesture. |
+| Rendered surface | The grid filled the available panel in docked, floating and fullscreen modes. Page navigation canceled a captured tile drag. Added two distinct operations in the manual picker, recorded a gain with 0 s delay and 0.2 s change time, reordered by keyboard and pointer, chose and cleared an emoji, and saved a custom color and page assignment. |
+| Existing browser regressions | The scale suite, all 13 history/grid checks, all three document-storage checks and all six document-transition checks passed. |
+| Native 200 ms gain fade | The host-backed fader moved from 0 to −8 dB through observed values of −1.2, −2.6, −5.1 and −6.3 dB. Undo restored 0 and Redo restored −8. Bridge acknowledgement and WebView refresh determine how many intermediate values are visible. |
+| Native overlapping presses | A second button took over the first channel after its configured delay. The channels finished at −3 and −12 dB. Moving the first fader by hand on a separate run left it at −4 dB while the second reached −12. Undo during another fade restored −4 and held it there. |
+| Native page and project lifecycle | A saved paged surface survived WebView reload. Flipping pages during a fade allowed it to finish. Importing a replacement surface canceled a pending −27 dB write and the channel stayed at −20. The native New command canceled the delay in this setup, but the same portable document remained visible. Distinct native document namespaces and loading boundaries were exercised in the browser fixtures. |
+
+The package is `artifacts/control-surface.skin.audcore` (162,212 bytes). All 83 entries matched the production source and assets byte for byte. SHA-256 `b15192621429a336ec0b319226e15b46cc9ffeb9449a453a71575a75fe0e7cdc`.
+
+## Earlier releases
+
 The following records the initial1.3.0 acceptance. Current delivery1.10.0 is documented in [embedded project storage and polish verification](embedded-project-and-polish.md), with the [top toolbar and slot editing](top-toolbar-and-slots.md); the earlier1.7.0 delivery is documented in [native reliability verification](native-reliability.md); earlier sidebar behavior is in [sidebar and window gesture verification](sidebar-and-window-gestures.md); superseding shared-visibility behavior is in [native refinement verification](native-refinement.md); earlier mixer corrections are in [mixer fidelity verification](mixer-fidelity.md).
 
 Verified 2026-11-14 against supplied audcore 0.0.3737. Delivery package: **1.3.0**, stable skin ID `control.surface.skin`. The production skin uses dependency-free ES modules and CSS; no companion process or production build is required.

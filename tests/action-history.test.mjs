@@ -129,6 +129,7 @@ function setup(type = "toggle", options = {}) {
     getProject: () => project,
     commitProject,
     actionHistory: history,
+    ...options.clock,
   });
   if (options.mixer)
     store.subscribe(() => {
@@ -238,6 +239,52 @@ test("Undo during the initial delay cancels the press and preserves earlier edit
   await s.history.undo();
   assert.equal((await press).applied, 0);
   assert.equal(s.project().name, "Live show");
+});
+
+test("Undo and Redo retain the three boundaries around a manual move during two fades", async () => {
+  let time = 0, nextTick;
+  const s = setup("normal", { clock: {
+    now: () => time,
+    wakeAfter: (_, cb) => {
+      nextTick = cb;
+      return () => { nextTick = undefined; };
+    },
+  } });
+  const [music, voice] = [...s.host().channels.keys()];
+  const gain = channel => s.host().channels.get(channel).gainDb;
+  const values = () => [gain(music), gain(voice)];
+  s.adapter.execute = async op => {
+    const after = structuredClone(s.host());
+    after.channels.get(op.channel).gainDb = op.value;
+    s.setHost(after);
+  };
+  const at = async ms => {
+    time = ms;
+    nextTick?.();
+    await new Promise(resolve => setImmediate(resolve));
+  };
+  s.button.actions = [[music, -12], [voice, -8]].map(([channel, value]) =>
+    ({ id: channel, kind: "channel.gain", channel, value, durationMs: 200 }));
+  const press = s.executor.press(s.button.id);
+  await at(0);
+  await at(100);
+  assert.deepEqual(values(), [-6, -4]);
+  const manual = { ...s.button.actions[0], value: -3 };
+  s.executor.takeManual(manual);
+  const gesture = s.history.beginGesture();
+  await gesture.write(edit => edit.operation(manual));
+  await gesture.finish();
+  await at(200);
+  await press;
+  assert.deepEqual(values(), [-3, -8]);
+  for (const expected of [[-3, -4], [-6, -4], [0, 0]]) {
+    await s.history.undo();
+    assert.deepEqual(values(), expected);
+  }
+  for (const expected of [[-6, -4], [-3, -4], [-3, -8]]) {
+    await s.history.redo();
+    assert.deepEqual(values(), expected);
+  }
 });
 
 test("toggle native bundle undo redo restores audio and latch, including intervening manual edit", async () => {
