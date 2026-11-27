@@ -39,7 +39,12 @@ with sync_playwright() as playwright:
     # Start with the native A2 gain link already present in the first snapshot.
     def linked_snapshot(route):
         snapshot = route.fetch().json()
-        snapshot["state"]["graph"]["link_groups"] = {"A2": {"gain": True}}
+        state = snapshot["state"]
+        state["graph"]["link_groups"] = {"A2": dict.fromkeys(("gain", "mute", "fx", "slots", "solo"), True)}
+        state["channelControls"].update(fx=True, solo=True, recording=True)
+        for channel in state["channels"]:
+            if channel["mute_group"] == "A2":
+                channel["recording_group"] = "B"
         route.fulfill(json=snapshot)
 
     page.route("**/fixtures/resync.json", linked_snapshot)
@@ -50,11 +55,34 @@ with sync_playwright() as playwright:
     initial = faders.evaluate_all("nodes => nodes.map(n => n.value)")
     warning = page.locator(".history-warning")
     expect(warning).to_be_hidden()
+    for selector, method in [
+        (".effect-dot:not(.send-enable)", "effect.setBypass"),
+        (".fx-bypass-button", "channel.setFxBypass"),
+        (".record-button", "channel.setRecording"),
+        (".solo-button", "channel.setSolo"),
+        (".mute-button", "channel.setMute"),
+    ]:
+        linked.first.locator(selector).first.click(modifiers=["Control"])
+        expect(page.locator("#status")).to_contain_text("whole link group")
+        assert page.evaluate("m => !previewHost.calls.some(c => c.method === m)", method)
     target = faders.last
     target.scroll_into_view_if_needed()
     box = target.bounding_box()
     x = box["x"] + box["width"] / 2
     y = box["y"] + box["height"] / 2
+    page.mouse.move(x, y)
+    # 4405 has no individual-write bridge. A Ctrl gesture on a linked
+    # fader must leave the whole group alone, including the clicked strip.
+    page.keyboard.down("Control")
+    try:
+        page.mouse.down()
+        page.mouse.move(x, y + 12, steps=4)
+        page.mouse.up()
+    finally:
+        page.keyboard.up("Control")
+    expect(page.locator("#status")).to_contain_text("whole link group")
+    assert faders.evaluate_all("nodes => nodes.map(n => n.value)") == initial
+    assert page.evaluate("previewHost.calls.filter(c => c.method === 'channel.setGain').length") == 0
     page.mouse.move(x, y)
     page.mouse.down()
     try:

@@ -80,18 +80,17 @@ with sync_playwright() as playwright:
     page.wait_for_function('previewHost.calls.some(c => c.method === "history.endEdit")')
     assert page.evaluate('previewHost.calls.filter(c => c.method === "history.beginEdit").length') == 1
     assert page.evaluate('previewHost.calls.filter(c => c.method === "channel.setSendEnabled").length') == 1
-    # Build 4405 exposes effect.setOffline: Ctrl+click toggles offline without changing bypass.
+    # Alt on the bypass dot toggles offline. Alt on the main slot deletes it.
     first_row = strip.locator(".effect-row").first
     expect(first_row).not_to_have_class(re.compile(r"\boffline\b"))
-    first.click(modifiers=["Control"])
+    first.click(modifiers=["Alt"])
     expect(first_row).to_have_class(re.compile(r"\boffline\b"))
     expect(first).to_have_attribute("aria-pressed", "true")
     # Plain click on an offline FX dot must not toggle bypass.
     first.click()
     expect(first).to_have_attribute("aria-pressed", "true")
     expect(first_row).to_have_class(re.compile(r"\boffline\b"))
-    # Ctrl+click again re-enables the offline FX.
-    first.click(modifiers=["Control"])
+    first_row.locator(".effect-stop").click(modifiers=["Alt"])
     expect(first_row).not_to_have_class(re.compile(r"\boffline\b"))
     expect(first).to_have_attribute("aria-pressed", "true")
     # Undo both offline toggles, then verify original bypass paint undo/redo.
@@ -118,6 +117,18 @@ with sync_playwright() as playwright:
     expect(send).to_have_attribute("aria-pressed", "true")
     first.press("Space")
     expect(first).to_have_attribute("aria-pressed", "true")
+    expect(send).to_have_attribute("aria-pressed", "true")
+    # Ctrl restricts a bypass gesture to its starting FX.
+    start, end = center(first), center(send)
+    page.keyboard.down("Control")
+    try:
+        page.mouse.move(*start)
+        page.mouse.down()
+        page.mouse.move(*end, steps=12)
+        page.mouse.up()
+    finally:
+        page.keyboard.up("Control")
+    expect(first).to_have_attribute("aria-pressed", "false")
     expect(send).to_have_attribute("aria-pressed", "true")
 
     page.evaluate("""() => {
@@ -191,5 +202,9 @@ with sync_playwright() as playwright:
     page.keyboard.press("Control+Shift+z")
     expect(page.get_by_text("Renamed scenario", exact=True)).to_be_visible()
     expect(page.locator("#status")).to_be_hidden()
+    instance = first_row.get_attribute("data-effect-uuid")
+    original = page.locator(f'.effect-row[data-effect-uuid="{instance}"]')
+    original.locator(".effect-name").click(modifiers=["Alt"])
+    expect(original).to_have_count(0)
     print("PASS: edge insertion, ignored-delay marker, grouped bypass, gap and button undo/redo")
     browser.close()

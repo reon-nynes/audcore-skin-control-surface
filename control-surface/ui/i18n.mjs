@@ -12,6 +12,10 @@ const messages = {
   "Move FX": ["移动效果器", "エフェクトを移動"],
   "Replace FX": ["替换效果器", "エフェクトを置き換え"],
   "Toggle FX bypass": ["切换效果器旁通", "エフェクトのバイパスを切り替え"],
+  "Edit skipped. This version of Audcore applies this control to the whole link group.": [
+    "未更改。当前版本的声核会将此操作应用到整个链接组。",
+    "変更しませんでした。このバージョンの Audcore では、この操作はリンクグループ全体に適用されます。",
+  ],
   "Disable FX": ["停用效果器", "エフェクトを無効化"],
   "Enable FX": ["启用效果器", "エフェクトを有効化"],
   "Effect offline": ["效果器离线", "エフェクトオフライン"],

@@ -2,6 +2,7 @@ import {
   mixerItems,
   formatSendLevel,
   linkGroups,
+  hasLinkedPeer,
   recordingGroup,
   tapMarker,
   channelShortcut,
@@ -226,6 +227,12 @@ export function mountMixer(
     safe(() =>
       runHistoryEdit((edit) => edit.operation({ ...op, id: "mixer" })),
     );
+  const blockLinkedEdit = (event, channelId, field, effectId) => {
+    if (!event.ctrlKey || !hasLinkedPeer(store.getState(), channelId, field, effectId)) return false;
+    event.preventDefault();
+    onError(t("Edit skipped. This version of Audcore applies this control to the whole link group."));
+    return true;
+  };
   const menu = (kind, target, node) => {
     const anchor = node.getBoundingClientRect();
     const open = () => adapter.openMenu(kind, { target, anchor });
@@ -325,7 +332,7 @@ export function mountMixer(
   ) {
     bypassDots.set(node, { ...target, apply, offline });
     node.onclick = (event) => {
-      if (event.ctrlKey && !event.altKey && target.id.startsWith("fx:")) {
+      if (event.altKey && !target.send) {
         event.preventDefault();
         event.stopPropagation();
         if (toggleOffline)
@@ -334,15 +341,16 @@ export function mountMixer(
       }
       if (offline) return;
       // Mouse clicks are handled on pointerdown/up. Keep keyboard and touch activation.
-      if (!event.detail || ["touch", "pen"].includes(event.pointerType))
+      if (!event.detail || ["touch", "pen"].includes(event.pointerType)) {
+        if (!target.send && blockLinkedEdit(event, target.channel, "slots", target.instance)) return;
         safe(() => runHistoryEdit((edit) => apply(!current, edit)));
+      }
     };
     node.onpointerdown = (event) => {
       if (
         event.pointerType !== "mouse" ||
         event.button !== 0 ||
         event.altKey ||
-        (event.ctrlKey && target.id.startsWith("fx:")) ||
         node.disabled ||
         offline ||
         paint ||
@@ -350,6 +358,8 @@ export function mountMixer(
         dragging
       )
         return;
+      const singleFx = event.ctrlKey && !target.send;
+      if (singleFx && blockLinkedEdit(event, target.channel, "slots", target.instance)) return;
       event.preventDefault();
       node.focus({ preventScroll: true });
       const { channel } = target;
@@ -377,6 +387,7 @@ export function mountMixer(
         if (entry.send) dot.parentElement.classList.toggle("inactive", value);
       };
       const trace = (event) => {
+        if (singleFx) return;
         const steps = Math.max(
           1,
           Math.ceil(Math.hypot(event.clientX - x, event.clientY - y) / 5),
@@ -448,10 +459,12 @@ export function mountMixer(
     };
   }
   function bindDelete(row, payload) {
+    const deletesRow = (event) =>
+      event.altKey && !(payload.kind === "effect" && event.target.closest(".effect-dot"));
     row.addEventListener(
       "pointerdown",
       (e) => {
-        if (e.button === 0 && e.altKey) {
+        if (e.button === 0 && deletesRow(e)) {
           e.preventDefault();
           e.stopPropagation();
         }
@@ -461,7 +474,7 @@ export function mountMixer(
     row.addEventListener(
       "dblclick",
       (e) => {
-        if (e.altKey) {
+        if (deletesRow(e)) {
           e.preventDefault();
           e.stopPropagation();
         }
@@ -471,7 +484,7 @@ export function mountMixer(
     row.addEventListener(
       "click",
       (e) => {
-        if (!e.altKey || e.button !== 0) return;
+        if (e.button !== 0 || !deletesRow(e)) return;
         e.preventDefault();
         e.stopPropagation();
         const key = `${payload.kind}:${payload.channel}:${payload.id}`;
@@ -1040,7 +1053,7 @@ export function mountMixer(
             });
           bindBypass(
             dot,
-            { channel: c.id, id: `fx:${instance}` },
+            { channel: c.id, id: `fx:${instance}`, instance },
             effect.bypass,
             (value, edit) => {
               const latest = store
@@ -1489,6 +1502,7 @@ export function mountMixer(
       };
       fader.onpointerdown = (e) => {
         if (e.button !== 0) return;
+        if (blockLinkedEdit(e, c.id, "gain")) return;
         const now = performance.now();
         if (
           lastFaderTap &&
@@ -1517,7 +1531,7 @@ export function mountMixer(
       fader.onlostpointercapture = end;
       fader.onblur = end;
       fader.onkeydown = (e) => {
-        if (/^(Arrow|Home|End|Page)/.test(e.key)) begin(c.id);
+        if (/^(Arrow|Home|End|Page)/.test(e.key) && !blockLinkedEdit(e, c.id, "gain")) begin(c.id);
       };
       fader.onkeyup = (e) => {
         if (/^(Arrow|Home|End|Page)/.test(e.key)) end();
@@ -1533,8 +1547,9 @@ export function mountMixer(
             ?.catch(() => {});
         else send(op);
       };
-      fader.ondblclick = () => {
+      fader.ondblclick = (e) => {
         if (performance.now() < suppressFaderDblclickUntil) return;
+        if (blockLinkedEdit(e, c.id, "gain")) return;
         resetFader();
       };
       const marks = el("div", { class: "fader-marks" });
@@ -1600,7 +1615,7 @@ export function mountMixer(
           iconButton(
             "fx",
             t("{name} FX bypass", { name: c.name }),
-            () =>
+            (e) => !blockLinkedEdit(e, c.id, "fx") &&
               send({
                 kind: "channel.fxBypass",
                 channel: c.id,
@@ -1619,7 +1634,8 @@ export function mountMixer(
           iconButton(
             "solo",
             t("{name} solo", { name: c.name }),
-            () => send({ kind: "channel.solo", channel: c.id, value: !c.solo }),
+            (e) => !blockLinkedEdit(e, c.id, "solo") &&
+              send({ kind: "channel.solo", channel: c.id, value: !c.solo }),
             {
               class: `icon-button solo-button${c.solo ? " active" : ""}${c.soloSafe ? " solo-safe" : ""}`,
               "aria-pressed": c.solo,
@@ -1706,7 +1722,7 @@ export function mountMixer(
             "aria-label": t("{name} recording", { name: c.name }),
             "aria-pressed": c.recording,
             disabled: c.recordingStopping,
-            onClick: () =>
+            onClick: (e) => !blockLinkedEdit(e, c.id, "recording") &&
               send({
                 kind: "channel.recording",
                 channel: c.id,
@@ -1745,7 +1761,8 @@ export function mountMixer(
         iconButton(
           c.muted ? "mute" : "volume",
           t("{name} mute", { name: c.name }),
-          () => send({ kind: "channel.mute", channel: c.id, value: !c.muted }),
+          (e) => !blockLinkedEdit(e, c.id, "mute") &&
+            send({ kind: "channel.mute", channel: c.id, value: !c.muted }),
           {
             class: `mute-button${c.muted ? " muted" : ""}`,
             "aria-pressed": c.muted,

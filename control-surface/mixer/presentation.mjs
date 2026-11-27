@@ -172,6 +172,36 @@ export function linkGroups(channel) {
   const g = channel?.identity?.mute_group;
   return g !== null && g !== undefined && String(g) !== "" ? [String(g)] : [];
 }
+// Build 4405 applies these links inside the host setter. A skin write can
+// reach hidden peers as well as strips currently visible in the mixer.
+export function hasLinkedPeer(state, channelId, field, effectId) {
+  const channel = state.channels.get(channelId);
+  if (!channel) return false;
+  if (field === "recording") {
+    const group = channel.identity.recording_group;
+    return !!group && [...state.channels.values()].some(
+      peer => peer !== channel && peer.identity.recording_group === group,
+    );
+  }
+  const groups = state.raw.graph?.link_groups;
+  const groupFor = ({ identity }) => {
+    const group = identity.mute_group;
+    const config = groups?.[group];
+    const enabled = field === "mute" ? config?.mute !== false : config?.[field] === true;
+    return group && enabled ? group : identity.link_group;
+  };
+  const group = groupFor(channel);
+  if (!group) return false;
+  const slot = field === "slots" ? channel.nativeFxSlots?.indexOf(effectId) : undefined;
+  // Unmuting A1 can mute A2 even if A1 has only one member.
+  const exclusive = field === "mute" && channel.muted && /^[A-Z]\d+$/.test(group);
+  return [...state.channels.values()].some(peer => {
+    if (peer === channel) return false;
+    const other = groupFor(peer);
+    if (other === group) return !(slot >= 0 && peer.slotsLinked) || !!peer.nativeFxSlots?.[slot];
+    return exclusive && /^[A-Z]\d+$/.test(other) && other[0] === group[0];
+  });
+}
 export function tapMarker(tap) {
   if (tap === 0) return "I";
   if (tap === 1) return "E";
