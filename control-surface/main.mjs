@@ -384,6 +384,7 @@ if (!host) {
           onStatusChange: schedule,
           beginRecording: (ownsChange) => recorder?.beginGesture(ownsChange),
           beforeNavigate() {
+            executor?.freeze();
             if (documentLoading || commands.busy || storageBlocked)
               throw Error("Waiting for project storage");
             recorder?.stop();
@@ -468,6 +469,7 @@ if (!host) {
           adapter,
           runHistoryEdit: actionHistory.runEdit,
           beginHistoryGesture: actionHistory.beginGesture,
+          takeManual: op => executor.takeManual(op),
           onError: showError,
           onOutsidePress: holdClickTarget,
           holdingClickTarget: () => !!outsidePress,

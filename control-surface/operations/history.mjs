@@ -854,10 +854,12 @@ export function createActionHistory({
     notify();
   };
 
-  const append = (group) => {
+  const append = (group, playback) => {
     if (disabled || disposed || !group?.actions?.length) return;
     groups.splice(cursor);
-    groups.push(group);
+    const previous = groups.at(-1);
+    if (playback && previous?.playback === playback) previous.actions.push(...group.actions);
+    else groups.push(playback ? {...group, playback} : group);
     cursor = groups.length;
     schedulePersist();
     notify();
@@ -1310,7 +1312,7 @@ export function createActionHistory({
       }
     });
 
-  const transact = (work) =>
+  const transact = (work, playback) =>
     enqueue(async (check) => {
       const transaction = (active = {
         project: { fields: [], channels: [], panel: [], mixer: [] },
@@ -1531,7 +1533,7 @@ export function createActionHistory({
           }
           return result.response;
         },
-        async operation(op) {
+        async operation(op, owned = () => true) {
           check();
           const before = store.getState();
           const effectiveOp = clampOperationValue(op, before);
@@ -1544,12 +1546,13 @@ export function createActionHistory({
             undefined,
             transaction.pendingPeers,
           );
-          await edit.native(expectation, () =>
-            adapter.execute(
+          await edit.native(expectation, () => {
+            if (!owned()) throw Error("Playback control was superseded");
+            return adapter.execute(
               effectiveOp,
               resolveOperation(effectiveOp, store.getState()),
-            ),
-          );
+            );
+          });
           if (expectation.native !== false)
             recordPendingPeers(effectiveOp, before, store.getState(), prior);
           if (effectiveOp.kind === "channel.solo") {
@@ -1642,7 +1645,7 @@ export function createActionHistory({
         }
         const skin = compactProject(transaction.project);
         if (skin) actions.push({ kind: "skin", ...skin });
-        if (actions.length) append({ actions });
+        if (actions.length) append({ actions }, playback);
         if (recordingError) throw recordingError;
       }
     });
@@ -1777,6 +1780,13 @@ export function createActionHistory({
         mergeProject(skin, delta);
         schedulePersist();
       }
+    },
+    recordPlaybackProject(playback, before, after) {
+      const skin = projectChange(before, after);
+      if (skin) append({actions:[{kind:"skin",...skin}]},playback);
+    },
+    runPlaybackEdit(playback, work) {
+      return transact(work, playback);
     },
     runEdit(work) {
       gesture?.finish();

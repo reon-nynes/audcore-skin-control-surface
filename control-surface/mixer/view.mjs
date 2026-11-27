@@ -50,6 +50,7 @@ export function mountMixer(
     adapter,
     runHistoryEdit,
     beginHistoryGesture,
+    takeManual = () => {},
     onError = () => {},
     onEditSpacer = () => {},
     onOutsidePress = () => {},
@@ -223,10 +224,10 @@ export function mountMixer(
       return Promise.resolve();
     }
   };
-  const send = (op) =>
-    safe(() =>
-      runHistoryEdit((edit) => edit.operation({ ...op, id: "mixer" })),
-    );
+  const send = (op) => {
+    takeManual(op);
+    return safe(() => runHistoryEdit(edit => edit.operation({...op,id:"mixer"})));
+  };
   const blockLinkedEdit = (event, channelId, field, effectId) => {
     if (!event.ctrlKey || !hasLinkedPeer(store.getState(), channelId, field, effectId)) return false;
     event.preventDefault();
@@ -716,6 +717,7 @@ export function mountMixer(
       syncLevelWidth();
       syncFill(value);
       const db = value;
+      takeManual({kind:"send.level",channel:c.id,sendDiscriminator:s.discriminator,sendTarget:s.targetChannelId});
       liveEdit
         ?.write(
           (edit) => edit.sendValue(target, "level", db),
@@ -1541,6 +1543,7 @@ export function mountMixer(
         syncThumb(value, controlsConfig.faderMaxDb);
         gain.textContent = value.toFixed(1);
         const op = { id: "mixer", kind: "channel.gain", channel: c.id, value };
+        takeManual(op);
         if (liveEdit)
           liveEdit
             .write((edit) => edit.operation(op), `gain:${c.id}`)

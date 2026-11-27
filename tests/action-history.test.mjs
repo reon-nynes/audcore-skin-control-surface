@@ -322,6 +322,21 @@ test("transport-only press undo redo restores playing without consuming native a
   assert.equal(s.host().playing, !before);
 });
 
+test("one Undo and Redo restore a timed gain and its accepted latch", async () => {
+  const s = setup();
+  s.button.on = [{...s.button.on[1],durationMs:70,curve:"linear"}];
+  await s.executor.press(s.button.id);
+  const channel = s.button.on[0].channel;
+  assert.equal(s.host().channels.get(channel).gainDb,-7);
+  assert.equal(s.project().buttons[0].state,true);
+  await s.history.undo();
+  assert.equal(s.host().channels.get(channel).gainDb,0);
+  assert.equal(s.project().buttons[0].state,false);
+  await s.history.redo();
+  assert.equal(s.host().channels.get(channel).gainDb,-7);
+  assert.equal(s.project().buttons[0].state,true);
+});
+
 test("button edits and gap-only moves interleave with native edits in both directions", async () => {
   const s = setup(),
     channel = [...s.host().channels.keys()][0];
