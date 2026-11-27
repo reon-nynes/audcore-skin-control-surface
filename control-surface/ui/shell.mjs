@@ -440,7 +440,7 @@ export function mountShell(
         { "data-add-spacer": "" },
       ),
       command(
-        state.playing ? "play" : "pause",
+        state.playing ? "pause" : "play",
         state.playing ? "Pause" : "Play",
         () => adapter.bridge.transport.setPlaying(!store.getState().playing),
       ),
