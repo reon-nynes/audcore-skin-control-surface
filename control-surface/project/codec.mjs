@@ -1,4 +1,5 @@
-import { migratePages } from "./pages.mjs";
+import {packButtons} from "../panel/layout.mjs";
+import { migratePages, buttonsOnPage } from "./pages.mjs";
 import { buttonIcons } from "../ui/button-icons.mjs";
 import {
   MIN_LOWER_HEIGHT,
@@ -142,7 +143,7 @@ export function validateProject(p) {
     number(panel.scale ?? 1, 0.5, 2) &&
     ["docked", "floating", "fullscreen"].includes(panel.mode) &&
     integer(panel.columns, 1, 32) &&
-    (panel.rows === undefined || integer(panel.rows, 1, 32)) &&
+    ((p.version === 1 && panel.rows === undefined) || integer(panel.rows, 1, 32)) &&
     number(panel.dockWidth, 120, 10000) &&
     number(panel.rowHeight ?? 88, 32, 1000) &&
     f &&
@@ -214,6 +215,14 @@ export function validateProject(p) {
         opIds.add(op.id);
         count++;
       }
+    }
+  }
+  if (p.version === 2) {
+    for (const page of p.pages) {
+      const buttons = buttonsOnPage(p,page.id);
+      require(buttons.every(b => (b.column ?? 0)+b.columnSpan<=panel.columns &&
+        (b.row ?? 0)+b.rowSpan<=panel.rows) &&
+        packButtons(buttons,panel.columns).rowCount<=panel.rows, "Buttons exceed page bounds");
     }
   }
   require(count <= LIMITS.operations, "Too many operations");

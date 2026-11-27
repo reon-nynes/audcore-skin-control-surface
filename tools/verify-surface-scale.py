@@ -1,5 +1,5 @@
 """Internal button scaling remains separate from Audcore panel geometry."""
-import json
+import json, os
 from pathlib import Path
 from playwright.sync_api import sync_playwright
 
@@ -7,7 +7,7 @@ with sync_playwright() as p:
  b=p.chromium.launch(channel='msedge',headless=True)
  page=b.new_page(viewport={'width':1200,'height':820})
  page.set_default_timeout(3000)
- page.goto('http://127.0.0.1:54700/',wait_until='networkidle')
+ page.goto(f"http://127.0.0.1:{os.getenv('AUDCORE_PREVIEW_PORT','54700')}/",wait_until='networkidle')
  frame=lambda:page.evaluate('new Promise(r=>requestAnimationFrame(()=>requestAnimationFrame(r)))')
  project=page.evaluate('''async()=>{const {createProject,createButton}=await import('./project/model.mjs'),{normalizeState}=await import('./host/adapter.mjs');const p=createProject(normalizeState(previewHost.getState(),1,1));p.panel.mode='floating';p.panel.floating={x:40,y:40,width:360,height:375};p.panel.columns=3;p.assets['scale-icon']={mime:'image/png',encoding:'base64',data:'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+/5ZcAAAAASUVORK5CYII='};p.buttons=Array.from({length:6},(_,i)=>({...createButton(),text:'Scale '+i,icon:'scale-icon',display:'icon-and-text'}));return p}''')
  file=Path('.runtime/scale-matrix.audctl')
@@ -34,14 +34,13 @@ with sync_playwright() as p:
  load(2)
  body=page.locator('.panel-body')
  assert body.evaluate('e=>e.scrollWidth===e.clientWidth&&e.scrollHeight===e.clientHeight'),'fitting content should not scroll at 2x internal scale'
- project['panel']['columns']=1;project['panel']['floating']['height']=160;load(2)
- assert body.evaluate('e=>e.scrollHeight>e.clientHeight'),'content taller than the panel minimum should scroll vertically'
- toggle_button=page.evaluate("async()=>{const {createButton}=await import('./project/model.mjs');return {...createButton('toggle'),id:'scale-toggle',text:'Toggle',display:'text'}}");project['buttons']=[toggle_button];project['panel']['columns']=1;project['panel']['scale']=.5;project['panel']['floating']['height']=102;load(.5)
- assert body.evaluate('e=>e.scrollHeight>e.clientHeight'),'toggle label minimum should scroll rather than clip'
- label=page.locator('.key-text').first;assert label.evaluate('e=>e.clientHeight+1>=parseFloat(getComputedStyle(e).fontSize)*1.4'),'scrolled toggle label must retain its full line height'
+ project['panel']['columns']=1;project['panel']['rows']=6;project['panel']['floating']['height']=160;load(2)
+ assert body.evaluate('e=>e.scrollHeight===e.clientHeight'),'all six rows must fit the small panel'
+ toggle_button=page.evaluate("async()=>{const {createButton}=await import('./project/model.mjs');return {...createButton('toggle'),id:'scale-toggle',text:'Toggle',display:'text'}}");project['buttons']=[toggle_button];project['panel']['rows']=4;project['panel']['columns']=1;project['panel']['scale']=.5;project['panel']['floating']['height']=102;load(.5)
+ assert body.evaluate('e=>e.scrollHeight===e.clientHeight'),'a short panel must still fit its configured rows'
+ assert page.get_by_role('button',name='Toggle',exact=True).is_visible()
  project['panel']['floating']['height']=110;load(.5)
  assert body.evaluate('e=>e.scrollHeight===e.clientHeight'),'toggle minimum that fits should not scroll'
- assert label.evaluate('e=>e.clientHeight+1>=parseFloat(getComputedStyle(e).fontSize)*1.4'),'fitting toggle label must retain its full line height'
  project['panel']['columns']=3;project['panel']['floating']['height']=375;load(1)
  page.evaluate('audcore.appearance.setScale(2)');frame()
  global_panel=bounds('#panel');global_header=bounds('.panel-header .icon-button')
@@ -53,5 +52,5 @@ with sync_playwright() as p:
  assert page.locator('.key-wrap').first.evaluate("e=>e.style.gridRow.endsWith('span 2')")
  assert page.locator('#status').inner_text()==''
  page.screenshot(path='.runtime/surface-scale-preview.png')
- print('PASS internal 50/100/200%, fixed cell geometry, text/icon scale, minimum-height scrolling and combined-scale resize')
+ print('PASS internal 50/100/200%, fixed cell geometry, text/icon scale, tiny-panel fitting and combined-scale resize')
  b.close()

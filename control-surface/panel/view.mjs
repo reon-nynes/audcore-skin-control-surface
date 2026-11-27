@@ -1,5 +1,9 @@
-import {buttonsOnPage, firstFreeCell, placeButton} from "../project/pages.mjs";
-import {buttonIcons} from "../ui/button-icons.mjs";
+import {
+  buttonsOnPage,
+  firstFreeCell,
+  placeButton,
+} from "../project/pages.mjs";
+import { buttonIcons } from "../ui/button-icons.mjs";
 import { t, getLanguage } from "../ui/i18n.mjs";
 import { el, icon, iconButton, surfaceScale } from "../ui/dom.mjs";
 import {
@@ -18,7 +22,9 @@ export function mountPanel(
     executor,
     adapter,
     onEditButton,
-    onAddButton, getPage, selectPage,
+    onAddButton,
+    getPage,
+    selectPage,
     onLayout = () => {},
     onGeometryChange = () => {},
     onError = () => {},
@@ -34,7 +40,8 @@ export function mountPanel(
     gesture,
     frame,
     disposed = false,
-    rendered, gap = 6,
+    rendered,
+    gap = 6,
     cellWidth = 80,
     cellHeight = 88;
   const keyNodes = new Map();
@@ -70,7 +77,7 @@ export function mountPanel(
     const target = e.currentTarget;
     target.setPointerCapture(e.pointerId);
     let result, rejected;
-    const preview = patch => {
+    const preview = (patch) => {
       try {
         result = placeButton(p, button.id, patch);
         rejected = undefined;
@@ -78,7 +85,7 @@ export function mountPanel(
         rejected = error;
         result = undefined;
       }
-      layoutGrid((result ?? p).buttons.filter(b => b.pageId === pageId));
+      layoutGrid((result ?? p).buttons.filter((b) => b.pageId === pageId));
     };
     const moving = (ev) => {
       const dx = (ev.clientX - start.x) / pointerScale,
@@ -91,10 +98,7 @@ export function mountPanel(
         };
         root.style.width = `${result.dockWidth}px`;
         root.style.left = `${view.width - result.dockWidth}px`;
-        area.style.setProperty(
-          "--dock-width",
-          `${result.dockWidth}px`,
-        );
+        area.style.setProperty("--dock-width", `${result.dockWidth}px`);
       }
       if (kind === "move") {
         result = {
@@ -142,24 +146,24 @@ export function mountPanel(
       if (kind === "tile") {
         if (Math.hypot(dx, dy) < 4 && !result) return;
         preview({
-            column: Math.max(
-              0,
-              Math.min(
-                p.panel.columns - button.columnSpan,
-                button.column + Math.round(dx / (initialCell.cellWidth + gap)),
-              ),
+          column: Math.max(
+            0,
+            Math.min(
+              p.panel.columns - button.columnSpan,
+              button.column + Math.round(dx / (initialCell.cellWidth + gap)),
             ),
-            row: Math.max(
-              0,
-              Math.min(
-                4095,
-                button.row +
-                  Math.round(
-                    (dy + body.scrollTop - button.scrollTop) /
-                      (initialCell.cellHeight + gap),
-                  ),
-              ),
+          ),
+          row: Math.max(
+            0,
+            Math.min(
+              4095,
+              button.row +
+                Math.round(
+                  (dy + body.scrollTop - button.scrollTop) /
+                    (initialCell.cellHeight + gap),
+                ),
             ),
+          ),
         });
       }
       if (kind !== "button" && kind !== "tile") layoutGrid();
@@ -175,7 +179,9 @@ export function mountPanel(
       if (event.type === "pointerup" && rejected) onError(rejected);
       if (
         kind === "tile" &&
-        !result && !rejected && pageId === getPage().id &&
+        !result &&
+        !rejected &&
+        pageId === getPage().id &&
         event.type === "pointerup" &&
         generation === getGeneration() &&
         p.id === getProject().id
@@ -183,47 +189,73 @@ export function mountPanel(
         onEditButton(button.id);
       if (
         result &&
-        event.type === "pointerup" && pageId === getPage().id &&
+        event.type === "pointerup" &&
+        pageId === getPage().id &&
         generation === getGeneration() &&
         p.id === getProject().id
       ) {
         if (kind === "button" || kind === "tile") {
-          const positions = new Map(result.buttons.filter(b => b.pageId === pageId).map(b => [b.id,b]));
-          editProject(cur => ({...cur, buttons:cur.buttons.map(b => {
-            const place = positions.get(b.id);
-            return place && b.pageId === pageId ? {...b,row:place.row,column:place.column,rowSpan:place.rowSpan,columnSpan:place.columnSpan} : b;
-          })}));
+          const positions = new Map(
+            result.buttons
+              .filter((b) => b.pageId === pageId)
+              .map((b) => [b.id, b]),
+          );
+          editProject((cur) => ({
+            ...cur,
+            buttons: cur.buttons.map((b) => {
+              const place = positions.get(b.id);
+              return place && b.pageId === pageId
+                ? {
+                    ...b,
+                    row: place.row,
+                    column: place.column,
+                    rowSpan: place.rowSpan,
+                    columnSpan: place.columnSpan,
+                  }
+                : b;
+            }),
+          }));
         } else changePanel(result);
       }
       render();
     };
-    target.addEventListener("lostpointercapture",end,{once:true});
+    target.addEventListener("lostpointercapture", end, { once: true });
     target.addEventListener("pointermove", moving);
     target.addEventListener("pointerup", end, { once: true });
     target.addEventListener("pointercancel", end, { once: true });
   }
-  function layoutGrid(buttons = buttonsOnPage(getProject(),getPage().id)) {
+  function layoutGrid(buttons = buttonsOnPage(getProject(), getPage().id)) {
     if (!grid || !body) return;
-    const {columns,rows,scale = 1} = getProject().panel;
-    const {placements} = packButtons(buttons,columns);
-    const width = body.clientWidth, height = body.clientHeight;
-    const padding = Math.min(10,width / 16,height / 16);
-    gap = Math.min(6, (width-2*padding)/(2*columns), (height-2*padding)/(2*rows));
-    cellWidth = (width-2*padding-(columns-1)*gap)/columns;
-    cellHeight = (height-2*padding-(rows-1)*gap)/rows;
-    Object.assign(grid.style,{padding:padding+"px",gap:gap+"px",
-      gridTemplateRows:"repeat("+rows+", minmax(0,1fr))",
-      gridTemplateColumns:"repeat("+columns+", minmax(0,1fr))"});
-    grid.style.setProperty("--grid-cell-width",(cellWidth+gap)+"px");
-    grid.style.setProperty("--grid-cell-height",(cellHeight+gap)+"px");
-    grid.style.setProperty("--button-content-scale",scale);
-    grid.classList.toggle("editing",isEditing());
-    grid.classList.toggle("hide-icons",cellHeight < 30*scale);
+    const { columns, rows, scale = 1 } = getProject().panel;
+    const { placements } = packButtons(buttons, columns);
+    const width = body.clientWidth,
+      height = body.clientHeight;
+    const padding = Math.min(10, width / 16, height / 16);
+    gap = Math.min(
+      6,
+      (width - 2 * padding) / (2 * columns),
+      (height - 2 * padding) / (2 * rows),
+    );
+    cellWidth = (width - 2 * padding - (columns - 1) * gap) / columns;
+    cellHeight = (height - 2 * padding - (rows - 1) * gap) / rows;
+    Object.assign(grid.style, {
+      padding: padding + "px",
+      gap: gap + "px",
+      gridTemplateRows: "repeat(" + rows + ", minmax(0,1fr))",
+      gridTemplateColumns: "repeat(" + columns + ", minmax(0,1fr))",
+    });
+    grid.style.setProperty("--grid-cell-width", cellWidth + gap + "px");
+    grid.style.setProperty("--grid-cell-height", cellHeight + gap + "px");
+    grid.style.setProperty("--button-content-scale", scale);
+    grid.classList.toggle("editing", isEditing());
+    grid.classList.toggle("hide-icons", cellHeight < 30 * scale);
     for (const place of placements) {
       const node = keyNodes.get(place.id);
-      if (node) Object.assign(node.style,{
-        gridColumn:(place.column+1)+" / span "+place.columnSpan,
-        gridRow:(place.row+1)+" / span "+place.rowSpan});
+      if (node)
+        Object.assign(node.style, {
+          gridColumn: place.column + 1 + " / span " + place.columnSpan,
+          gridRow: place.row + 1 + " / span " + place.rowSpan,
+        });
     }
   }
   function render() {
@@ -233,16 +265,26 @@ export function mountPanel(
       panel = { ...p.panel, mode },
       view = viewport(),
       rect = fitPanel(panel, view);
-    const page = getPage(), buttons = buttonsOnPage(p,page.id);
-    const signature = JSON.stringify([p.id, getGeneration(),p.panel,mode,view,page,p.pages.length,buttons,isEditing(),getLanguage(),surfaceScale(root)]);
+    const page = getPage(),
+      buttons = buttonsOnPage(p, page.id);
+    const signature = JSON.stringify([
+      p.id,
+      getGeneration(),
+      p.panel,
+      mode,
+      view,
+      page,
+      p.pages.length,
+      buttons,
+      isEditing(),
+      getLanguage(),
+      surfaceScale(root),
+    ]);
     if (rendered === signature) return;
     rendered = signature;
     area.dataset.panelMode = p.panel.visible === false ? "hidden" : mode;
     root.hidden = p.panel.visible === false;
-    area.style.setProperty(
-      "--dock-width",
-      `${rect.width}px`,
-    );
+    area.style.setProperty("--dock-width", `${rect.width}px`);
     root.className = `surface-panel ${mode}`;
     Object.assign(root.style, {
       left: `${rect.x}px`,
@@ -272,7 +314,15 @@ export function mountPanel(
         class: `icon-button panel-edit${isEditing() ? " selected" : ""}`,
         "aria-pressed": isEditing(),
       }),
-      iconButton("plus", t(firstFreeCell(p,page.id,{columnSpan:1,rowSpan:1}) ? "Add button" : "Add button on new page"), () => onAddButton()),
+      iconButton(
+        "plus",
+        t(
+          firstFreeCell(p, page.id, { columnSpan: 1, rowSpan: 1 })
+            ? "Add button"
+            : "Add button on new page",
+        ),
+        () => onAddButton(),
+      ),
     );
     header.append(
       iconButton("settings", t("Layout settings"), () => onLayout(), {
@@ -370,12 +420,24 @@ export function mountPanel(
       }
       if (b.color) {
         key.style.backgroundColor = b.color;
-        const rgb = [1,3,5].map(start => parseInt(b.color.slice(start,start+2),16)/255)
-          .map(v => v <= 0.04045 ? v/12.92 : ((v+0.055)/1.055)**2.4);
-        key.style.color = rgb[0]*0.2126+rgb[1]*0.7152+rgb[2]*0.0722 > 0.179 ? "#000" : "#fff";
+        const rgb = [1, 3, 5]
+          .map((start) => parseInt(b.color.slice(start, start + 2), 16) / 255)
+          .map((v) =>
+            v <= 0.04045 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4,
+          );
+        key.style.color =
+          rgb[0] * 0.2126 + rgb[1] * 0.7152 + rgb[2] * 0.0722 > 0.179
+            ? "#000"
+            : "#fff";
       }
       if (b.emojiId && b.display !== "text")
-        key.append(el("span",{class:"key-icon key-emoji",text:buttonIcons[b.emojiId],"aria-hidden":"true"}));
+        key.append(
+          el("span", {
+            class: "key-icon key-emoji",
+            text: buttonIcons[b.emojiId],
+            "aria-hidden": "true",
+          }),
+        );
       else if (b.icon && p.assets[b.icon] && b.display !== "text")
         key.append(
           el("img", {
@@ -468,13 +530,28 @@ export function mountPanel(
           onClick: () => onAddButton(),
         }),
       );
-    const index = p.pages.findIndex(item => item.id === page.id);
-    const flip = (offset,label,glyph) => el("button",{type:"button",text:glyph,
-      "aria-label":t(label),title:t(label),disabled:!p.pages[index+offset],
-      onClick:() => selectPage(p.pages[index+offset].id)});
-    const navigation = el("nav",{class:"page-nav","aria-label":t("Pages")},[
-      flip(-1,"Previous page","‹"),el("span",{text:t("Page {name}",{name:page.name}),title:page.name}),
-      flip(1,"Next page","›")]);
+    const index = p.pages.findIndex((item) => item.id === page.id);
+    const flip = (offset, label, glyph) =>
+      el("button", {
+        type: "button",
+        text: glyph,
+        "aria-label": t(label),
+        title: t(label),
+        disabled: !p.pages[index + offset],
+        onClick: () => selectPage(p.pages[index + offset].id),
+      });
+    const navigation = el(
+      "nav",
+      { class: "page-nav", "aria-label": t("Pages") },
+      [
+        flip(-1, "Previous page", "‹"),
+        el("span", {
+          text: t("Page {name}", { name: page.name }),
+          title: page.name,
+        }),
+        flip(1, "Next page", "›"),
+      ],
+    );
     root.append(header, navigation, body);
     if (mode === "docked") {
       const divider = el("div", {

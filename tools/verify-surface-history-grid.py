@@ -1,10 +1,10 @@
-import json
+import json, os
 from pathlib import Path
 from playwright.sync_api import sync_playwright,expect
 out={}
 with sync_playwright() as p:
  b=p.chromium.launch(channel='msedge',headless=True)
- page=b.new_page(viewport={'width':1200,'height':820});page.set_default_timeout(3000);page.goto('http://127.0.0.1:54700/',wait_until='networkidle');page.evaluate("()=>{const raw=previewHost.getState(),c=raw.channels.find(c=>c.id===1);c.rack[0].bypass=true;c.sends[0].enabled=false;previewHost.openDocument([], 'History QA', raw.channels)}");page.wait_for_function('!document.querySelector("#workspace").classList.contains("waiting")')
+ page=b.new_page(viewport={'width':1200,'height':820});page.set_default_timeout(3000);page.goto(f"http://127.0.0.1:{os.getenv('AUDCORE_PREVIEW_PORT','54700')}/",wait_until='networkidle');page.evaluate("()=>{const raw=previewHost.getState(),c=raw.channels.find(c=>c.id===1);c.rack[0].bypass=true;c.sends[0].enabled=false;previewHost.openDocument([], 'History QA', raw.channels)}");page.wait_for_function('!document.querySelector("#workspace").classList.contains("waiting")')
  fixture=page.evaluate('''async()=>{const {normalizeState}=await import('/host/adapter.mjs'),{createProject,createButton}=await import('/project/model.mjs');const s=normalizeState(previewHost.getState(),1,1),p=createProject(s),c=[...s.channels.keys()][0];p.panel.columns=3;p.buttons=[createButton('toggle'),createButton('normal'),createButton('normal')];p.buttons.forEach((b,i)=>Object.assign(b,{text:'Tile '+i,display:'text',row:i===2?3:0,column:i===1?2:0}));p.buttons[0].on=[{id:'m',kind:'channel.mute',channel:c,value:true},{id:'g',kind:'channel.gain',channel:c,value:-5}];p.buttons[0].off=[{id:'mo',kind:'channel.mute',channel:c,value:false},{id:'go',kind:'channel.gain',channel:c,value:0}];return p}''')
  def load(data):
   page.locator('#toolbar input[type=file]').set_input_files({'name':'qa.audctl','mimeType':'application/json','buffer':json.dumps(data).encode()});expect(page.locator('.surface-key')).to_have_count(len(data['buttons']))
@@ -14,7 +14,7 @@ with sync_playwright() as p:
  box=wrap.bounding_box();page.mouse.move(box['x']+box['width']/2,box['y']+box['height']/2);page.mouse.down();page.mouse.move(box['x']+box['width']*1.5+5,box['y']+box['height']/2,steps=6);page.mouse.up();frame();assert page.locator('#editor').is_hidden();assert wrap.evaluate('e=>e.style.gridColumn').startswith('3 /');out['tile_pointer_move_pushes']=True
  assert page.locator('#panel .panel-scale,#panel .panel-columns').count()==0
  layout=page.get_by_role('button',name='Layout settings',exact=True);menu=page.locator('.shell-popover');layout.click();expect(menu).to_be_visible()
- assert menu.locator('.popover-body select').count()==2;assert menu.locator('.popover-body input').count()==0;assert 'spacer' not in menu.inner_text().lower()
+ assert menu.locator('.popover-body select').count()==3;assert menu.get_by_label('Page name').count()==1;assert 'spacer' not in menu.inner_text().lower()
  menu.locator('.popover-body').click(position={'x':5,'y':5});expect(menu).to_be_visible()
  menu.locator('select').first.focus();page.evaluate("document.body.dispatchEvent(new PointerEvent('pointerdown',{bubbles:true}))");expect(menu).to_be_hidden()
  layout.click();expect(menu).to_be_visible();page.get_by_role('button',name='Close settings',exact=True).click();out['minimal_layout']=True

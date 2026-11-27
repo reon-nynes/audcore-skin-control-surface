@@ -1,5 +1,5 @@
-import {buttonIcons} from "../ui/button-icons.mjs";
-import {supportsRamp,curves} from "../operations/timing.mjs";
+import { buttonIcons } from "../ui/button-icons.mjs";
+import { supportsRamp, curves } from "../operations/timing.mjs";
 import { t, getLanguage } from "../ui/i18n.mjs";
 import { el, field, iconButton, surfaceScale } from "../ui/dom.mjs";
 import {
@@ -23,7 +23,11 @@ export function mountEditor(
     opened = false,
     position = { x: null, y: 12 },
     dragging = false,
-    renderedLanguage, renderedId, draggedRow, focusGrip, lastSignature;
+    renderedLanguage,
+    renderedId,
+    draggedRow,
+    focusGrip,
+    lastSignature;
   const safe = (action) => {
     try {
       const result = action();
@@ -221,7 +225,8 @@ export function mountEditor(
     const { button, list, recording, pages } = model.getState();
     const active = document.activeElement;
     if (
-      button && button.id === renderedId &&
+      button &&
+      button.id === renderedId &&
       renderedLanguage === getLanguage() &&
       root.contains(active) &&
       (active.tagName === "TEXTAREA" ||
@@ -229,14 +234,30 @@ export function mountEditor(
           ["text", "number"].includes(active.type)))
     )
       return;
-    const signature = JSON.stringify([button,list,recording,pages,getLanguage(),button?.[list]?.map(op => {
-      try {resolveOperation(op,store.getState());return describeOperation(op,store.getState());} catch {return null;}
-    })]);
+    const signature = JSON.stringify([
+      button,
+      list,
+      recording,
+      pages,
+      getLanguage(),
+      button?.[list]?.map((op) => {
+        try {
+          resolveOperation(op, store.getState());
+          return describeOperation(op, store.getState());
+        } catch {
+          return null;
+        }
+      }),
+    ]);
     if (signature === lastSignature && !focusGrip) return;
     lastSignature = signature;
     const preserve = renderedId === button?.id;
-    const openDetails = preserve ? [...root.querySelectorAll("details[open]")].map(d => d.className) : [];
-    const scrollTop = preserve ? root.querySelector(".editor-content")?.scrollTop || 0 : 0;
+    const openDetails = preserve
+      ? [...root.querySelectorAll("details[open]")].map((d) => d.className)
+      : [];
+    const scrollTop = preserve
+      ? root.querySelector(".editor-content")?.scrollTop || 0
+      : 0;
     renderedId = button?.id;
     renderedLanguage = getLanguage();
     root.replaceChildren();
@@ -312,14 +333,36 @@ export function mountEditor(
       "aria-label": t("Button text"),
     });
     text.oninput = () => safe(() => model.setField("text", text.value));
-    const emoji = select(t("Button emoji"),[
-      ...(button.icon ? [["legacy",t("Saved icon")]] : []),
-      ["",t("None")],...Object.entries(buttonIcons).map(([id,glyph]) => [id,glyph+" "+t(id)]),
-    ],button.emojiId || (button.icon ? "legacy" : ""),id => { if (id!=="legacy") model.setField("emojiId",id || null); });
-    const color = el("input",{type:"color",value:button.color ?? "#50545a",title:t("Button color"),"aria-label":t("Button color")});
-    color.onchange = () => safe(() => model.setField("color",color.value));
-    content.append(el("div",{class:"appearance-row"},[emoji,text,color]));
-    const options = el("details",{class:"button-options"},el("summary",{text:t("Button options")}));
+    const emoji = select(
+      t("Button emoji"),
+      [
+        ...(button.icon ? [["legacy", t("Saved icon")]] : []),
+        ["", t("None")],
+        ...Object.entries(buttonIcons).map(([id, glyph]) => [
+          id,
+          glyph + " " + t(id),
+        ]),
+      ],
+      button.emojiId || (button.icon ? "legacy" : ""),
+      (id) => {
+        if (id !== "legacy") model.setField("emojiId", id || null);
+      },
+    );
+    const color = el("input", {
+      type: "color",
+      value: button.color ?? "#50545a",
+      title: t("Button color"),
+      "aria-label": t("Button color"),
+    });
+    color.onchange = () => safe(() => model.setField("color", color.value));
+    content.append(
+      el("div", { class: "appearance-row" }, [emoji, text, color]),
+    );
+    const options = el(
+      "details",
+      { class: "button-options" },
+      el("summary", { text: t("Button options") }),
+    );
     content.append(options);
     const type = select(
       t("Button behavior"),
@@ -346,10 +389,28 @@ export function mountEditor(
         field(t("Display"), display),
       ]),
     );
-    options.append(el("button",{text:t("Reset color"),disabled:!button.color,onClick:() => model.setField("color",null)}));
-    if (pages.length > 1) options.append(field(t("Page"),select(t("Move to page"),pages.map(p => [p.id,p.name]),button.pageId,id => {
-      model.setField("pageId",id); onMoved(id);
-    })));
+    options.append(
+      el("button", {
+        text: t("Reset color"),
+        disabled: !button.color,
+        onClick: () => model.setField("color", null),
+      }),
+    );
+    if (pages.length > 1)
+      options.append(
+        field(
+          t("Page"),
+          select(
+            t("Move to page"),
+            pages.map((p) => [p.id, p.name]),
+            button.pageId,
+            (id) => {
+              model.setField("pageId", id);
+              onMoved(id);
+            },
+          ),
+        ),
+      );
     options.append(
       el(
         "div",
@@ -408,7 +469,13 @@ export function mountEditor(
     });
     content.append(record);
     const operations = el("ol", { class: "operation-list" });
-    const headings = el("div",{class:"action-headings"},["","Action","Target","Delay (s)","Time (s)","Curve",""].map(label => el("span",{text:t(label)})));
+    const headings = el(
+      "div",
+      { class: "action-headings" },
+      ["", "Action", "Target", "Delay (s)", "Time (s)", "Curve", ""].map(
+        (label) => el("span", { text: t(label) }),
+      ),
+    );
     for (const [index, op] of button[list].entries()) {
       const def = catalog.find((d) => d.kind === op.kind);
       let missing = false;
@@ -438,56 +505,120 @@ export function mountEditor(
             )
           : el("span", { text: String(op.value) }),
       );
-      const grip = el("button",{class:"row-grip",text:"⠿",draggable:true,
-        title:t("Drag or use Alt + arrows"),"aria-label":t("Reorder action"),"data-grip":op.id});
+      const grip = el("button", {
+        class: "row-grip",
+        text: "⠿",
+        draggable: true,
+        title: t("Drag or use Alt + arrows"),
+        "aria-label": t("Reorder action"),
+        "data-grip": op.id,
+      });
       row.prepend(grip);
-      const reorder = (id,to) => {
-        if (to<0 || to>=button[list].length) return;
-        focusGrip=id; safe(() => model.moveOperationTo(id,to));
+      const reorder = (id, to) => {
+        if (to < 0 || to >= button[list].length) return;
+        focusGrip = id;
+        safe(() => model.moveOperationTo(id, to));
       };
-      grip.ondragstart = e => {
-        draggedRow = op.id; e.dataTransfer.effectAllowed = "move"; e.dataTransfer.setData("text/plain",op.id);
+      grip.ondragstart = (e) => {
+        draggedRow = op.id;
+        e.dataTransfer.effectAllowed = "move";
+        e.dataTransfer.setData("text/plain", op.id);
       };
-      grip.ondragend = () => {draggedRow=undefined; render();};
-      grip.onkeydown = e => {
-        if (e.key==="Delete") {e.preventDefault(); model.removeOperation(op.id);}
-        else if (e.altKey && ["ArrowUp","ArrowDown"].includes(e.key)) {
-          e.preventDefault(); reorder(op.id,index+(e.key==="ArrowUp"?-1:1));
+      grip.ondragend = () => {
+        draggedRow = undefined;
+        render();
+      };
+      grip.onkeydown = (e) => {
+        if (e.key === "Delete") {
+          e.preventDefault();
+          model.removeOperation(op.id);
+        } else if (e.altKey && ["ArrowUp", "ArrowDown"].includes(e.key)) {
+          e.preventDefault();
+          reorder(op.id, index + (e.key === "ArrowUp" ? -1 : 1));
         }
       };
-      row.ondragover = e => {if (draggedRow) e.preventDefault();};
-      row.ondrop = e => {
-        e.preventDefault(); const id=draggedRow; draggedRow=undefined;
-        if (id && id!==op.id) reorder(id,index);
+      row.ondragover = (e) => {
+        if (draggedRow) e.preventDefault();
       };
-      const timeField = (key,label) => {
-        const input = el("input",{type:"number",min:0,step:"any",value:(op[key] ?? 0)/1000,"aria-label":t(label)});
-        input.onchange=() => {
-          if (input.value!=="" && input.validity.valid) safe(() => model.setOperationTiming(op.id,{[key]:Number(input.value)*1000}));
-          else input.value=String((op[key] ?? 0)/1000);
+      row.ondrop = (e) => {
+        e.preventDefault();
+        const id = draggedRow;
+        draggedRow = undefined;
+        if (id && id !== op.id) reorder(id, index);
+      };
+      const timeField = (key, label) => {
+        const input = el("input", {
+          type: "number",
+          min: 0,
+          step: "any",
+          value: (op[key] ?? 0) / 1000,
+          "aria-label": t(label),
+        });
+        input.onchange = () => {
+          if (input.value !== "" && input.validity.valid)
+            safe(() =>
+              model.setOperationTiming(op.id, {
+                [key]: Number(input.value) * 1000,
+              }),
+            );
+          else input.value = String((op[key] ?? 0) / 1000);
         };
         return input;
       };
-      row.append(timeField("delayMs","Delay (s)"));
-      if (supportsRamp(op,store.getState())) row.append(timeField("durationMs","Change time (s)"),
-        select(t("Curve"),Object.keys(curves).map(id => [id,t(id)]),op.curve || "linear",curve => model.setOperationTiming(op.id,{curve})));
-      else row.append(el("span",{class:"unused-field",text:"—"}),el("span",{class:"unused-field",text:"—"}));
-      const menu = el("div",{class:"action-menu",popover:"auto"},el("button",{text:t("Remove operation"),onClick:()=>model.removeOperation(op.id)}));
-      const more = el("button",{class:"action-more",text:"⋯","aria-label":t("Action menu")});
+      row.append(timeField("delayMs", "Delay (s)"));
+      if (supportsRamp(op, store.getState()))
+        row.append(
+          timeField("durationMs", "Change time (s)"),
+          select(
+            t("Curve"),
+            Object.keys(curves).map((id) => [id, t(id)]),
+            op.curve || "linear",
+            (curve) => model.setOperationTiming(op.id, { curve }),
+          ),
+        );
+      else
+        row.append(
+          el("span", { class: "unused-field", text: "—" }),
+          el("span", { class: "unused-field", text: "—" }),
+        );
+      const menu = el(
+        "div",
+        { class: "action-menu", popover: "auto" },
+        el("button", {
+          text: t("Remove operation"),
+          onClick: () => model.removeOperation(op.id),
+        }),
+      );
+      const more = el("button", {
+        class: "action-more",
+        text: "⋯",
+        "aria-label": t("Action menu"),
+      });
       const openMenu = () => {
         const rect = more.getBoundingClientRect();
-        menu.style.left = Math.max(0,rect.right-144)+"px"; menu.style.top = Math.min(innerHeight-40,rect.bottom)+"px";
+        menu.style.left = Math.max(0, rect.right - 144) + "px";
+        menu.style.top = Math.min(innerHeight - 40, rect.bottom) + "px";
         menu.showPopover();
       };
-      more.onclick=openMenu;
-      row.oncontextmenu=e=>{e.preventDefault();openMenu();};
-      row.append(more,menu);
+      more.onclick = openMenu;
+      row.oncontextmenu = (e) => {
+        e.preventDefault();
+        openMenu();
+      };
+      row.append(more, menu);
       operations.append(row);
     }
-    content.append(el("div",{class:"action-scroll"},[headings,operations]));
+    content.append(
+      el("div", { class: "action-scroll" }, [headings, operations]),
+    );
     const picker = el("div", { class: "operation-picker" });
     buildPicker(picker);
-    content.append(el("details",{class:"manual-picker"},[el("summary",{text:t("Add operation")}),picker]));
+    content.append(
+      el("details", { class: "manual-picker" }, [
+        el("summary", { text: t("Add operation") }),
+        picker,
+      ]),
+    );
     const capability = el("details", { class: "capability-note" }, [
       el("summary", { text: t("Host capabilities") }),
       el("p", {
@@ -509,11 +640,14 @@ export function mountEditor(
         el("button", { text: t("Done"), onClick: () => model.close() }),
       ]),
     );
-    for (const detail of root.querySelectorAll("details")) detail.open=openDetails.includes(detail.className);
-    content.scrollTop=scrollTop;
+    for (const detail of root.querySelectorAll("details"))
+      detail.open = openDetails.includes(detail.className);
+    content.scrollTop = scrollTop;
     if (focusGrip) {
-      [...root.querySelectorAll("[data-grip]")].find(node => node.dataset.grip===focusGrip)?.focus();
-      focusGrip=undefined;
+      [...root.querySelectorAll("[data-grip]")]
+        .find((node) => node.dataset.grip === focusGrip)
+        ?.focus();
+      focusGrip = undefined;
     }
   }
   const escape = (e) => {

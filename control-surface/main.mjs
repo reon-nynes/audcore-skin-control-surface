@@ -392,8 +392,9 @@ if (!host) {
           storage: historyStorage,
           onStatusChange: schedule,
           beginRecording: (ownsChange) => recorder?.beginGesture(ownsChange),
+          freezePlayback: () => executor?.freeze(),
+          playbackActive: () => executor?.playing,
           beforeNavigate() {
-            executor?.freeze();
             if (documentLoading || commands.busy || storageBlocked)
               throw Error("Waiting for project storage");
             recorder?.stop();

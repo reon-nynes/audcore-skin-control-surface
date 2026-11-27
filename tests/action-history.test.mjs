@@ -322,6 +322,23 @@ test("transport-only press undo redo restores playing without consuming native a
   assert.equal(s.host().playing, !before);
 });
 
+test("manual takeover during beginEdit keeps unrelated delayed actions and reports success", async () => {
+  const s = setup("normal");
+  let signal, release;
+  const opened = new Promise(resolve => signal=resolve);
+  const resume = new Promise(resolve => release=resolve);
+  const begin = s.adapter.beginEdit;
+  s.adapter.beginEdit = async () => {await begin(); signal(); await resume;};
+  const [mute,gain]=s.button.actions;
+  s.button.actions=[{...gain,durationMs:60}, {...mute,delayMs:80}];
+  const press=s.executor.press(s.button.id);
+  await opened;
+  s.executor.takeManual(gain);
+  release();
+  const result=await press;
+  assert.equal(result.superseded,1);
+  assert.equal(s.host().channels.get(mute.channel).muted,true);
+});
 test("one Undo and Redo restore a timed gain and its accepted latch", async () => {
   const s = setup();
   s.button.on = [{...s.button.on[1],durationMs:70,curve:"linear"}];

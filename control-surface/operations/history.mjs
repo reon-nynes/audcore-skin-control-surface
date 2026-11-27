@@ -770,6 +770,8 @@ export function createActionHistory({
   beginRecording = () => undefined,
   idle = async () => {},
   beforeNavigate = () => {},
+  freezePlayback = () => {},
+  playbackActive = () => false,
   restoreProject = commitProject,
   storage,
   timeoutMs = 4000,
@@ -835,7 +837,7 @@ export function createActionHistory({
 
   const getStatus = () => ({
     disabled,
-    canUndo: !disabled && cursor > 0,
+    canUndo: !disabled && (cursor > 0 || playbackActive()),
     canRedo: !disabled && cursor < groups.length,
   });
 
@@ -1786,18 +1788,30 @@ export function createActionHistory({
       if (skin) append({actions:[{kind:"skin",...skin}]},playback);
     },
     runPlaybackEdit(playback, work) {
+      gesture?.finish();
       return transact(work, playback);
     },
     runEdit(work) {
       gesture?.finish();
       return transact(work);
     },
-    beginGesture,
+    beginGesture() {
+      if (!playbackActive()) return beginGesture();
+      // Yield between manual samples so a different control can continue fading.
+      const group = {};
+      let last;
+      return {
+        write(work) {return last = transact(work, group);},
+        finish() {return last;},
+      };
+    },
     undo() {
+      freezePlayback();
       gesture?.finish();
       return navigate("undo");
     },
     redo() {
+      freezePlayback();
       gesture?.finish();
       return navigate("redo");
     },

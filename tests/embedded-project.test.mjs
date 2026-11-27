@@ -183,6 +183,7 @@ test("document rebind cancels queued old writes and failed current writes can re
 });
 test("UTF8 storage budget and asset pruning preserve only referenced icons", () => {
   const p = createProject({ channels: new Map() });
+  Object.assign(p.panel, {rows: 10, columns:20});
   p.buttons = Array.from({ length: 200 }, () => ({
     ...createButton(),
     text: "你".repeat(2000),

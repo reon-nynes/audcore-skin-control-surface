@@ -1,7 +1,13 @@
-import {createScheduler} from "./scheduler.mjs";
-import {supportsRamp} from "./timing.mjs";
-import {clampOperationValue} from "../mixer/strip-layout.mjs";
-import { resolveOperation, getOperationDefinitions, operationKey, readOperationValue, diffRecordable } from "./catalog.mjs";
+import { createScheduler } from "./scheduler.mjs";
+import { supportsRamp } from "./timing.mjs";
+import { clampOperationValue } from "../mixer/strip-layout.mjs";
+import {
+  resolveOperation,
+  getOperationDefinitions,
+  operationKey,
+  readOperationValue,
+  diffRecordable,
+} from "./catalog.mjs";
 export function createExecutor({
   adapter,
   store,
@@ -19,21 +25,28 @@ export function createExecutor({
   const expected = new Map();
   const timed = new Set();
   const scheduler = createScheduler({
-    now, wakeAfter, read: op => readOperationValue(op, store.getState()),
+    now,
+    wakeAfter,
+    read: (op) => readOperationValue(op, store.getState()),
     runBatch: (session, run) => {
-      const work = edit => run(async (op, owned) => {
-        if (!owned()) return;
-        const state = store.getState();
-        const target = resolveOperation(op, state);
-        const effective = clampOperationValue(op, state);
-        const key = operationKey(op);
-        expected.set(key,effective.value);
-        try {
-          if (edit) await edit.operation(effective, owned);
-          else if (owned()) await adapter.execute(effective,target);
-        } finally { expected.delete(key); }
-      });
-      return actionHistory ? actionHistory.runPlaybackEdit(session, work) : work();
+      const work = (edit) =>
+        run(async (op, owned) => {
+          if (!owned()) return;
+          const state = store.getState();
+          const target = resolveOperation(op, state);
+          const effective = clampOperationValue(op, state);
+          const key = operationKey(op);
+          expected.set(key, effective.value);
+          try {
+            if (edit) await edit.operation(effective, owned);
+            else if (owned()) await adapter.execute(effective, target);
+          } finally {
+            expected.delete(key);
+          }
+        });
+      return actionHistory
+        ? actionHistory.runPlaybackEdit(session, work)
+        : work();
     },
   });
   const cancel = (reason) => {
@@ -48,7 +61,11 @@ export function createExecutor({
       for (const change of diffRecordable(before, after)) {
         if (!scheduler.watching(change.key)) continue;
         const value = expected.get(change.key);
-        if (Object.is(value,change.after) || (typeof value === "number" && Math.abs(value-change.after)<1e-4)) continue;
+        if (
+          Object.is(value, change.after) ||
+          (typeof value === "number" && Math.abs(value - change.after) < 1e-4)
+        )
+          continue;
         scheduler.takeManual(change.key);
       }
     }
@@ -72,27 +89,55 @@ export function createExecutor({
         )
           throw Error(cancelReason);
       };
-      const ops = button?.type === "toggle" ? (button.state ? button.off : button.on) : button?.actions;
-      if (ops && (scheduler.active || ops.some(op => op.delayMs > 0 || op.durationMs > 0))) {
+      const ops =
+        button?.type === "toggle"
+          ? button.state
+            ? button.off
+            : button.on
+          : button?.actions;
+      if (
+        ops &&
+        (scheduler.active ||
+          ops.some((op) => op.delayMs > 0 || op.durationMs > 0))
+      ) {
         try {
           check();
           const state = store.getState();
           const available = getOperationDefinitions(adapter.capabilities);
           for (const op of ops) {
-            if (!available.some(d => d.kind === op.kind)) throw Error("Operation unavailable: " + op.kind);
-            resolveOperation(op,state);
-            if (!supportsRamp(op,state)) op.durationMs = 0;
+            if (!available.some((d) => d.kind === op.kind))
+              throw Error("Operation unavailable: " + op.kind);
+            resolveOperation(op, state);
+            if (!supportsRamp(op, state)) op.durationMs = 0;
           }
           if (button.type === "toggle") {
-            const next = {...project, buttons:project.buttons.map(b => b.id === buttonId ? {...b,state:!button.state} : b)};
+            const next = {
+              ...project,
+              buttons: project.buttons.map((b) =>
+                b.id === buttonId ? { ...b, state: !button.state } : b,
+              ),
+            };
             commitProject(next);
-            actionHistory?.recordPlaybackProject(scheduler.session, project, next);
+            actionHistory?.recordPlaybackProject(
+              scheduler.session,
+              project,
+              next,
+            );
           }
-          const result = scheduler.start(ops,now()).catch(error => {onError(error); throw error;});
+          const result = scheduler.start(ops, now()).catch((error) => {
+            onError(error);
+            throw error;
+          });
           timed.add(result);
-          result.then(() => timed.delete(result), () => timed.delete(result));
+          result.then(
+            () => timed.delete(result),
+            () => timed.delete(result),
+          );
           return result;
-        } catch (error) { onError(error); return Promise.reject(error); }
+        } catch (error) {
+          onError(error);
+          return Promise.reject(error);
+        }
       }
       const run = async (edit) => {
         let applied = 0,
@@ -175,9 +220,12 @@ export function createExecutor({
       return result;
     },
     cancel,
-    takeManual: op => scheduler.takeManual(operationKey(op)),
-    freeze: () => scheduler.cancelAll("Playback stopped"),
-    idle: () => Promise.allSettled([tail,...timed]),
+    takeManual: (op) => scheduler.takeManual(operationKey(op)),
+    get playing() {
+      return scheduler.active;
+    },
+    freeze: () => scheduler.freeze(),
+    idle: () => Promise.allSettled([tail, ...timed]),
     dispose() {
       disposed = true;
       cancel("Surface closed");

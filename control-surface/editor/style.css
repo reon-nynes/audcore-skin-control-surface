@@ -94,29 +94,113 @@
   border-color: var(--danger);
   color: var(--danger);
 }
-.editor-content {padding:8px;gap:7px}
-.appearance-row {display:grid;grid-template-columns:54px minmax(0,1fr) 28px;gap:5px;align-items:start}
-.appearance-row > * {width:100%;min-width:0;height:27px}
-.appearance-row textarea {min-height:27px;line-height:19px;white-space:pre-wrap;padding:2px 5px}
-.appearance-row input[type=color] {padding:1px}
-.editor-content summary {cursor:pointer;font-size:12px;color:var(--muted)}
-.button-options[open] > :not(summary) {margin-top:5px}
-.action-scroll {overflow-x:auto;flex:none}
-.action-headings,.operation-row {display:grid;grid-template-columns:15px minmax(62px,1fr) 46px 39px 41px 61px 18px;align-items:center;gap:3px;min-width:304px}
-.action-headings {font-size:10px;color:var(--muted);padding-bottom:2px}
-.operation-list {list-style:none;padding:0;margin:0}
-.operation-row {height:30px;border-top:1px solid var(--border);font-size:11px}
-.operation-label {white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
-.operation-row > :is(input,select,button) {font-size:11px;min-width:0;width:100%;height:24px;padding:0 2px}
-.operation-row input[type=number] {appearance:textfield}
-.operation-row input::-webkit-inner-spin-button {appearance:none}
-.operation-row .row-grip,.operation-row .action-more {border:0;background:transparent;color:var(--muted)}
-.row-grip {cursor:grab}
-.action-more {opacity:0}
-.operation-row:is(:hover,:focus-within) .action-more {opacity:1}
-.action-menu {position:fixed;margin:0;padding:3px;background:var(--surface);border:1px solid var(--border);color:var(--text)}
-.unused-field {color:var(--muted);text-align:center}
-.operation-row.missing .operation-label {color:var(--warning)}
+.editor-content {
+  padding: 8px;
+  gap: 7px;
+}
+.appearance-row {
+  display: grid;
+  grid-template-columns: 54px minmax(0, 1fr) 28px;
+  gap: 5px;
+  align-items: start;
+}
+.appearance-row > * {
+  width: 100%;
+  min-width: 0;
+  height: 27px;
+}
+.appearance-row textarea {
+  min-height: 27px;
+  line-height: 19px;
+  white-space: pre-wrap;
+  padding: 2px 5px;
+}
+.appearance-row input[type="color"] {
+  padding: 1px;
+}
+.editor-content summary {
+  cursor: pointer;
+  font-size: 12px;
+  color: var(--muted);
+}
+.button-options[open] > :not(summary) {
+  margin-top: 5px;
+}
+.action-scroll {
+  overflow-x: auto;
+  flex: none;
+}
+.action-headings,
+.operation-row {
+  display: grid;
+  grid-template-columns: 15px minmax(62px, 1fr) 46px 39px 41px 61px 18px;
+  align-items: center;
+  gap: 3px;
+  min-width: 304px;
+}
+.action-headings {
+  font-size: 10px;
+  color: var(--muted);
+  padding-bottom: 2px;
+}
+.operation-list {
+  list-style: none;
+  padding: 0;
+  margin: 0;
+}
+.operation-row {
+  height: 30px;
+  border-top: 1px solid var(--border);
+  font-size: 11px;
+}
+.operation-label {
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.operation-row > :is(input, select, button) {
+  font-size: 11px;
+  min-width: 0;
+  width: 100%;
+  height: 24px;
+  padding: 0 2px;
+}
+.operation-row input[type="number"] {
+  appearance: textfield;
+}
+.operation-row input::-webkit-inner-spin-button {
+  appearance: none;
+}
+.operation-row .row-grip,
+.operation-row .action-more {
+  border: 0;
+  background: transparent;
+  color: var(--muted);
+}
+.row-grip {
+  cursor: grab;
+}
+.action-more {
+  opacity: 0;
+}
+.operation-row:is(:hover, :focus-within) .action-more {
+  opacity: 1;
+}
+.action-menu {
+  position: fixed;
+  margin: 0;
+  padding: 3px;
+  background: var(--surface);
+  border: 1px solid var(--border);
+  color: var(--text);
+}
+.unused-field {
+  color: var(--muted);
+  text-align: center;
+}
+.operation-row.missing .operation-label {
+  color: var(--warning);
+}
 .operation-picker {
   display: flex;
   flex-direction: column;
