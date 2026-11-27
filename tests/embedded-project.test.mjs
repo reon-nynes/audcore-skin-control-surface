@@ -65,6 +65,21 @@ test("one bounded project value retains icons and repeated edits do not accumula
     "unchanged content must not add a native history edit",
   );
 });
+test("saving a loaded v1 inline surface writes its migrated page data", async () => {
+  const storage = nativeMemory(), old = projectWithIcon(20);
+  old.version = 1;
+  delete old.pages;
+  old.buttons[0].row = 65535;
+  old.buttons[0].column = 0;
+  await storage.set(embedded.SURFACE_KEY, {version: 2, id: "prior", project: old});
+  const store = embedded.createEmbeddedStore(storage);
+  const migrated = await store.load();
+  assert.equal(migrated.pages.length, 1);
+  assert.equal(migrated.buttons[0].pageId, migrated.pages[0].id);
+  await store.save(migrated);
+  assert.equal(storage.data.get(embedded.SURFACE_KEY).project.version, 2);
+});
+
 test("oversized surface is rejected before writes and leaves committed project intact", async () => {
   const storage = nativeMemory(),
     store = embedded.createEmbeddedStore(storage),

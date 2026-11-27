@@ -214,7 +214,7 @@ export function mountEditor(
           class: "add-operation",
           text: t("Add operation"),
           disabled: !valid,
-          onClick: () => safe(() => model.addOperation({ ...op, value })),
+          onClick: () => safe(() => model.addOperation({ ...op, id: crypto.randomUUID(), value })),
         }),
       );
     }

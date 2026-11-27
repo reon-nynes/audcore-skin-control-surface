@@ -659,6 +659,7 @@ function operationExpectation(
   op,
   read = (state) => readOperationValue(op, state),
   pendingPeers,
+  allowTakeover = false,
 ) {
   if (op.kind === "channel.mute") return muteExpectation(op, pendingPeers);
   const native = ![
@@ -754,7 +755,8 @@ function operationExpectation(
       )
         return "unexpected";
       if (sameValue(current, prior)) return "pending";
-      return sameValue(current, op.value) ? "applied" : "unexpected";
+      if (sameValue(current, op.value)) return "applied";
+      return allowTakeover ? "intervened" : "unexpected";
     },
   };
 }
@@ -1038,6 +1040,7 @@ export function createActionHistory({
         if (outcome === "unexpected") return;
         try {
           const next = expectation.inspect(before, after, event);
+          if (next === "intervened") return;
           if (next === "pending" && outcome === "pending") return;
           if (next === "progress" && outcome === "pending") {
             owner.pending.accepted = true;
@@ -1066,6 +1069,11 @@ export function createActionHistory({
         return { response, applied: false };
       if (outcome === "pending")
         timer = setTimeout(() => {
+          if (expectation.takenOver?.()) {
+            outcome = "applied";
+            settle(outcome);
+            return;
+          }
           const error = Error("History state was not confirmed");
           error.timedOut = true;
           fail(error);
@@ -1118,7 +1126,8 @@ export function createActionHistory({
     return result;
   };
 
-  const navigate = (direction) =>
+  const playbackBaselines = new WeakMap();
+  const navigate = (direction, frozen) =>
     enqueue(async (check) => {
       if (disabled) return;
       const undo = direction === "undo",
@@ -1126,6 +1135,7 @@ export function createActionHistory({
         from = undo ? "after" : "before",
         to = undo ? "before" : "after";
       if (!entry) return;
+      if (undo && frozen && playbackBaselines.get(frozen) === entry) return;
       beforeNavigate();
       const verify = () => {
         check();
@@ -1317,6 +1327,8 @@ export function createActionHistory({
   const transact = (work, playback) =>
     enqueue(async (check) => {
       const transaction = (active = {
+        playback,
+        intervening: [],
         project: { fields: [], channels: [], panel: [], mixer: [] },
         pendingPeers: new Map(),
       });
@@ -1535,7 +1547,7 @@ export function createActionHistory({
           }
           return result.response;
         },
-        async operation(op, owned = () => true) {
+        async operation(op, owned = () => true, takenOver) {
           check();
           const before = store.getState();
           const effectiveOp = clampOperationValue(op, before);
@@ -1547,7 +1559,9 @@ export function createActionHistory({
             effectiveOp,
             undefined,
             transaction.pendingPeers,
+            !!takenOver,
           );
+          expectation.takenOver = takenOver;
           await edit.native(expectation, () => {
             if (!owned()) throw Error("Playback control was superseded");
             return adapter.execute(
@@ -1648,6 +1662,8 @@ export function createActionHistory({
         const skin = compactProject(transaction.project);
         if (skin) actions.push({ kind: "skin", ...skin });
         if (actions.length) append({ actions }, playback);
+        for (const entry of transaction.intervening)
+          append({ actions: [entry.action] }, entry.playback);
         if (recordingError) throw recordingError;
       }
     });
@@ -1765,7 +1781,9 @@ export function createActionHistory({
       if (replaying) return;
       const skin = projectChange(before, after);
       if (!skin) return;
-      if (active) mergeProject(active.project, skin);
+      if (active?.playback)
+        active.intervening.push({ action: { kind: "skin", ...skin } });
+      else if (active) mergeProject(active.project, skin);
       else append({ actions: [{ kind: "skin", ...skin }] });
     },
     recordDerived(before, after) {
@@ -1785,7 +1803,13 @@ export function createActionHistory({
     },
     recordPlaybackProject(playback, before, after) {
       const skin = projectChange(before, after);
-      if (skin) append({actions:[{kind:"skin",...skin}]},playback);
+      if (!skin) return;
+      const action = { kind: "skin", ...skin };
+      if (active?.playback) active.intervening.push({ action, playback });
+      else append({ actions: [action] }, playback);
+    },
+    startPlayback(playback) {
+      playbackBaselines.set(playback, groups[cursor - 1]);
     },
     runPlaybackEdit(playback, work) {
       gesture?.finish();
@@ -1806,9 +1830,9 @@ export function createActionHistory({
       };
     },
     undo() {
-      freezePlayback();
+      const frozen = freezePlayback();
       gesture?.finish();
-      return navigate("undo");
+      return navigate("undo", frozen);
     },
     redo() {
       freezePlayback();

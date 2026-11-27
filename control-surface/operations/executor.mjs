@@ -16,6 +16,7 @@ export function createExecutor({
   actionHistory,
   now = () => performance.now(),
   wakeAfter,
+  onPlaybackChange = () => {},
   onError = () => {},
 }) {
   let tail = Promise.resolve(),
@@ -24,48 +25,60 @@ export function createExecutor({
     disposed = false;
   const expected = new Map();
   const timed = new Set();
+  const sameValue = (a, b) => Object.is(a, b) ||
+    (typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 1e-4);
+  async function write(op, edit, owned = () => true) {
+    if (!owned()) return;
+    const ticket = generation;
+    const state = store.getState();
+    const key = operationKey(op);
+    const effective = clampOperationValue(op, state);
+    const flight = { value: effective.value };
+    expected.set(key, flight);
+    try {
+      let guard = owned;
+      while (guard()) {
+        const next = { ...effective, value: flight.value };
+        if (edit) await edit.operation(next, guard, () => flight.manual !== undefined);
+        else await adapter.execute(next, resolveOperation(next, store.getState()));
+        if (generation !== ticket || flight.manual === undefined) break;
+        const current = readOperationValue(next, store.getState());
+        if (sameValue(current, flight.manual)) break;
+        // An already dispatched write landed after a native manual move.
+        flight.value = flight.manual;
+        flight.manual = undefined;
+        guard = () => generation === ticket && store.getState().ready;
+      }
+    } finally {
+      if (expected.get(key) === flight) expected.delete(key);
+    }
+  }
   const scheduler = createScheduler({
     now,
     wakeAfter,
     read: (op) => readOperationValue(op, store.getState()),
     runBatch: (session, run) => {
-      const work = (edit) =>
-        run(async (op, owned) => {
-          if (!owned()) return;
-          const state = store.getState();
-          const target = resolveOperation(op, state);
-          const effective = clampOperationValue(op, state);
-          const key = operationKey(op);
-          expected.set(key, effective.value);
-          try {
-            if (edit) await edit.operation(effective, owned);
-            else if (owned()) await adapter.execute(effective, target);
-          } finally {
-            expected.delete(key);
-          }
-        });
+      const work = (edit) => run((op, owned) => write(op, edit, owned));
       return actionHistory
         ? actionHistory.runPlaybackEdit(session, work)
-        : work();
+        : tail.catch(() => {}).then(() => work());
     },
   });
   const cancel = (reason) => {
     generation++;
+    expected.clear();
     cancelReason = reason || "Canceled";
     scheduler.cancelAll(cancelReason);
   };
   const unsubscribe = store.subscribe(({ before, after }) => {
     if (!after.ready || before.epoch !== after.epoch)
       cancel("Audcore project or state changed");
-    else if (scheduler.active) {
+    else if (scheduler.active || expected.size) {
       for (const change of diffRecordable(before, after)) {
+        const flight = expected.get(change.key);
+        if (flight && sameValue(flight.value, change.after)) continue;
+        if (flight) flight.manual = change.after;
         if (!scheduler.watching(change.key)) continue;
-        const value = expected.get(change.key);
-        if (
-          Object.is(value, change.after) ||
-          (typeof value === "number" && Math.abs(value - change.after) < 1e-4)
-        )
-          continue;
         scheduler.takeManual(change.key);
       }
     }
@@ -110,6 +123,7 @@ export function createExecutor({
             resolveOperation(op, state);
             if (!supportsRamp(op, state)) op.durationMs = 0;
           }
+          if (!scheduler.active) actionHistory?.startPlayback?.(scheduler.session);
           if (button.type === "toggle") {
             const next = {
               ...project,
@@ -129,9 +143,14 @@ export function createExecutor({
             throw error;
           });
           timed.add(result);
+          onPlaybackChange();
+          const finish = () => {
+            timed.delete(result);
+            onPlaybackChange();
+          };
           result.then(
-            () => timed.delete(result),
-            () => timed.delete(result),
+            finish,
+            finish,
           );
           return result;
         } catch (error) {
@@ -172,10 +191,8 @@ export function createExecutor({
           }
           for (const op of ops) {
             check();
-            const target = resolveOperation(op, store.getState());
             unknown = 1;
-            if (edit) await edit.operation(op);
-            else await adapter.execute(op, target);
+            await write(op, edit);
             unknown = 0;
             applied++;
           }

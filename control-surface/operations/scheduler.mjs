@@ -145,8 +145,10 @@ export function createScheduler({ now, wakeAfter = timer, read, runBatch }) {
       schedule();
     },
     freeze() {
+      const frozen = session;
       for (const row of rows()) row.done = true;
       schedule();
+      return frozen;
     },
     cancelAll(reason) {
       for (const job of jobs) fail(job, Error(reason));

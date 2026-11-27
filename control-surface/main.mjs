@@ -111,7 +111,10 @@ if (!host) {
   const getProject = () => project;
   const getPage = () => project.pages.find(p => p.id === activePageId) ?? project.pages[0];
   const selectPage = id => {
-    activePageId = id;
+    if (id !== getPage().id) {
+      activePageId = id;
+      for (const view of views) view.pageChanged?.();
+    }
     editorModel?.close();
     schedule();
   };
@@ -409,6 +412,7 @@ if (!host) {
           getProject,
           commitProject,
           actionHistory,
+          onPlaybackChange: schedule,
           onError: showError,
         });
         recorder = createRecorder({

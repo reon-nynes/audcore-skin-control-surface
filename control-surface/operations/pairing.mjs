@@ -1,7 +1,7 @@
 import {defaultTiming, supportsRamp} from "./timing.mjs";
 import { operationKey } from "./catalog.mjs";
 import { validateOperation } from "../project/codec.mjs";
-export function authorButton(button, list, operation, before) {
+export function authorButton(button, list, operation, before, state) {
   const next = structuredClone(button);
   if (!Array.isArray(next[list])) throw Error("Invalid action list");
   const key = operationKey(operation),
@@ -9,7 +9,7 @@ export function authorButton(button, list, operation, before) {
     existing = next[list][index];
   const pairId = existing?.pairId || crypto.randomUUID();
   const op = {
-    ...defaultTiming(supportsRamp(operation)),
+    ...defaultTiming(supportsRamp(operation, state)),
     ...existing,
     ...operation,
     id: existing?.id || operation.id || crypto.randomUUID(),
@@ -42,12 +42,12 @@ export function authorButton(button, list, operation, before) {
 }
 export function authorOperation(
   project,
-  { buttonId, list, operation, before },
+  { buttonId, list, operation, before, state },
 ) {
   return {
     ...project,
     buttons: project.buttons.map((b) =>
-      b.id === buttonId ? authorButton(b, list, operation, before) : b,
+      b.id === buttonId ? authorButton(b, list, operation, before, state) : b,
     ),
   };
 }

@@ -118,7 +118,7 @@ export function createEmbeddedStore(
         if (typeof manifest.id !== "string" || !manifest.id)
           throw Error("Saved surface data is damaged");
         const project = prepareEmbeddedProject(manifest.project);
-        lastText = JSON.stringify(project);
+        lastText = JSON.stringify(manifest.project);
         lastId = manifest.id;
         return project;
       }

@@ -72,7 +72,7 @@ export function mountPanel(
       start = { x: e.clientX, y: e.clientY },
       pageId = getPage().id,
       pointerScale = surfaceScale(root);
-    gesture = { kind, rect, button, start };
+    gesture = { kind, pageId };
     const initialCell = { cellWidth, cellHeight };
     const target = e.currentTarget;
     target.setPointerCapture(e.pointerId);
@@ -176,6 +176,7 @@ export function mountPanel(
       target.removeEventListener("lostpointercapture", end);
       gesture = undefined;
       rendered = undefined;
+      if (target.hasPointerCapture(e.pointerId)) target.releasePointerCapture(e.pointerId);
       if (event.type === "pointerup" && rejected) onError(rejected);
       if (
         kind === "tile" &&
@@ -219,6 +220,7 @@ export function mountPanel(
       }
       render();
     };
+    gesture.cancel = () => end({ type: "pointercancel" });
     target.addEventListener("lostpointercapture", end, { once: true });
     target.addEventListener("pointermove", moving);
     target.addEventListener("pointerup", end, { once: true });
@@ -259,6 +261,7 @@ export function mountPanel(
     }
   }
   function render() {
+    if (gesture && gesture.pageId !== getPage().id) return gesture.cancel();
     if (disposed || gesture) return;
     const p = getProject(),
       mode = getMode(),
@@ -604,6 +607,7 @@ export function mountPanel(
   observer.observe(area);
   return {
     render,
+    pageChanged() { gesture?.cancel(); },
     dispose() {
       disposed = true;
       cancelAnimationFrame(frame);

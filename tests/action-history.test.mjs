@@ -113,6 +113,8 @@ function setup(type = "toggle", options = {}) {
     getProject: () => project,
     commitProject,
     idle: options.idle,
+    freezePlayback: () => executor.freeze(),
+    playbackActive: () => executor.playing,
     beginRecording: (ownsChange) => recorder.beginGesture(ownsChange),
     beforeNavigate: () => recorder.stop(),
   });
@@ -164,6 +166,80 @@ function setup(type = "toggle", options = {}) {
     },
   };
 }
+function holdFirstWrite(adapter) {
+  const entered = Promise.withResolvers(), held = Promise.withResolvers();
+  const execute = adapter.execute;
+  adapter.execute = async op => {
+    entered.resolve();
+    await held.promise;
+    return execute(op);
+  };
+  return { entered: entered.promise, release: held.resolve };
+}
+
+test("Undo separates a surface edit made while a fade write awaits its native echo", async () => {
+  const s = setup("normal");
+  const gain = { ...s.button.actions[1], delayMs: 1 };
+  s.button.actions = [gain];
+  const oldName = s.project().name;
+  const paused = holdFirstWrite(s.adapter);
+  const press = s.executor.press(s.button.id);
+  await paused.entered;
+  s.edit(p => ({ ...p, name: "Live show" }));
+  paused.release();
+  await press;
+  await s.history.undo();
+  assert.equal(s.project().name, oldName);
+  assert.equal(s.host().channels.get(gain.channel).gainDb, gain.value);
+  await s.history.undo();
+  assert.equal(s.host().channels.get(gain.channel).gainDb, 0);
+  await s.history.redo();
+  await s.history.redo();
+  assert.equal(s.project().name, "Live show");
+});
+
+test("manual native movement survives a delayed acknowledgement with history enabled", async () => {
+  const s = setup("normal");
+  const gain = { ...s.button.actions[1], delayMs: 1 };
+  s.button.actions = [gain];
+  const paused = holdFirstWrite(s.adapter);
+  const press = s.executor.press(s.button.id);
+  await paused.entered;
+  const after = structuredClone(s.host());
+  after.channels.get(gain.channel).gainDb = -3;
+  s.setHost(after);
+  paused.release();
+  await press;
+  assert.equal(s.host().channels.get(gain.channel).gainDb, -3);
+  assert.equal(s.history.getStatus().disabled, false);
+});
+
+test("an outstanding instant press cannot cancel the following fade", async () => {
+  const s = setup("normal");
+  const gain = s.button.actions[1];
+  s.button.actions = [gain];
+  const paused = holdFirstWrite(s.adapter);
+  const first = s.executor.press(s.button.id);
+  await paused.entered;
+  s.button.actions = [{ ...gain, value: -12, durationMs: 55 }];
+  const second = s.executor.press(s.button.id);
+  paused.release();
+  await first;
+  assert.equal((await second).applied, 1);
+  assert.equal(s.host().channels.get(gain.channel).gainDb, -12);
+});
+
+test("Undo during the initial delay cancels the press and preserves earlier edits", async () => {
+  const s = setup("normal");
+  s.edit(p => ({ ...p, name: "Live show" }));
+  const button = s.project().buttons[0];
+  button.actions = [{ ...button.actions[1], delayMs: 10000 }];
+  const press = s.executor.press(button.id);
+  await s.history.undo();
+  assert.equal((await press).applied, 0);
+  assert.equal(s.project().name, "Live show");
+});
+
 test("toggle native bundle undo redo restores audio and latch, including intervening manual edit", async () => {
   const s = setup();
   await s.executor.press(s.button.id);

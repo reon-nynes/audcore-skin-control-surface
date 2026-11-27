@@ -95,6 +95,7 @@ export function migratePages(old) {
     return id;
   };
   let pageId = addPage();
+  const hasFirstPageTiles = placements.some(pos => pos.row + pos.rowSpan <= rows);
   for (const button of p.buttons) {
     delete button.pageId;
     for (const op of button.type === "toggle"
@@ -107,7 +108,7 @@ export function migratePages(old) {
   )) {
     let cell = { row: pos.row, column: pos.column };
     if (pos.row + pos.rowSpan > rows) {
-      if (p.pages.length === 1) pageId = addPage();
+      if (hasFirstPageTiles && p.pages.length === 1) pageId = addPage();
       cell = firstFreeCell(p, pageId, pos);
       if (!cell) {
         pageId = addPage();

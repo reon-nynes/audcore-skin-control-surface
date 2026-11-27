@@ -31,6 +31,7 @@ export function createRecorder({
         list: current.list,
         operation: { kind: change.kind, ...change.target, value: change.after },
         before: current.baselines.get(change.key),
+        state: store.getState(),
         source: "recorded",
       });
     }

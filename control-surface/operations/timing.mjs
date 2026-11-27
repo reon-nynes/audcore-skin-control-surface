@@ -13,7 +13,8 @@ export function supportsRamp(op, state) {
       .get(op.channel)
       ?.effects.find((e) => e.instance === op.instance);
     const meta = effect?.primaries.find((p) => p.id === op.parameter)?.metadata;
-    return !(meta?.step_count > 0 || meta?.is_discrete);
+    const range = meta?.maximum - meta?.minimum;
+    return !(meta?.step_count > 0 || meta?.is_discrete || (range > 0 && meta?.step >= range));
   }
   return ["channel.gain", "channel.phase", "send.level", "effect.wet"].includes(
     op.kind,
