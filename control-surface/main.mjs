@@ -528,15 +528,7 @@ if (!host) {
             store,
             catalog: getOperationDefinitions(adapter.capabilities),
             onError: showError,
-            onIconUpload: async (file, buttonId) => {
-              const generation = surfaceGeneration;
-              const icon = await files.importIcon(file);
-              if (generation !== surfaceGeneration)
-                throw Error(
-                  "Surface changed while the icon was loading; choose it again",
-                );
-              editorModel.setIcon(icon, buttonId);
-            },
+            onMoved: selectPage,
             onDelete: (id) => {
               editorModel.close();
               editProject((p) => ({

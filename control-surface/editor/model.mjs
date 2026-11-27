@@ -1,3 +1,4 @@
+import {moveToPage,placeButton} from "../project/pages.mjs";
 import {defaultTiming, supportsRamp} from "../operations/timing.mjs";
 import {
   authorOperation,
@@ -49,7 +50,7 @@ export function createEditorModel({
       const button = current();
       if (button && !Array.isArray(button[list]))
         list = button.type === "toggle" ? "on" : "actions";
-      return { buttonId, list, button, recording: recorder.isRecording() };
+      return { buttonId, list, button, pages:getProject().pages, recording: recorder.isRecording() };
     },
     open(id) {
       stop();
@@ -73,7 +74,7 @@ export function createEditorModel({
       if (
         ![
           "text",
-          "icon",
+          "icon", "emojiId", "color", "pageId",
           "display",
           "columnSpan",
           "rowSpan",
@@ -83,6 +84,10 @@ export function createEditorModel({
       )
         throw Error("Invalid button field");
       if (Object.is(current()?.[field], value)) return;
+      if (field === "pageId") return apply(p => moveToPage(p,buttonId,value));
+      if (field === "rowSpan" || field === "columnSpan") return apply(p => placeButton(p,buttonId,{[field]:value}));
+      if (field === "emojiId") return apply(p => ({...p, buttons:p.buttons.map(b => b.id !== buttonId ? b :
+        {...b,emojiId:value,icon:null,display:value && b.display==="text" ? "icon-and-text" : !value ? "text" : b.display})}));
       if (field === "type") {
         stop();
         apply((p) => ({
@@ -90,7 +95,8 @@ export function createEditorModel({
           buttons: p.buttons.map((b) => {
             if (b.id !== buttonId || b.type === value) return b;
             let fresh = {
-              ...createButton(value),
+              ...createButton(value,b.pageId),
+              row:b.row, column:b.column, emojiId:b.emojiId, color:b.color,
               id: b.id,
               text: b.text,
               icon: b.icon,
@@ -166,19 +172,22 @@ export function createEditorModel({
     removeOperation(id) {
       apply((p) => removeOperation(p, { buttonId, list, operationId: id }));
     },
-    moveOperation(id, offset) {
+    moveOperationTo(id, to) {
       apply((p) => ({
         ...p,
         buttons: p.buttons.map((b) => {
           if (b.id !== buttonId) return b;
           const ops = [...b[list]],
-            from = ops.findIndex((op) => op.id === id),
-            to = from + offset;
+            from = ops.findIndex((op) => op.id === id);
           if (from < 0 || to < 0 || to >= ops.length) return b;
-          [ops[from], ops[to]] = [ops[to], ops[from]];
+          ops.splice(to,0,...ops.splice(from,1));
           return { ...b, [list]: ops };
         }),
       }));
+    },
+    moveOperation(id,offset) {
+      const from = current()?.[list].findIndex(op => op.id === id);
+      if (from >= 0) this.moveOperationTo(id,from+offset);
     },
     setRecording(enabled) {
       if (enabled) {
