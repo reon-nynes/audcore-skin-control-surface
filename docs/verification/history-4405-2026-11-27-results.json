@@ -1,0 +1,4248 @@
+{
+  "host": "Audcore portable 4405",
+  "skinCommit": "4f76d3658f77e38fdc229d0a908ba2b3220ca694",
+  "project": "test.audcore",
+  "projectSha256BeforeAndAfter": "3B3C76713D45191B3D1AC206A4D43B90DC60213AC273116A54445086A6818872",
+  "summary": {
+    "passed": 58,
+    "history lockout": 9,
+    "replay-only observation; stronger final-value check failed": 2,
+    "edit rejected; history available": 3,
+    "accepted incorrect final value": 4,
+    "superseded harness run": 3
+  },
+  "checkedReplayInPassingMixerRunsExcludingFreshFadersAndReloads": {
+    "undoCount": 598,
+    "redoCount": 592
+  },
+  "scopedUnitTestsPassed": 137,
+  "runs": [
+    {
+      "run": "cascade-reordered",
+      "trace": ".runtime/history-nov27-a/cascade-reordered.json",
+      "outcome": "passed",
+      "scenario": "cascade-reordered",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "sidechain-swap",
+        "channel-reorder",
+        "delete-sidechain-target-FX",
+        "fx-append"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 8,
+      "redoCount": 8,
+      "nativeUndo": 9,
+      "nativeRedo": 9,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "cross-branch-corrected",
+      "trace": ".runtime/history-nov27-a/cross-branch-corrected.json",
+      "outcome": "passed",
+      "scenario": "cross-branch",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "linked-gain",
+        "send-replace",
+        "fx-replace",
+        "channel-reorder",
+        "linked-mute",
+        "fx-insert-front",
+        "sidechain-swap"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 10,
+      "redoCount": 6,
+      "nativeUndo": 19,
+      "nativeRedo": 9,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "disabled-inbound",
+      "trace": ".runtime/history-nov27-a/disabled-inbound.json",
+      "outcome": "passed",
+      "scenario": "disabled-inbound",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "disable-Sing-sidechain",
+        "disable-Verb-sidechain",
+        "delete-sidechain-target-FX"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 6,
+      "redoCount": 6,
+      "nativeUndo": 7,
+      "nativeRedo": 7,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "DOM-linked-fader",
+      "trace": ".runtime/history-nov27-a/DOM-linked-fader.json",
+      "outcome": "passed",
+      "scenario": "DOM-linked-fader",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "DOM-linked-fader"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 2,
+      "redoCount": 2,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "fx-empty-cycle",
+      "trace": ".runtime/history-nov27-a/fx-empty-cycle.json",
+      "outcome": "passed",
+      "scenario": "fx-empty-cycle",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "fx-add-empty"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 2,
+      "redoCount": 2,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "macro-exclusive-switch",
+      "trace": ".runtime/history-nov27-a/macro-exclusive-switch.json",
+      "outcome": "passed",
+      "scenario": "macro-exclusive-switch",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "macro-gain-flips",
+      "trace": ".runtime/history-nov27-a/macro-gain-flips.json",
+      "outcome": "history lockout",
+      "scenario": "macro-gain-flips",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro"
+      ],
+      "phase": "edit",
+      "step": "press-macro",
+      "error": "Error: History state was not confirmed (1/4 accepted, last command outcome unknown)",
+      "difference": [
+        {
+          "path": "/channels/Sing/gain",
+          "expected": -4.8,
+          "actual": -6
+        },
+        {
+          "path": "/channels/Verb/gain",
+          "expected": -4.8,
+          "actual": -6
+        }
+      ],
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "afterShortcuts": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "button": false,
+      "undoCount": 0,
+      "redoCount": 0,
+      "nativeUndo": 0,
+      "nativeRedo": 0,
+      "footerVisible": true,
+      "status": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "pageErrors": [],
+      "bridgeTail": [
+        [
+          89.9,
+          "request",
+          "history.beginEdit",
+          9,
+          null
+        ],
+        [
+          90.5,
+          "request",
+          "channel.setGain",
+          3,
+          null
+        ],
+        [
+          92.9,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -12
+        ],
+        [
+          93.2,
+          "request",
+          "channel.setGain",
+          4,
+          null
+        ],
+        [
+          130.4,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -12
+        ],
+        [
+          169.3,
+          "request",
+          "history.endEdit",
+          13,
+          null
+        ],
+        [
+          170.8,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -6
+        ],
+        [
+          172.4,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -6
+        ]
+      ]
+    },
+    {
+      "run": "macro-linked-sandwich",
+      "trace": ".runtime/history-nov27-a/macro-linked-sandwich.json",
+      "outcome": "passed",
+      "scenario": "macro-linked-sandwich",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "macro-oppose-peers",
+      "trace": ".runtime/history-nov27-a/macro-oppose-peers.json",
+      "outcome": "history lockout",
+      "scenario": "macro-oppose-peers",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro"
+      ],
+      "phase": "edit",
+      "step": "press-macro",
+      "error": "Error: History state was not confirmed (1/2 accepted, last command outcome unknown)",
+      "difference": [
+        {
+          "path": "/channels/Sing/gain",
+          "expected": -4.8,
+          "actual": -6
+        },
+        {
+          "path": "/channels/Verb/gain",
+          "expected": -4.8,
+          "actual": -6
+        }
+      ],
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "afterShortcuts": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "button": false,
+      "undoCount": 0,
+      "redoCount": 0,
+      "nativeUndo": 0,
+      "nativeRedo": 0,
+      "footerVisible": true,
+      "status": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "pageErrors": [],
+      "bridgeTail": [
+        [
+          86.6,
+          "request",
+          "history.beginEdit",
+          9,
+          null
+        ],
+        [
+          87.1,
+          "request",
+          "channel.setGain",
+          3,
+          null
+        ],
+        [
+          90.4,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -12
+        ],
+        [
+          90.8,
+          "request",
+          "channel.setGain",
+          4,
+          null
+        ],
+        [
+          137.2,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -12
+        ],
+        [
+          137.7,
+          "request",
+          "history.endEdit",
+          13,
+          null
+        ],
+        [
+          138.8,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -6
+        ],
+        [
+          139.7,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -6
+        ]
+      ]
+    },
+    {
+      "run": "macro-repeat-source",
+      "trace": ".runtime/history-nov27-a/macro-repeat-source.json",
+      "outcome": "passed",
+      "scenario": "macro-repeat-source",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "macro-undo-peer-within-button",
+      "trace": ".runtime/history-nov27-a/macro-undo-peer-within-button.json",
+      "outcome": "replay-only observation; stronger final-value check failed",
+      "scenario": "macro-undo-peer-within-button",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "mixed-copies",
+      "trace": ".runtime/history-nov27-a/mixed-copies.json",
+      "outcome": "passed",
+      "scenario": "mixed-copies",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "copy-Limiter-to-Mic-append",
+        "send-swap",
+        "copy-Gain-to-Mix-front",
+        "fx-swap",
+        "linked-gain-peer"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 10,
+      "redoCount": 10,
+      "nativeUndo": 11,
+      "nativeRedo": 11,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "mixed-groups",
+      "trace": ".runtime/history-nov27-a/mixed-groups.json",
+      "outcome": "passed",
+      "scenario": "mixed-groups",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "linked-gain",
+        "gain-drag",
+        "exclusive-mute",
+        "linked-solo",
+        "send-fader",
+        "linked-bypass",
+        "linked-gain-peer",
+        "send-enable",
+        "send-tap",
+        "sidechain-level"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 20,
+      "redoCount": 20,
+      "nativeUndo": 19,
+      "nativeRedo": 19,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "mixed-replace",
+      "trace": ".runtime/history-nov27-a/mixed-replace.json",
+      "outcome": "passed",
+      "scenario": "mixed-replace",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "fx-replace",
+        "send-replace-nondefault",
+        "fx-gap",
+        "send-gap",
+        "gain-drag",
+        "channel-reorder"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 12,
+      "redoCount": 12,
+      "nativeUndo": 25,
+      "nativeRedo": 25,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "mixed-structural",
+      "trace": ".runtime/history-nov27-a/mixed-structural.json",
+      "outcome": "passed",
+      "scenario": "mixed-structural",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "fx-swap",
+        "send-swap",
+        "fx-delete",
+        "send-delete",
+        "fx-insert-front",
+        "send-insert",
+        "channel-reorder",
+        "gain-drag",
+        "linked-mute",
+        "linked-solo",
+        "send-fader",
+        "linked-bypass"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 24,
+      "redoCount": 24,
+      "nativeUndo": 25,
+      "nativeRedo": 25,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "positive-replace-send",
+      "trace": ".runtime/history-nov27-a/positive-replace-send.json",
+      "outcome": "passed",
+      "scenario": "positive-replace-send",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "nondefault-positive-send",
+        "send-replace-nondefault",
+        "channel-reorder"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 6,
+      "redoCount": 6,
+      "nativeUndo": 15,
+      "nativeRedo": 15,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "project-toggle",
+      "trace": ".runtime/history-nov27-a/project-toggle.json",
+      "outcome": "edit rejected; history available",
+      "scenario": "project-toggle",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "gain-drag"
+      ],
+      "phase": "edit",
+      "step": "project-button",
+      "error": "Error: Effect parameter is unavailable or its primary selection changed (0/6 accepted)",
+      "difference": [],
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "newEditRoundTrip": true,
+      "undoCount": 0,
+      "redoCount": 0,
+      "nativeUndo": 2,
+      "nativeRedo": 0,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "pageErrors": [],
+      "bridgeTail": [
+        [
+          2.4,
+          "request",
+          "history.beginEdit",
+          7,
+          null
+        ],
+        [
+          2.8,
+          "request",
+          "channel.setGain",
+          6,
+          null
+        ],
+        [
+          4.8,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -4
+        ],
+        [
+          39.7,
+          "request",
+          "channel.setGain",
+          6,
+          null
+        ],
+        [
+          41.9,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -12
+        ],
+        [
+          80.7,
+          "request",
+          "channel.setGain",
+          6,
+          null
+        ],
+        [
+          84.1,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -8
+        ],
+        [
+          120.7,
+          "request",
+          "history.endEdit",
+          11,
+          null
+        ]
+      ]
+    },
+    {
+      "run": "rack-shuffle",
+      "trace": ".runtime/history-nov27-a/rack-shuffle.json",
+      "outcome": "passed",
+      "scenario": "rack-shuffle",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "fx-insert-front",
+        "delete-front-fx",
+        "copy-offline-to-Wet",
+        "fx-swap",
+        "fx-delete",
+        "fx-add-empty",
+        "channel-reorder",
+        "linked-gain-peer"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 16,
+      "redoCount": 16,
+      "nativeUndo": 19,
+      "nativeRedo": 19,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "re-add-live-target",
+      "trace": ".runtime/history-nov27-a/re-add-live-target.json",
+      "outcome": "edit rejected; history available",
+      "scenario": "re-add-sidechain",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "delete-sidechain-send"
+      ],
+      "phase": "edit",
+      "step": "recreate-existing-sidechain",
+      "error": "Error: target unavailable",
+      "difference": [],
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "target": [
+        [
+          "Limiter",
+          false,
+          14
+        ],
+        [
+          "Blend",
+          false,
+          16
+        ]
+      ],
+      "newEditRoundTrip": true,
+      "undoCount": 0,
+      "redoCount": 0,
+      "nativeUndo": 2,
+      "nativeRedo": 0,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "pageErrors": [],
+      "bridgeTail": [
+        [
+          1.4,
+          "request",
+          "history.beginEdit",
+          7,
+          null
+        ],
+        [
+          41.3,
+          "request",
+          "history.endEdit",
+          10,
+          null
+        ],
+        [
+          115,
+          "request",
+          "history.beginEdit",
+          12,
+          null
+        ],
+        [
+          115.3,
+          "request",
+          "channel.addSend",
+          3,
+          null
+        ],
+        [
+          115.7,
+          "request",
+          "history.endEdit",
+          14,
+          null
+        ]
+      ]
+    },
+    {
+      "run": "re-add-sidechain",
+      "trace": ".runtime/history-nov27-a/re-add-sidechain.json",
+      "outcome": "edit rejected; history available",
+      "scenario": "re-add-sidechain",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "delete-sidechain-send"
+      ],
+      "phase": "edit",
+      "step": "recreate-existing-sidechain",
+      "error": "Error: target unavailable",
+      "difference": [],
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "newEditRoundTrip": true,
+      "undoCount": 0,
+      "redoCount": 0,
+      "nativeUndo": 2,
+      "nativeRedo": 0,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "pageErrors": [],
+      "bridgeTail": [
+        [
+          1.4,
+          "request",
+          "history.beginEdit",
+          7,
+          null
+        ],
+        [
+          51.7,
+          "request",
+          "history.endEdit",
+          10,
+          null
+        ],
+        [
+          125.8,
+          "request",
+          "history.beginEdit",
+          12,
+          null
+        ],
+        [
+          604.2,
+          "request",
+          "channel.addSend",
+          3,
+          null
+        ],
+        [
+          604.7,
+          "request",
+          "history.endEdit",
+          14,
+          null
+        ]
+      ]
+    },
+    {
+      "run": "replace-after-edit",
+      "trace": ".runtime/history-nov27-a/replace-after-edit.json",
+      "outcome": "passed",
+      "scenario": "replace-after-edit",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "gain-drag",
+        "fx-replace"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 9,
+      "nativeRedo": 9,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "send-empty-cycle",
+      "trace": ".runtime/history-nov27-a/send-empty-cycle.json",
+      "outcome": "passed",
+      "scenario": "send-empty-cycle",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "send-delete-last",
+        "send-add-empty"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 5,
+      "nativeRedo": 5,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "send-shuffle",
+      "trace": ".runtime/history-nov27-a/send-shuffle.json",
+      "outcome": "passed",
+      "scenario": "send-shuffle",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "third-send",
+        "swap-third-send",
+        "send-swap",
+        "remove-third-send",
+        "replace-alternate",
+        "sidechain-swap",
+        "send-gap",
+        "send-fader"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 16,
+      "redoCount": 16,
+      "nativeUndo": 25,
+      "nativeRedo": 25,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "compound-partial",
+      "trace": ".runtime/history-nov27-b/compound-partial.json",
+      "outcome": "passed",
+      "scenario": "compound-partial",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "replace-alternate",
+        "replace-alternate",
+        "replace-alternate",
+        "replace-alternate",
+        "replace-alternate",
+        "replace-alternate",
+        "replace-alternate",
+        "replace-alternate",
+        "replace-alternate",
+        "replace-alternate",
+        "replace-alternate",
+        "replace-alternate",
+        "replace-alternate",
+        "replace-alternate",
+        "replace-alternate",
+        "replace-alternate",
+        "replace-alternate",
+        "bundle-gain-native"
+      ],
+      "boundary": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "freshRoundTrip": true,
+      "undoCount": 32,
+      "redoCount": 32,
+      "nativeUndo": 158,
+      "nativeRedo": 157,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "compound-short",
+      "trace": ".runtime/history-nov27-b/compound-short.json",
+      "outcome": "passed",
+      "scenario": "compound-short",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "replace-alternate",
+        "replace-alternate",
+        "replace-alternate",
+        "replace-alternate"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 8,
+      "redoCount": 8,
+      "nativeUndo": 41,
+      "nativeRedo": 41,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "depth-81-unique",
+      "trace": ".runtime/history-nov27-b/depth-81-unique.json",
+      "outcome": "passed",
+      "scenario": "depth-81-unique",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down"
+      ],
+      "boundary": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "freshRoundTrip": true,
+      "undoCount": 80,
+      "redoCount": 80,
+      "nativeUndo": 82,
+      "nativeRedo": 81,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "depth-stop-before-limit",
+      "trace": ".runtime/history-nov27-b/depth-stop-before-limit.json",
+      "outcome": "passed",
+      "scenario": "depth-stop-before-limit",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down",
+        "gain-down"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 80,
+      "redoCount": 80,
+      "nativeUndo": 81,
+      "nativeRedo": 81,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "macro-bypass-then-gain",
+      "trace": ".runtime/history-nov27-b/macro-bypass-then-gain.json",
+      "outcome": "passed",
+      "scenario": "macro-bypass-then-gain",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "macro-linked-solo-gain",
+      "trace": ".runtime/history-nov27-b/macro-linked-solo-gain.json",
+      "outcome": "passed",
+      "scenario": "macro-linked-solo-gain",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "macro-linked-then-send",
+      "trace": ".runtime/history-nov27-b/macro-linked-then-send.json",
+      "outcome": "passed",
+      "scenario": "macro-linked-then-send",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "macro-linked-then-solo",
+      "trace": ".runtime/history-nov27-b/macro-linked-then-solo.json",
+      "outcome": "passed",
+      "scenario": "macro-linked-then-solo",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "macro-mute-then-gain",
+      "trace": ".runtime/history-nov27-b/macro-mute-then-gain.json",
+      "outcome": "passed",
+      "scenario": "macro-mute-then-gain",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "macro-peer-first",
+      "trace": ".runtime/history-nov27-b/macro-peer-first.json",
+      "outcome": "passed",
+      "scenario": "macro-peer-first",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "macro-solo-then-gain",
+      "trace": ".runtime/history-nov27-b/macro-solo-then-gain.json",
+      "outcome": "passed",
+      "scenario": "macro-solo-then-gain",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "macro-two-gains",
+      "trace": ".runtime/history-nov27-b/macro-two-gains.json",
+      "outcome": "passed",
+      "scenario": "macro-two-gains",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "reload-recovery",
+      "trace": ".runtime/history-nov27-b/reload-recovery.json",
+      "outcome": "history lockout",
+      "scenario": "macro-oppose-peers",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro"
+      ],
+      "phase": "edit",
+      "step": "press-macro",
+      "error": "Error: History state was not confirmed (1/2 accepted, last command outcome unknown)",
+      "difference": [
+        {
+          "path": "/channels/Sing/gain",
+          "expected": -4.8,
+          "actual": -6
+        },
+        {
+          "path": "/channels/Verb/gain",
+          "expected": -4.8,
+          "actual": -6
+        }
+      ],
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "afterShortcuts": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "button": false,
+      "undoCount": 0,
+      "redoCount": 0,
+      "nativeUndo": 0,
+      "nativeRedo": 0,
+      "afterReload": {
+        "before": {
+          "disabled": false,
+          "canUndo": false,
+          "canRedo": false
+        },
+        "initial": 0,
+        "changed": -13,
+        "undo": 0,
+        "redo": -13,
+        "status": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": false
+        }
+      },
+      "footerVisible": true,
+      "status": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "pageErrors": [],
+      "bridgeTail": [
+        [
+          84,
+          "request",
+          "history.beginEdit",
+          9,
+          null
+        ],
+        [
+          84.4,
+          "request",
+          "channel.setGain",
+          3,
+          null
+        ],
+        [
+          86.6,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -12
+        ],
+        [
+          86.9,
+          "request",
+          "channel.setGain",
+          4,
+          null
+        ],
+        [
+          87.9,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -12
+        ],
+        [
+          88.2,
+          "request",
+          "history.endEdit",
+          13,
+          null
+        ],
+        [
+          89.3,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -6
+        ],
+        [
+          90.5,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -6
+        ]
+      ]
+    },
+    {
+      "run": "settled-return-bypass",
+      "trace": ".runtime/history-nov27-b/settled-return-bypass.json",
+      "outcome": "accepted incorrect final value",
+      "scenario": "macro-opposed-bypass",
+      "accepted": {
+        "applied": 2,
+        "total": 2
+      },
+      "finalPeerValues": {
+        "field": "fxBypass",
+        "requested": false,
+        "Sing": true,
+        "Verb": true,
+        "buttonState": true
+      },
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro"
+      ],
+      "phase": "edit",
+      "step": "press-macro",
+      "error": "Error: Button accepted but linked values differ from final action",
+      "difference": [
+        {
+          "path": "/buttons/4/state",
+          "expected": false,
+          "actual": true
+        },
+        {
+          "path": "/channels/Sing/bypass",
+          "expected": false,
+          "actual": true
+        },
+        {
+          "path": "/channels/Verb/bypass",
+          "expected": false,
+          "actual": true
+        }
+      ],
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "button": true,
+      "newEditRoundTrip": true,
+      "undoCount": 0,
+      "redoCount": 0,
+      "nativeUndo": 2,
+      "nativeRedo": 0,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": true
+      },
+      "pageErrors": [],
+      "bridgeTail": [
+        [
+          78.2,
+          "request",
+          "history.beginEdit",
+          9,
+          null
+        ],
+        [
+          78.6,
+          "request",
+          "channel.setFxBypass",
+          3,
+          null
+        ],
+        [
+          82.3,
+          "event",
+          "channel",
+          3,
+          "fxBypass",
+          true
+        ],
+        [
+          84.2,
+          "request",
+          "history.endEdit",
+          11,
+          null
+        ],
+        [
+          85.8,
+          "event",
+          "channel",
+          4,
+          "fxBypass",
+          true
+        ]
+      ]
+    },
+    {
+      "run": "settled-return-gain",
+      "trace": ".runtime/history-nov27-b/settled-return-gain.json",
+      "outcome": "accepted incorrect final value",
+      "scenario": "macro-undo-peer-within-button",
+      "accepted": {
+        "applied": 2,
+        "total": 2
+      },
+      "finalPeerValues": {
+        "field": "gainDb",
+        "requested": -4.8,
+        "Sing": -12,
+        "Verb": -12,
+        "buttonState": true
+      },
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro"
+      ],
+      "phase": "edit",
+      "step": "press-macro",
+      "error": "Error: Button accepted but linked values differ from final action",
+      "difference": [
+        {
+          "path": "/buttons/4/state",
+          "expected": false,
+          "actual": true
+        },
+        {
+          "path": "/channels/Sing/gain",
+          "expected": -4.8,
+          "actual": -12
+        },
+        {
+          "path": "/channels/Verb/gain",
+          "expected": -4.8,
+          "actual": -12
+        }
+      ],
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "button": true,
+      "newEditRoundTrip": true,
+      "undoCount": 0,
+      "redoCount": 0,
+      "nativeUndo": 2,
+      "nativeRedo": 0,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": true
+      },
+      "pageErrors": [],
+      "bridgeTail": [
+        [
+          85.7,
+          "request",
+          "history.beginEdit",
+          9,
+          null
+        ],
+        [
+          86.1,
+          "request",
+          "channel.setGain",
+          3,
+          null
+        ],
+        [
+          88.4,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -12
+        ],
+        [
+          90.1,
+          "request",
+          "history.endEdit",
+          11,
+          null
+        ],
+        [
+          124.4,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -12
+        ]
+      ]
+    },
+    {
+      "run": "verify-equal",
+      "trace": ".runtime/history-nov27-b/verify-equal.json",
+      "outcome": "passed",
+      "scenario": "macro-same-peer-level",
+      "finalPeerValues": {
+        "field": "gainDb",
+        "requested": -12,
+        "Sing": -12,
+        "Verb": -12,
+        "buttonState": true
+      },
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "verify-opposite-bypass",
+      "trace": ".runtime/history-nov27-b/verify-opposite-bypass.json",
+      "outcome": "accepted incorrect final value",
+      "scenario": "macro-opposed-bypass",
+      "finalPeerValues": {
+        "field": "fxBypass",
+        "requested": false,
+        "Sing": true,
+        "Verb": true,
+        "buttonState": true
+      },
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro"
+      ],
+      "phase": "edit",
+      "step": "press-macro",
+      "error": "Error: Button accepted but linked values differ from final action",
+      "difference": [
+        {
+          "path": "/buttons/4/state",
+          "expected": false,
+          "actual": true
+        },
+        {
+          "path": "/channels/Sing/bypass",
+          "expected": false,
+          "actual": true
+        },
+        {
+          "path": "/channels/Verb/bypass",
+          "expected": false,
+          "actual": true
+        }
+      ],
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "button": true,
+      "newEditRoundTrip": true,
+      "undoCount": 0,
+      "redoCount": 0,
+      "nativeUndo": 2,
+      "nativeRedo": 0,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": true
+      },
+      "pageErrors": [],
+      "bridgeTail": [
+        [
+          85.8,
+          "request",
+          "history.beginEdit",
+          9,
+          null
+        ],
+        [
+          86.2,
+          "request",
+          "channel.setFxBypass",
+          3,
+          null
+        ],
+        [
+          90,
+          "event",
+          "channel",
+          3,
+          "fxBypass",
+          true
+        ],
+        [
+          91.8,
+          "request",
+          "history.endEdit",
+          11,
+          null
+        ],
+        [
+          93.6,
+          "event",
+          "channel",
+          4,
+          "fxBypass",
+          true
+        ]
+      ]
+    },
+    {
+      "run": "verify-opposite-mute",
+      "trace": ".runtime/history-nov27-b/verify-opposite-mute.json",
+      "outcome": "passed",
+      "scenario": "macro-opposed-mute",
+      "finalPeerValues": {
+        "field": "muted",
+        "requested": false,
+        "Sing": false,
+        "Verb": false,
+        "buttonState": true
+      },
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 1,
+      "nativeRedo": 1,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "verify-opposite-solo",
+      "trace": ".runtime/history-nov27-b/verify-opposite-solo.json",
+      "outcome": "passed",
+      "scenario": "macro-opposed-solo",
+      "finalPeerValues": {
+        "field": "solo",
+        "requested": false,
+        "Sing": false,
+        "Verb": false,
+        "buttonState": true
+      },
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 1,
+      "nativeRedo": 1,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "verify-reset-gain",
+      "trace": ".runtime/history-nov27-b/verify-reset-gain.json",
+      "outcome": "accepted incorrect final value",
+      "scenario": "macro-undo-peer-within-button",
+      "finalPeerValues": {
+        "field": "gainDb",
+        "requested": -4.800000190734863,
+        "Sing": -12,
+        "Verb": -12,
+        "buttonState": true
+      },
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro"
+      ],
+      "phase": "edit",
+      "step": "press-macro",
+      "error": "Error: Button accepted but linked values differ from final action",
+      "difference": [
+        {
+          "path": "/buttons/4/state",
+          "expected": false,
+          "actual": true
+        },
+        {
+          "path": "/channels/Sing/gain",
+          "expected": -4.8,
+          "actual": -12
+        },
+        {
+          "path": "/channels/Verb/gain",
+          "expected": -4.8,
+          "actual": -12
+        }
+      ],
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "button": true,
+      "newEditRoundTrip": true,
+      "undoCount": 0,
+      "redoCount": 0,
+      "nativeUndo": 2,
+      "nativeRedo": 0,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": true
+      },
+      "pageErrors": [],
+      "bridgeTail": [
+        [
+          79.5,
+          "request",
+          "history.beginEdit",
+          9,
+          null
+        ],
+        [
+          117.7,
+          "request",
+          "channel.setGain",
+          3,
+          null
+        ],
+        [
+          120.1,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -12
+        ],
+        [
+          121.8,
+          "request",
+          "history.endEdit",
+          11,
+          null
+        ],
+        [
+          153.9,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -12
+        ]
+      ]
+    },
+    {
+      "run": "verify-reverse",
+      "trace": ".runtime/history-nov27-b/verify-reverse.json",
+      "outcome": "passed",
+      "scenario": "macro-reverse-peers",
+      "finalPeerValues": {
+        "field": "gainDb",
+        "requested": -6,
+        "Sing": -6,
+        "Verb": -6,
+        "buttonState": true
+      },
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "compound-branch",
+      "trace": ".runtime/history-nov27-c/compound-branch.json",
+      "outcome": "passed",
+      "scenario": "compound-branch",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "fx-replace",
+        "send-replace-nondefault",
+        "linked-gain",
+        "delete-sidechain-target-FX",
+        "fx-insert-front",
+        "bundle-gain-native"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 10,
+      "redoCount": 8,
+      "nativeUndo": 24,
+      "nativeRedo": 21,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "cross-branch",
+      "trace": ".runtime/history-nov27-c/cross-branch.json",
+      "outcome": "superseded harness run",
+      "scenario": "cross-branch",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "linked-gain",
+        "send-replace",
+        "fx-replace",
+        "channel-reorder",
+        "linked-mute"
+      ],
+      "phase": "undo",
+      "step": 3,
+      "error": "Error: Mixer state mismatch",
+      "difference": [
+        {
+          "path": "/order/1",
+          "expected": "a536e8e5-2a13-54c5-87e9-ac3c70501974",
+          "actual": "48832dbe-51c4-5090-854c-aaa6770b7f03"
+        },
+        {
+          "path": "/order/2",
+          "expected": "48832dbe-51c4-5090-854c-aaa6770b7f03",
+          "actual": "61eec866-f803-5b45-b6e7-1c89c130da61"
+        },
+        {
+          "path": "/order/3",
+          "expected": "61eec866-f803-5b45-b6e7-1c89c130da61",
+          "actual": "53d1983a-bbf9-50db-a305-6f0336dbffd5"
+        },
+        {
+          "path": "/order/4",
+          "expected": "53d1983a-bbf9-50db-a305-6f0336dbffd5",
+          "actual": "a536e8e5-2a13-54c5-87e9-ac3c70501974"
+        },
+        {
+          "path": "/spacers/0/alignRight",
+          "expected": true,
+          "actual": false
+        },
+        {
+          "path": "/spacers/0/beforeChannel",
+          "expected": "223f7a59-e552-57d7-b328-02bf64883290",
+          "actual": "48832dbe-51c4-5090-854c-aaa6770b7f03"
+        },
+        {
+          "path": "/spacers/0/fraction",
+          "expected": 0.5,
+          "actual": 0.3333333333333333
+        },
+        {
+          "path": "/spacers/0/id",
+          "expected": "ed67b4cc-c4c9-4484-ab80-43373d597d58",
+          "actual": "21880ba0-7b0d-4e19-831e-f1db7d2be02d"
+        },
+        {
+          "path": "/spacers/1/alignRight",
+          "expected": false,
+          "actual": true
+        },
+        {
+          "path": "/spacers/1/beforeChannel",
+          "expected": "48832dbe-51c4-5090-854c-aaa6770b7f03",
+          "actual": "223f7a59-e552-57d7-b328-02bf64883290"
+        },
+        {
+          "path": "/spacers/1/fraction",
+          "expected": 0.3333333333333333,
+          "actual": 0.5
+        },
+        {
+          "path": "/spacers/1/id",
+          "expected": "21880ba0-7b0d-4e19-831e-f1db7d2be02d",
+          "actual": "ed67b4cc-c4c9-4484-ab80-43373d597d58"
+        }
+      ],
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": true
+      },
+      "newEditRoundTrip": true,
+      "undoCount": 0,
+      "redoCount": 0,
+      "nativeUndo": 3,
+      "nativeRedo": 0,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": true
+      },
+      "pageErrors": [],
+      "bridgeTail": [
+        [
+          1.8,
+          "request",
+          "history.beginEdit",
+          7,
+          null
+        ],
+        [
+          2.7,
+          "request",
+          "channel.setGain",
+          3,
+          null
+        ],
+        [
+          5.1,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -6
+        ],
+        [
+          6.2,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -6
+        ],
+        [
+          36.8,
+          "request",
+          "channel.setGain",
+          3,
+          null
+        ],
+        [
+          39.1,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -10
+        ],
+        [
+          40.1,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -10
+        ],
+        [
+          82.3,
+          "request",
+          "channel.setGain",
+          3,
+          null
+        ],
+        [
+          84.8,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -8
+        ],
+        [
+          86.2,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -8
+        ],
+        [
+          128.8,
+          "request",
+          "history.endEdit",
+          11,
+          null
+        ],
+        [
+          205.3,
+          "request",
+          "history.beginEdit",
+          13,
+          null
+        ],
+        [
+          1112.8,
+          "request",
+          "channel.addSend",
+          1,
+          null
+        ],
+        [
+          1493.1,
+          "request",
+          "history.endEdit",
+          16,
+          null
+        ],
+        [
+          1494,
+          "request",
+          "history.beginEdit",
+          17,
+          null
+        ],
+        [
+          1534.3,
+          "request",
+          "history.endEdit",
+          19,
+          null
+        ],
+        [
+          1539.5,
+          "request",
+          "history.beginEdit",
+          20,
+          null
+        ],
+        [
+          1547.8,
+          "request",
+          "history.endEdit",
+          23,
+          null
+        ],
+        [
+          1548.7,
+          "request",
+          "history.beginEdit",
+          24,
+          null
+        ],
+        [
+          1550.8,
+          "request",
+          "history.endEdit",
+          26,
+          null
+        ],
+        [
+          1550.9,
+          "request",
+          "history.beginEdit",
+          27,
+          null
+        ],
+        [
+          1614.5,
+          "request",
+          "history.endEdit",
+          30,
+          null
+        ],
+        [
+          1703.8,
+          "request",
+          "history.beginEdit",
+          32,
+          null
+        ],
+        [
+          2342.8,
+          "request",
+          "history.endEdit",
+          35,
+          null
+        ],
+        [
+          2389,
+          "request",
+          "history.beginEdit",
+          36,
+          null
+        ],
+        [
+          2400.1,
+          "request",
+          "history.endEdit",
+          39,
+          null
+        ],
+        [
+          2400.8,
+          "request",
+          "history.beginEdit",
+          40,
+          null
+        ],
+        [
+          2446.3,
+          "request",
+          "history.endEdit",
+          43,
+          null
+        ],
+        [
+          2522.5,
+          "request",
+          "history.beginEdit",
+          45,
+          null
+        ],
+        [
+          3539.1,
+          "request",
+          "history.endEdit",
+          48,
+          null
+        ],
+        [
+          3670.3,
+          "request",
+          "history.beginEdit",
+          50,
+          null
+        ],
+        [
+          5075.8,
+          "event",
+          "channel",
+          3,
+          "muted",
+          true
+        ],
+        [
+          5077,
+          "event",
+          "channel",
+          4,
+          "muted",
+          true
+        ],
+        [
+          5077,
+          "request",
+          "history.endEdit",
+          52,
+          null
+        ],
+        [
+          5184.6,
+          "request",
+          "history.undo",
+          54,
+          null
+        ]
+      ]
+    },
+    {
+      "run": "linked-net-zero",
+      "trace": ".runtime/history-nov27-c/linked-net-zero.json",
+      "outcome": "passed",
+      "scenario": "linked-net-zero",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "gain-drag"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 2,
+      "redoCount": 2,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "macro-opposed-bypass",
+      "trace": ".runtime/history-nov27-c/macro-opposed-bypass.json",
+      "outcome": "replay-only observation; stronger final-value check failed",
+      "scenario": "macro-opposed-bypass",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "macro-opposed-mute",
+      "trace": ".runtime/history-nov27-c/macro-opposed-mute.json",
+      "outcome": "passed",
+      "scenario": "macro-opposed-mute",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 1,
+      "nativeRedo": 1,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "macro-opposed-solo",
+      "trace": ".runtime/history-nov27-c/macro-opposed-solo.json",
+      "outcome": "passed",
+      "scenario": "macro-opposed-solo",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 1,
+      "nativeRedo": 1,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "macro-reverse-peers",
+      "trace": ".runtime/history-nov27-c/macro-reverse-peers.json",
+      "outcome": "passed",
+      "scenario": "macro-reverse-peers",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "macro-same-peer-level",
+      "trace": ".runtime/history-nov27-c/macro-same-peer-level.json",
+      "outcome": "passed",
+      "scenario": "macro-same-peer-level",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro",
+        "press-macro"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 4,
+      "redoCount": 4,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "new-route-reorder",
+      "trace": ".runtime/history-nov27-c/new-route-reorder.json",
+      "outcome": "passed",
+      "scenario": "new-route-reorder",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-other-send",
+        "send-swap",
+        "send-gap",
+        "send-delete",
+        "delete-sidechain-target-FX"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 10,
+      "redoCount": 10,
+      "nativeUndo": 13,
+      "nativeRedo": 13,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "peer-repeat-1",
+      "trace": ".runtime/history-nov27-c/peer-repeat-1.json",
+      "outcome": "history lockout",
+      "scenario": "macro-oppose-peers",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro"
+      ],
+      "phase": "edit",
+      "step": "press-macro",
+      "error": "Error: History state was not confirmed (1/2 accepted, last command outcome unknown)",
+      "difference": [
+        {
+          "path": "/channels/Sing/gain",
+          "expected": -4.8,
+          "actual": -6
+        },
+        {
+          "path": "/channels/Verb/gain",
+          "expected": -4.8,
+          "actual": -6
+        }
+      ],
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "afterShortcuts": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "button": false,
+      "undoCount": 0,
+      "redoCount": 0,
+      "nativeUndo": 0,
+      "nativeRedo": 0,
+      "footerVisible": true,
+      "status": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "pageErrors": [],
+      "bridgeTail": [
+        [
+          78.5,
+          "request",
+          "history.beginEdit",
+          9,
+          null
+        ],
+        [
+          78.9,
+          "request",
+          "channel.setGain",
+          3,
+          null
+        ],
+        [
+          81.1,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -12
+        ],
+        [
+          81.4,
+          "request",
+          "channel.setGain",
+          4,
+          null
+        ],
+        [
+          82.4,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -12
+        ],
+        [
+          82.7,
+          "request",
+          "history.endEdit",
+          13,
+          null
+        ],
+        [
+          83.6,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -6
+        ],
+        [
+          84.5,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -6
+        ]
+      ]
+    },
+    {
+      "run": "peer-repeat-2",
+      "trace": ".runtime/history-nov27-c/peer-repeat-2.json",
+      "outcome": "history lockout",
+      "scenario": "macro-oppose-peers",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "add-macro"
+      ],
+      "phase": "edit",
+      "step": "press-macro",
+      "error": "Error: History state was not confirmed (1/2 accepted, last command outcome unknown)",
+      "difference": [
+        {
+          "path": "/channels/Sing/gain",
+          "expected": -4.8,
+          "actual": -6
+        },
+        {
+          "path": "/channels/Verb/gain",
+          "expected": -4.8,
+          "actual": -6
+        }
+      ],
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "afterShortcuts": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "button": false,
+      "undoCount": 0,
+      "redoCount": 0,
+      "nativeUndo": 0,
+      "nativeRedo": 0,
+      "footerVisible": true,
+      "status": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "pageErrors": [],
+      "bridgeTail": [
+        [
+          88.3,
+          "request",
+          "history.beginEdit",
+          9,
+          null
+        ],
+        [
+          88.8,
+          "request",
+          "channel.setGain",
+          3,
+          null
+        ],
+        [
+          91.8,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -12
+        ],
+        [
+          92.1,
+          "request",
+          "channel.setGain",
+          4,
+          null
+        ],
+        [
+          93.2,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -12
+        ],
+        [
+          93.4,
+          "request",
+          "history.endEdit",
+          13,
+          null
+        ],
+        [
+          94.4,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -6
+        ],
+        [
+          95.4,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -6
+        ]
+      ]
+    },
+    {
+      "run": "queue",
+      "trace": ".runtime/history-nov27-c/queue.json",
+      "outcome": "passed",
+      "scenario": "queue",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "fx-swap",
+        "send-swap",
+        "linked-gain",
+        "send-fader"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 10,
+      "redoCount": 10,
+      "nativeUndo": 11,
+      "nativeRedo": 11,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "quick-mix-delay",
+      "trace": ".runtime/history-nov27-c/quick-mix-delay.json",
+      "outcome": "passed",
+      "scenario": "quick-mix-delay",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [],
+      "freshRoundTrip": true,
+      "undoCount": 2,
+      "redoCount": 2,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": [],
+      "outcomes": [
+        "fulfilled",
+        "fulfilled"
+      ]
+    },
+    {
+      "run": "quick-mix",
+      "trace": ".runtime/history-nov27-c/quick-mix.json",
+      "outcome": "passed",
+      "scenario": "quick-mix",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [],
+      "freshRoundTrip": true,
+      "undoCount": 2,
+      "redoCount": 2,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": [],
+      "outcomes": [
+        "fulfilled",
+        "fulfilled"
+      ]
+    },
+    {
+      "run": "quick-peer-delay",
+      "trace": ".runtime/history-nov27-c/quick-peer-delay.json",
+      "outcome": "passed",
+      "scenario": "quick-peer-delay",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [],
+      "freshRoundTrip": true,
+      "undoCount": 2,
+      "redoCount": 2,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": [],
+      "outcomes": [
+        "fulfilled",
+        "fulfilled"
+      ]
+    },
+    {
+      "run": "quick-peer",
+      "trace": ".runtime/history-nov27-c/quick-peer.json",
+      "outcome": "passed",
+      "scenario": "quick-peer",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [],
+      "freshRoundTrip": true,
+      "undoCount": 2,
+      "redoCount": 2,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": [],
+      "outcomes": [
+        "fulfilled",
+        "fulfilled"
+      ]
+    },
+    {
+      "run": "redo-across-delete",
+      "trace": ".runtime/history-nov27-c/redo-across-delete.json",
+      "outcome": "passed",
+      "scenario": "redo-across-delete",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "fx-swap",
+        "fx-delete",
+        "fx-insert-front",
+        "send-swap",
+        "send-delete",
+        "send-add-other"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 12,
+      "redoCount": 12,
+      "nativeUndo": 15,
+      "nativeRedo": 15,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "redo-netzero-same",
+      "trace": ".runtime/history-nov27-c/redo-netzero-same.json",
+      "outcome": "passed",
+      "scenario": "redo-netzero-same",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "gain-drag",
+        "gain-flip"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 5,
+      "redoCount": 5,
+      "nativeUndo": 6,
+      "nativeRedo": 6,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "redo-netzero",
+      "trace": ".runtime/history-nov27-c/redo-netzero.json",
+      "outcome": "passed",
+      "scenario": "redo-netzero",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "gain-drag",
+        "send-enable"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 5,
+      "redoCount": 5,
+      "nativeUndo": 6,
+      "nativeRedo": 6,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "redo-noop",
+      "trace": ".runtime/history-nov27-c/redo-noop.json",
+      "outcome": "passed",
+      "scenario": "redo-noop",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "gain-drag",
+        "send-enable"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 5,
+      "redoCount": 5,
+      "nativeUndo": 6,
+      "nativeRedo": 6,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "save-redo",
+      "trace": ".runtime/history-nov27-c/save-redo.json",
+      "outcome": "passed",
+      "scenario": "save-redo",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "fx-swap",
+        "send-swap",
+        "delete-sidechain-target-FX"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 7,
+      "redoCount": 7,
+      "nativeUndo": 8,
+      "nativeRedo": 8,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "seed-2711",
+      "trace": ".runtime/history-nov27-c/seed-2711.json",
+      "outcome": "passed",
+      "scenario": "seed-2711",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "send-tap",
+        "send-enable",
+        "linked-bypass",
+        "linked-bypass",
+        "send-swap",
+        "linked-bypass",
+        "sidechain-swap",
+        "send-swap",
+        "send-tap",
+        "send-enable",
+        "linked-mute",
+        "linked-solo",
+        "fx-swap",
+        "sidechain-swap",
+        "fx-swap",
+        "send-swap",
+        "sidechain-swap",
+        "linked-bypass",
+        "sidechain-swap",
+        "send-enable",
+        "send-swap",
+        "send-enable",
+        "send-swap",
+        "linked-mute",
+        "linked-solo",
+        "linked-mute",
+        "fx-swap",
+        "send-enable",
+        "linked-bypass",
+        "send-tap",
+        "sidechain-swap",
+        "send-swap",
+        "linked-mute",
+        "send-swap",
+        "send-tap",
+        "send-enable",
+        "send-swap",
+        "sidechain-swap",
+        "send-enable",
+        "fx-swap",
+        "send-swap",
+        "linked-mute",
+        "linked-bypass",
+        "fx-swap",
+        "sidechain-swap",
+        "linked-solo",
+        "linked-mute",
+        "sidechain-swap"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 48,
+      "redoCount": 48,
+      "nativeUndo": 46,
+      "nativeRedo": 46,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "seed-7499",
+      "trace": ".runtime/history-nov27-c/seed-7499.json",
+      "outcome": "passed",
+      "scenario": "seed-7499",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "sidechain-swap",
+        "linked-mute",
+        "send-enable",
+        "linked-solo",
+        "linked-bypass",
+        "linked-mute",
+        "fx-swap",
+        "fx-swap",
+        "fx-swap",
+        "sidechain-swap",
+        "send-enable",
+        "send-tap",
+        "linked-solo",
+        "linked-mute",
+        "fx-swap",
+        "send-swap",
+        "sidechain-swap",
+        "send-tap",
+        "sidechain-swap",
+        "linked-bypass",
+        "linked-bypass",
+        "send-enable",
+        "linked-solo",
+        "sidechain-swap",
+        "sidechain-swap",
+        "linked-mute",
+        "send-swap",
+        "linked-solo",
+        "send-enable",
+        "send-tap",
+        "linked-mute",
+        "linked-solo",
+        "linked-bypass",
+        "sidechain-swap",
+        "sidechain-swap",
+        "send-enable",
+        "linked-mute",
+        "send-enable",
+        "send-swap",
+        "fx-swap",
+        "linked-mute",
+        "send-enable",
+        "fx-swap",
+        "fx-swap",
+        "linked-bypass",
+        "linked-solo",
+        "send-swap",
+        "sidechain-swap"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 48,
+      "redoCount": 48,
+      "nativeUndo": 43,
+      "nativeRedo": 43,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "send-net-zero",
+      "trace": ".runtime/history-nov27-c/send-net-zero.json",
+      "outcome": "passed",
+      "scenario": "send-net-zero",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "gain-drag"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 2,
+      "redoCount": 2,
+      "nativeUndo": 3,
+      "nativeRedo": 3,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "wet-cycle",
+      "trace": ".runtime/history-nov27-c/wet-cycle.json",
+      "outcome": "passed",
+      "scenario": "wet-cycle",
+      "linkGroups": {
+        "A2": {
+          "fx": true,
+          "gain": true,
+          "mute": true,
+          "slots": false,
+          "solo": true
+        }
+      },
+      "audioRunning": false,
+      "edits": [
+        "wet-mic-gain",
+        "offline-mic-gain",
+        "offline-mic-gain",
+        "fx-swap",
+        "fx-delete"
+      ],
+      "freshRoundTrip": true,
+      "undoCount": 10,
+      "redoCount": 10,
+      "nativeUndo": 11,
+      "nativeRedo": 11,
+      "footerVisible": false,
+      "status": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "pageErrors": []
+    },
+    {
+      "run": "reload-long-redo",
+      "trace": ".runtime/history-nov27-d/reload-long-redo.json",
+      "outcome": "passed",
+      "phase": "navigate",
+      "before": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": true
+      },
+      "result": {
+        "atOpen": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": true
+        },
+        "slots": false,
+        "startDiff": [],
+        "dir": "redo",
+        "afterCommand": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": false
+        },
+        "navDiff": [],
+        "returnDiff": [],
+        "status": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": true
+        },
+        "failedNavDiff": [],
+        "nativeCalls": [
+          "history.redo",
+          "local.storage.set",
+          "history.undo",
+          "local.storage.set"
+        ],
+        "footer": "",
+        "footerVisible": false,
+        "freshRoundTrip": true
+      }
+    },
+    {
+      "run": "reload-long-repeat",
+      "trace": ".runtime/history-nov27-d/reload-long-repeat.json",
+      "outcome": "passed",
+      "phase": "navigate",
+      "before": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "result": {
+        "atOpen": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": false
+        },
+        "slots": false,
+        "startDiff": [],
+        "dir": "undo",
+        "afterCommand": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": true
+        },
+        "navDiff": [],
+        "returnDiff": [],
+        "status": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": false
+        },
+        "failedNavDiff": [],
+        "nativeCalls": [
+          "history.undo",
+          "local.storage.set",
+          "history.redo",
+          "local.storage.set"
+        ],
+        "footer": "",
+        "footerVisible": false,
+        "freshRoundTrip": true
+      }
+    },
+    {
+      "run": "reload-long",
+      "trace": ".runtime/history-nov27-d/reload-long.json",
+      "outcome": "superseded harness run",
+      "phase": "navigate",
+      "before": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "result": {
+        "atOpen": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": false
+        },
+        "slots": false,
+        "startDiff": [],
+        "dir": "undo",
+        "afterCommand": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": true
+        },
+        "navDiff": [],
+        "returnDiff": [],
+        "status": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": false
+        },
+        "failedNavDiff": [],
+        "nativeCalls": [
+          "history.undo",
+          "local.storage.set",
+          "history.redo",
+          "local.storage.set"
+        ],
+        "footer": "",
+        "footerVisible": false,
+        "freshRoundTrip": false
+      }
+    },
+    {
+      "run": "reload-redo-repeat",
+      "trace": ".runtime/history-nov27-d/reload-redo-repeat.json",
+      "outcome": "passed",
+      "phase": "navigate",
+      "before": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": true
+      },
+      "result": {
+        "atOpen": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": true
+        },
+        "slots": false,
+        "startDiff": [],
+        "dir": "redo",
+        "afterCommand": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": false
+        },
+        "navDiff": [],
+        "returnDiff": [],
+        "status": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": true
+        },
+        "failedNavDiff": [],
+        "nativeCalls": [
+          "history.redo",
+          "document.storage.set",
+          "local.storage.set",
+          "history.undo",
+          "document.storage.set",
+          "local.storage.set"
+        ],
+        "footer": "",
+        "footerVisible": false,
+        "freshRoundTrip": true
+      }
+    },
+    {
+      "run": "reload-redo",
+      "trace": ".runtime/history-nov27-d/reload-redo.json",
+      "outcome": "superseded harness run",
+      "harnessError": "Private skin did not start"
+    },
+    {
+      "run": "reload-tip",
+      "trace": ".runtime/history-nov27-d/reload-tip.json",
+      "outcome": "passed",
+      "before": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "result": {
+        "atOpen": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": false
+        },
+        "slots": false,
+        "startDiff": [],
+        "dir": "undo",
+        "afterCommand": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": true
+        },
+        "navDiff": [],
+        "returnDiff": [],
+        "status": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": false
+        },
+        "footerVisible": false,
+        "freshRoundTrip": true
+      }
+    },
+    {
+      "run": "restart-one-redo",
+      "trace": ".runtime/history-nov27-d/restart-one-redo.json",
+      "outcome": "history lockout",
+      "phase": "navigate",
+      "before": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "result": {
+        "atOpen": {
+          "disabled": false,
+          "canUndo": false,
+          "canRedo": true
+        },
+        "slots": false,
+        "startDiff": [],
+        "dir": "redo",
+        "error": "Error: History state was not confirmed",
+        "status": {
+          "disabled": true,
+          "canUndo": false,
+          "canRedo": false
+        },
+        "failedNavDiff": [],
+        "nativeCalls": [
+          "history.redo",
+          "local.storage.remove"
+        ],
+        "footer": "Skin edits can no longer be undone. Restart the skin.",
+        "footerVisible": true,
+        "freshRoundTrip": false
+      },
+      "afterRecoveryReload": {
+        "before": {
+          "disabled": false,
+          "canUndo": false,
+          "canRedo": false
+        },
+        "v": -17,
+        "n": -19,
+        "set": -19,
+        "undo": -17,
+        "redo": -19,
+        "status": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": false
+        }
+      }
+    },
+    {
+      "run": "restart-one-tip",
+      "trace": ".runtime/history-nov27-d/restart-one-tip.json",
+      "outcome": "history lockout",
+      "phase": "navigate",
+      "before": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "result": {
+        "atOpen": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": false
+        },
+        "slots": false,
+        "startDiff": [],
+        "dir": "undo",
+        "error": "Error: History state was not confirmed",
+        "status": {
+          "disabled": true,
+          "canUndo": false,
+          "canRedo": false
+        },
+        "failedNavDiff": [],
+        "nativeCalls": [
+          "history.undo",
+          "local.storage.remove"
+        ],
+        "footer": "Skin edits can no longer be undone. Restart the skin.",
+        "footerVisible": true,
+        "freshRoundTrip": false
+      },
+      "afterRecoveryReload": {
+        "before": {
+          "disabled": false,
+          "canUndo": false,
+          "canRedo": false
+        },
+        "v": -17,
+        "n": -19,
+        "set": -19,
+        "undo": -17,
+        "redo": -19,
+        "status": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": false
+        }
+      }
+    },
+    {
+      "run": "restart-redo",
+      "trace": ".runtime/history-nov27-d/restart-redo.json",
+      "outcome": "history lockout",
+      "before": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": true
+      },
+      "result": {
+        "atOpen": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": true
+        },
+        "slots": false,
+        "startDiff": [],
+        "dir": "redo",
+        "error": "Error: History state was not confirmed",
+        "status": {
+          "disabled": true,
+          "canUndo": false,
+          "canRedo": false
+        },
+        "footerVisible": false,
+        "freshRoundTrip": false
+      },
+      "afterRecoveryReload": {
+        "before": {
+          "disabled": false,
+          "canUndo": false,
+          "canRedo": false
+        },
+        "v": -17,
+        "n": -19,
+        "set": -19,
+        "undo": -17,
+        "redo": -19,
+        "status": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": false
+        }
+      }
+    },
+    {
+      "run": "restart-tip",
+      "trace": ".runtime/history-nov27-d/restart-tip.json",
+      "outcome": "history lockout",
+      "before": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "result": {
+        "atOpen": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": false
+        },
+        "slots": false,
+        "startDiff": [],
+        "dir": "undo",
+        "error": "Error: History state was not confirmed",
+        "status": {
+          "disabled": true,
+          "canUndo": false,
+          "canRedo": false
+        },
+        "footerVisible": false,
+        "freshRoundTrip": false
+      },
+      "afterRecoveryReload": {
+        "before": {
+          "disabled": false,
+          "canUndo": false,
+          "canRedo": false
+        },
+        "v": -17,
+        "n": -19,
+        "set": -19,
+        "undo": -17,
+        "redo": -19,
+        "status": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": false
+        }
+      }
+    }
+  ]
+}

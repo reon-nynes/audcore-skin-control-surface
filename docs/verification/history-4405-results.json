@@ -1,0 +1,4370 @@
+{
+  "date": "2026-11-26",
+  "skinCommit": "9232f8a844587dc8f6283e07a9f730e8d26d4feb",
+  "project": "test.audcore",
+  "projectSha256": "3b3c76713d45191b3d1ac206a4d43b90dc60213ac273116a54445086a6818872",
+  "executable": "audcore-4405-portable.exe",
+  "executableSha256": "0db4da41d8e281bdd94c562b3d9fe6834abfc32fc82368b34a84712405f4b1d0",
+  "summary": {
+    "recordedRuns": 74,
+    "distinctScenarioNames": 67,
+    "passedRuns": 54,
+    "failedExpectationRuns": 20,
+    "verifiedSkinUndosInPassedRuns": 386,
+    "verifiedSkinRedosInPassedRuns": 384,
+    "unhandledPageErrors": 0
+  },
+  "runs": [
+    {
+      "run": "add-sidechain-send",
+      "scenario": "add-sidechain-send",
+      "passed": false,
+      "editsCompleted": [],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: target unavailable",
+      "phase": "edit",
+      "step": "add-sidechain-send",
+      "nativeUndo": 0,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "channel.addSend",
+        "history.endEdit"
+      ],
+      "events": [],
+      "difference": [],
+      "footer": "",
+      "footerVisible": false
+    },
+    {
+      "run": "branch",
+      "scenario": "branch",
+      "passed": true,
+      "editsCompleted": [
+        "fx-swap",
+        "send-swap",
+        "linked-gain",
+        "send-enable"
+      ],
+      "skinUndosVerified": 6,
+      "skinRedosVerified": 4,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 6,
+      "nativeRedo": 4
+    },
+    {
+      "run": "bypass-sidechain-target",
+      "scenario": "bypass-sidechain-target",
+      "passed": true,
+      "editsCompleted": [
+        "bypass-sidechain-target"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "channel-reorder",
+      "scenario": "channel-reorder",
+      "passed": true,
+      "editsCompleted": [
+        "channel-reorder"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "copy-Gain-to-Mix-front",
+      "scenario": "copy-Gain-to-Mix-front",
+      "passed": true,
+      "editsCompleted": [
+        "copy-Gain-to-Mix-front"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "copy-Limiter-to-Mic-append",
+      "scenario": "copy-Limiter-to-Mic-append",
+      "passed": true,
+      "editsCompleted": [
+        "copy-Limiter-to-Mic-append"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "copy-Limiter-to-Mic-front",
+      "scenario": "copy-Limiter-to-Mic-front",
+      "passed": false,
+      "editsCompleted": [
+        "copy-Limiter-to-Mic-front"
+      ],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "error": "Error: Waiting for project storage",
+      "phase": "undo",
+      "step": 0,
+      "nativeUndo": 2,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "effect.copyTo",
+        "document.storage.set",
+        "history.endEdit",
+        "document.storage.get",
+        "document.storage.get",
+        "document.storage.keys"
+      ],
+      "events": [
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "primary",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "effectLabels",
+          null
+        ],
+        [
+          "snapshot",
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "difference": [
+        {
+          "path": "/channels/Mic/fx/0/0",
+          "expected": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "actual": "9b050a87-7833-4bd4-8f2e-57c3943af0ad"
+        },
+        {
+          "path": "/channels/Mic/fx/0/1",
+          "expected": "Denoise",
+          "actual": "Limiter"
+        },
+        {
+          "path": "/channels/Mic/fx/1/0",
+          "expected": "28f9b499-3ab7-48fd-b825-f89c6a8728e7",
+          "actual": "0171c7e4-97e8-414a-94ff-e4b0dceddacb"
+        },
+        {
+          "path": "/channels/Mic/fx/1/1",
+          "expected": "Gain",
+          "actual": "Denoise"
+        },
+        {
+          "path": "/channels/Mic/fx/2/0",
+          "expected": "bda91dba-05b7-4d51-bcfd-d14051ab3265",
+          "actual": "28f9b499-3ab7-48fd-b825-f89c6a8728e7"
+        },
+        {
+          "path": "/channels/Mic/fx/2/1",
+          "expected": "De-ess",
+          "actual": "Gain"
+        },
+        {
+          "path": "/channels/Mic/fx/3",
+          "actual": [
+            "bda91dba-05b7-4d51-bcfd-d14051ab3265",
+            "De-ess",
+            false,
+            false,
+            1,
+            []
+          ]
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/0",
+          "expected": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "actual": "9b050a87-7833-4bd4-8f2e-57c3943af0ad"
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/1",
+          "expected": "28f9b499-3ab7-48fd-b825-f89c6a8728e7",
+          "actual": "0171c7e4-97e8-414a-94ff-e4b0dceddacb"
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/2",
+          "expected": null,
+          "actual": "28f9b499-3ab7-48fd-b825-f89c6a8728e7"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/0",
+          "expected": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "actual": "9b050a87-7833-4bd4-8f2e-57c3943af0ad"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/1",
+          "expected": "28f9b499-3ab7-48fd-b825-f89c6a8728e7",
+          "actual": "0171c7e4-97e8-414a-94ff-e4b0dceddacb"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/2",
+          "expected": "bda91dba-05b7-4d51-bcfd-d14051ab3265",
+          "actual": "28f9b499-3ab7-48fd-b825-f89c6a8728e7"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/3",
+          "expected": null,
+          "actual": "bda91dba-05b7-4d51-bcfd-d14051ab3265"
+        }
+      ],
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "recoveryDiff": [],
+      "recoveryStatus": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "newEditRoundTrip": true,
+      "footer": "",
+      "footerVisible": false
+    },
+    {
+      "run": "copy-offline-to-Wet",
+      "scenario": "copy-offline-to-Wet",
+      "passed": true,
+      "editsCompleted": [
+        "copy-offline-to-Wet"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "copy-retry",
+      "scenario": "copy-Limiter-to-Mic-front",
+      "passed": true,
+      "editsCompleted": [
+        "copy-Limiter-to-Mic-front"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "deep",
+      "scenario": "deep",
+      "passed": true,
+      "editsCompleted": [
+        "fx-swap",
+        "send-swap",
+        "linked-solo",
+        "send-enable",
+        "fx-swap-back",
+        "send-swap-back",
+        "linked-bypass",
+        "linked-mute",
+        "fx-swap",
+        "send-swap",
+        "linked-solo",
+        "send-enable",
+        "fx-swap-back",
+        "send-swap-back",
+        "linked-bypass",
+        "linked-mute",
+        "fx-swap",
+        "send-swap",
+        "linked-solo",
+        "send-enable",
+        "fx-swap-back",
+        "send-swap-back",
+        "linked-bypass",
+        "linked-mute",
+        "fx-swap",
+        "send-swap",
+        "linked-solo",
+        "send-enable",
+        "fx-swap-back",
+        "send-swap-back",
+        "linked-bypass",
+        "linked-mute",
+        "fx-swap",
+        "send-swap",
+        "linked-solo",
+        "send-enable",
+        "fx-swap-back",
+        "send-swap-back",
+        "linked-bypass",
+        "linked-mute",
+        "fx-swap",
+        "send-swap",
+        "linked-solo",
+        "send-enable",
+        "fx-swap-back",
+        "send-swap-back",
+        "linked-bypass",
+        "linked-mute",
+        "fx-swap",
+        "send-swap",
+        "linked-solo",
+        "send-enable",
+        "fx-swap-back",
+        "send-swap-back",
+        "linked-bypass",
+        "linked-mute",
+        "fx-swap",
+        "send-swap",
+        "linked-solo",
+        "send-enable",
+        "fx-swap-back",
+        "send-swap-back",
+        "linked-bypass",
+        "linked-mute"
+      ],
+      "skinUndosVerified": 64,
+      "skinRedosVerified": 64,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 56,
+      "nativeRedo": 56
+    },
+    {
+      "run": "delete-offline-FX",
+      "scenario": "delete-offline-FX",
+      "passed": true,
+      "editsCompleted": [
+        "delete-offline-FX"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "delete-sidechain-send",
+      "scenario": "delete-sidechain-send",
+      "passed": true,
+      "editsCompleted": [
+        "delete-sidechain-send"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "delete-sidechain-target-FX",
+      "scenario": "delete-sidechain-target-FX",
+      "passed": false,
+      "editsCompleted": [],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: History state was not confirmed",
+      "phase": "edit",
+      "step": "delete-sidechain-target-FX",
+      "nativeUndo": 1,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "effect.remove",
+        "document.storage.set",
+        "history.endEdit"
+      ],
+      "events": [
+        [
+          "patch",
+          null,
+          null,
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "sidechainLabels"
+        ],
+        [
+          "change",
+          null,
+          null,
+          "effectLabels"
+        ]
+      ],
+      "difference": [
+        {
+          "path": "/channels/Sing/sends/0/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "243bc0dd-b88f-4730-9cb5-0f0d1459208c"
+        },
+        {
+          "path": "/channels/Sing/sends/0/1",
+          "expected": "sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "53d1983a-bbf9-50db-a305-6f0336dbffd5"
+        },
+        {
+          "path": "/channels/Sing/sends/0/2",
+          "expected": 0,
+          "actual": 2
+        },
+        {
+          "path": "/channels/Sing/sends/0/4",
+          "expected": 0,
+          "actual": -0.7
+        },
+        {
+          "path": "/channels/Sing/sends/1/0",
+          "expected": "243bc0dd-b88f-4730-9cb5-0f0d1459208c",
+          "actual": "462f7107-ec10-478d-af1a-8c883b105216"
+        },
+        {
+          "path": "/channels/Sing/sends/1/1",
+          "expected": "53d1983a-bbf9-50db-a305-6f0336dbffd5",
+          "actual": "b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Sing/sends/1/4",
+          "expected": -0.7,
+          "actual": -17.3
+        },
+        {
+          "path": "/channels/Sing/sends/2",
+          "expected": [
+            "462f7107-ec10-478d-af1a-8c883b105216",
+            "b2dfbfd0-56b5-53de-9439-7f1d79172094",
+            2,
+            true,
+            -17.3
+          ]
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlots/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "243bc0dd-b88f-4730-9cb5-0f0d1459208c"
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlots/1",
+          "expected": "243bc0dd-b88f-4730-9cb5-0f0d1459208c",
+          "actual": "462f7107-ec10-478d-af1a-8c883b105216"
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlots/2",
+          "expected": "462f7107-ec10-478d-af1a-8c883b105216"
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlotsRemoved/3",
+          "actual": {
+            "id": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+            "slot": 2
+          }
+        },
+        {
+          "path": "/channels/Verb/sends/0/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/sends/0/1",
+          "expected": "sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/sends/0/4",
+          "expected": 0,
+          "actual": -1.6
+        },
+        {
+          "path": "/channels/Verb/sends/1",
+          "expected": [
+            "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094",
+            "b2dfbfd0-56b5-53de-9439-7f1d79172094",
+            1,
+            true,
+            -1.6
+          ]
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlots/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlots/1",
+          "expected": null
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlots/2",
+          "expected": "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlotsRemoved/4",
+          "actual": {
+            "id": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+            "slot": 2
+          }
+        },
+        {
+          "path": "/channels/Wet/fx/1",
+          "expected": [
+            "5a541009-de40-4929-9b70-df551aab860d",
+            "Blend",
+            false,
+            false,
+            1,
+            []
+          ]
+        },
+        {
+          "path": "/channels/Wet/layout/fxSlots/1",
+          "expected": "5a541009-de40-4929-9b70-df551aab860d",
+          "actual": null
+        },
+        {
+          "path": "/channels/Wet/layout/fxSlotsRemoved/5",
+          "actual": {
+            "id": "5a541009-de40-4929-9b70-df551aab860d",
+            "slot": 1
+          }
+        }
+      ],
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "nativeCountBeforeRecovery": 0,
+      "nativeUndoRecoveredGraph": [],
+      "afterNativeRecovery": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true
+    },
+    {
+      "run": "delete-target-no-inbound",
+      "scenario": "delete-target-no-inbound",
+      "passed": true,
+      "editsCompleted": [
+        "delete-sidechain-send",
+        "delete-verb-sidechain",
+        "delete-sidechain-target-FX"
+      ],
+      "skinUndosVerified": 6,
+      "skinRedosVerified": 6,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 6,
+      "nativeRedo": 6
+    },
+    {
+      "run": "delete-target-one-inbound",
+      "scenario": "delete-target-one-inbound",
+      "passed": false,
+      "editsCompleted": [
+        "delete-sidechain-send"
+      ],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: History state was not confirmed",
+      "phase": "edit",
+      "step": "delete-sidechain-target-FX",
+      "nativeUndo": 1,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "channel.removeSend",
+        "document.storage.set",
+        "history.endEdit",
+        "history.beginEdit",
+        "effect.remove",
+        "document.storage.set",
+        "history.endEdit"
+      ],
+      "events": [
+        [
+          "channel",
+          3,
+          "sends",
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "sidechainLabels"
+        ],
+        [
+          "change",
+          null,
+          null,
+          "effectLabels"
+        ]
+      ],
+      "difference": [
+        {
+          "path": "/channels/Verb/sends/0/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/sends/0/1",
+          "expected": "sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/sends/0/4",
+          "expected": 0,
+          "actual": -1.6
+        },
+        {
+          "path": "/channels/Verb/sends/1",
+          "expected": [
+            "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094",
+            "b2dfbfd0-56b5-53de-9439-7f1d79172094",
+            1,
+            true,
+            -1.6
+          ]
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlots/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlots/1",
+          "expected": null
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlots/2",
+          "expected": "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlotsRemoved/4",
+          "actual": {
+            "id": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+            "slot": 2
+          }
+        },
+        {
+          "path": "/channels/Wet/fx/1",
+          "expected": [
+            "5a541009-de40-4929-9b70-df551aab860d",
+            "Blend",
+            false,
+            false,
+            1,
+            []
+          ]
+        },
+        {
+          "path": "/channels/Wet/layout/fxSlots/1",
+          "expected": "5a541009-de40-4929-9b70-df551aab860d",
+          "actual": null
+        },
+        {
+          "path": "/channels/Wet/layout/fxSlotsRemoved/5",
+          "actual": {
+            "id": "5a541009-de40-4929-9b70-df551aab860d",
+            "slot": 1
+          }
+        }
+      ],
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "nativeCountBeforeRecovery": 0,
+      "nativeUndoRecoveredGraph": [],
+      "afterNativeRecovery": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true
+    },
+    {
+      "run": "delete-target-with-history",
+      "scenario": "delete-target-with-history",
+      "passed": false,
+      "editsCompleted": [
+        "gain-drag"
+      ],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: History state was not confirmed",
+      "phase": "edit",
+      "step": "delete-sidechain-target-FX",
+      "nativeUndo": 1,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "channel.setGain",
+        "channel.setGain",
+        "channel.setGain",
+        "history.endEdit",
+        "history.beginEdit",
+        "effect.remove",
+        "document.storage.set",
+        "history.endEdit"
+      ],
+      "events": [
+        [
+          "channel",
+          6,
+          "gainDb",
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "sidechainLabels"
+        ],
+        [
+          "change",
+          null,
+          null,
+          "effectLabels"
+        ]
+      ],
+      "difference": [
+        {
+          "path": "/channels/Sing/sends/0/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "243bc0dd-b88f-4730-9cb5-0f0d1459208c"
+        },
+        {
+          "path": "/channels/Sing/sends/0/1",
+          "expected": "sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "53d1983a-bbf9-50db-a305-6f0336dbffd5"
+        },
+        {
+          "path": "/channels/Sing/sends/0/2",
+          "expected": 0,
+          "actual": 2
+        },
+        {
+          "path": "/channels/Sing/sends/0/4",
+          "expected": 0,
+          "actual": -0.7
+        },
+        {
+          "path": "/channels/Sing/sends/1/0",
+          "expected": "243bc0dd-b88f-4730-9cb5-0f0d1459208c",
+          "actual": "462f7107-ec10-478d-af1a-8c883b105216"
+        },
+        {
+          "path": "/channels/Sing/sends/1/1",
+          "expected": "53d1983a-bbf9-50db-a305-6f0336dbffd5",
+          "actual": "b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Sing/sends/1/4",
+          "expected": -0.7,
+          "actual": -17.3
+        },
+        {
+          "path": "/channels/Sing/sends/2",
+          "expected": [
+            "462f7107-ec10-478d-af1a-8c883b105216",
+            "b2dfbfd0-56b5-53de-9439-7f1d79172094",
+            2,
+            true,
+            -17.3
+          ]
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlots/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "243bc0dd-b88f-4730-9cb5-0f0d1459208c"
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlots/1",
+          "expected": "243bc0dd-b88f-4730-9cb5-0f0d1459208c",
+          "actual": "462f7107-ec10-478d-af1a-8c883b105216"
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlots/2",
+          "expected": "462f7107-ec10-478d-af1a-8c883b105216"
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlotsRemoved/3",
+          "actual": {
+            "id": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+            "slot": 2
+          }
+        },
+        {
+          "path": "/channels/Verb/sends/0/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/sends/0/1",
+          "expected": "sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/sends/0/4",
+          "expected": 0,
+          "actual": -1.6
+        },
+        {
+          "path": "/channels/Verb/sends/1",
+          "expected": [
+            "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094",
+            "b2dfbfd0-56b5-53de-9439-7f1d79172094",
+            1,
+            true,
+            -1.6
+          ]
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlots/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlots/1",
+          "expected": null
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlots/2",
+          "expected": "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlotsRemoved/4",
+          "actual": {
+            "id": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+            "slot": 2
+          }
+        },
+        {
+          "path": "/channels/Wet/fx/1",
+          "expected": [
+            "5a541009-de40-4929-9b70-df551aab860d",
+            "Blend",
+            false,
+            false,
+            1,
+            []
+          ]
+        },
+        {
+          "path": "/channels/Wet/layout/fxSlots/1",
+          "expected": "5a541009-de40-4929-9b70-df551aab860d",
+          "actual": null
+        },
+        {
+          "path": "/channels/Wet/layout/fxSlotsRemoved/5",
+          "actual": {
+            "id": "5a541009-de40-4929-9b70-df551aab860d",
+            "slot": 1
+          }
+        }
+      ],
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "nativeCountBeforeRecovery": 0,
+      "nativeUndoRecoveredGraph": [],
+      "afterNativeRecovery": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true
+    },
+    {
+      "run": "delete-wet-limiter",
+      "scenario": "delete-wet-limiter",
+      "passed": true,
+      "editsCompleted": [
+        "delete-wet-limiter"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "disabled-inbound",
+      "scenario": "disabled-inbound",
+      "passed": false,
+      "editsCompleted": [
+        "disable-Sing-sidechain",
+        "disable-Verb-sidechain"
+      ],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: History state was not confirmed",
+      "phase": "edit",
+      "step": "delete-sidechain-target-FX",
+      "nativeUndo": 1,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "channel.setSendEnabled",
+        "history.endEdit",
+        "history.beginEdit",
+        "channel.setSendEnabled",
+        "history.endEdit",
+        "history.beginEdit",
+        "effect.remove",
+        "document.storage.set",
+        "history.endEdit"
+      ],
+      "events": [
+        [
+          "channel",
+          3,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          4,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "sidechainLabels",
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "effectLabels",
+          null
+        ]
+      ],
+      "difference": [
+        {
+          "path": "/channels/Sing/sends/0/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "243bc0dd-b88f-4730-9cb5-0f0d1459208c"
+        },
+        {
+          "path": "/channels/Sing/sends/0/1",
+          "expected": "sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "53d1983a-bbf9-50db-a305-6f0336dbffd5"
+        },
+        {
+          "path": "/channels/Sing/sends/0/2",
+          "expected": 0,
+          "actual": 2
+        },
+        {
+          "path": "/channels/Sing/sends/0/3",
+          "expected": false,
+          "actual": true
+        },
+        {
+          "path": "/channels/Sing/sends/0/4",
+          "expected": 0,
+          "actual": -0.7
+        },
+        {
+          "path": "/channels/Sing/sends/1/0",
+          "expected": "243bc0dd-b88f-4730-9cb5-0f0d1459208c",
+          "actual": "462f7107-ec10-478d-af1a-8c883b105216"
+        },
+        {
+          "path": "/channels/Sing/sends/1/1",
+          "expected": "53d1983a-bbf9-50db-a305-6f0336dbffd5",
+          "actual": "b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Sing/sends/1/4",
+          "expected": -0.7,
+          "actual": -17.3
+        },
+        {
+          "path": "/channels/Sing/sends/2",
+          "expected": [
+            "462f7107-ec10-478d-af1a-8c883b105216",
+            "b2dfbfd0-56b5-53de-9439-7f1d79172094",
+            2,
+            true,
+            -17.3
+          ]
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlots/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "243bc0dd-b88f-4730-9cb5-0f0d1459208c"
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlots/1",
+          "expected": "243bc0dd-b88f-4730-9cb5-0f0d1459208c",
+          "actual": "462f7107-ec10-478d-af1a-8c883b105216"
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlots/2",
+          "expected": "462f7107-ec10-478d-af1a-8c883b105216"
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlotsRemoved/3",
+          "actual": {
+            "id": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+            "slot": 2
+          }
+        },
+        {
+          "path": "/channels/Verb/sends/0/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/sends/0/1",
+          "expected": "sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/sends/0/3",
+          "expected": false,
+          "actual": true
+        },
+        {
+          "path": "/channels/Verb/sends/0/4",
+          "expected": 0,
+          "actual": -1.6
+        },
+        {
+          "path": "/channels/Verb/sends/1",
+          "expected": [
+            "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094",
+            "b2dfbfd0-56b5-53de-9439-7f1d79172094",
+            1,
+            true,
+            -1.6
+          ]
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlots/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlots/1",
+          "expected": null
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlots/2",
+          "expected": "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlotsRemoved/4",
+          "actual": {
+            "id": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+            "slot": 2
+          }
+        },
+        {
+          "path": "/channels/Wet/fx/1",
+          "expected": [
+            "5a541009-de40-4929-9b70-df551aab860d",
+            "Blend",
+            false,
+            false,
+            1,
+            []
+          ]
+        },
+        {
+          "path": "/channels/Wet/layout/fxSlots/1",
+          "expected": "5a541009-de40-4929-9b70-df551aab860d",
+          "actual": null
+        }
+      ],
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "nativeCountBeforeRecovery": 0,
+      "nativeUndoRecoveredGraph": [],
+      "afterNativeRecovery": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true
+    },
+    {
+      "run": "DOM-linked-fader",
+      "scenario": "DOM-linked-fader",
+      "passed": true,
+      "editsCompleted": [
+        "DOM-linked-fader"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "exclusive-mute",
+      "scenario": "exclusive-mute",
+      "passed": true,
+      "editsCompleted": [
+        "exclusive-mute"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "fader-then-copy",
+      "scenario": "fader-then-copy",
+      "passed": true,
+      "editsCompleted": [
+        "gain-drag",
+        "copy-Limiter-to-Mic-front"
+      ],
+      "skinUndosVerified": 4,
+      "skinRedosVerified": 4,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 4,
+      "nativeRedo": 4
+    },
+    {
+      "run": "fx-append",
+      "scenario": "fx-append",
+      "passed": true,
+      "editsCompleted": [
+        "fx-append"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "fx-copy-across",
+      "scenario": "fx-copy-across",
+      "passed": true,
+      "editsCompleted": [
+        "fx-copy-across"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "fx-delete",
+      "scenario": "fx-delete",
+      "passed": true,
+      "editsCompleted": [
+        "fx-delete"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "fx-empty-cycle",
+      "scenario": "fx-empty-cycle",
+      "passed": true,
+      "editsCompleted": [
+        "fx-add-empty"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "fx-gap",
+      "scenario": "fx-gap",
+      "passed": true,
+      "editsCompleted": [
+        "fx-gap"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "fx-insert-front",
+      "scenario": "fx-insert-front",
+      "passed": true,
+      "editsCompleted": [
+        "fx-insert-front"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 4,
+      "nativeRedo": 4
+    },
+    {
+      "run": "fx-replace-sidechain-target",
+      "scenario": "fx-replace-sidechain-target",
+      "passed": false,
+      "editsCompleted": [],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "error": "Error: Replacement effect changed while placing it",
+      "phase": "edit",
+      "step": "fx-replace-sidechain-target",
+      "nativeUndo": 0,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "effect.copyTo",
+        "document.storage.set",
+        "history.endEdit",
+        "history.beginEdit",
+        "effect.move",
+        "document.storage.set",
+        "history.endEdit"
+      ],
+      "events": [
+        [
+          "patch",
+          null,
+          null,
+          null
+        ],
+        [
+          "primary",
+          null,
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "effectLabels"
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null
+        ]
+      ],
+      "difference": [
+        {
+          "path": "/channels/Wet/fx/1/0",
+          "expected": "5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "a85ac347-0d4b-4800-9f52-94203ab92b58"
+        },
+        {
+          "path": "/channels/Wet/fx/1/1",
+          "expected": "Blend",
+          "actual": "Gain"
+        },
+        {
+          "path": "/channels/Wet/fx/2",
+          "actual": [
+            "5a541009-de40-4929-9b70-df551aab860d",
+            "Blend",
+            false,
+            false,
+            1,
+            []
+          ]
+        },
+        {
+          "path": "/channels/Wet/layout/fxSlots/1",
+          "expected": "5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "a85ac347-0d4b-4800-9f52-94203ab92b58"
+        },
+        {
+          "path": "/channels/Wet/layout/fxSlots/2",
+          "expected": null,
+          "actual": "5a541009-de40-4929-9b70-df551aab860d"
+        }
+      ],
+      "footer": "",
+      "footerVisible": false
+    },
+    {
+      "run": "fx-replace-wet-limiter",
+      "scenario": "fx-replace-wet-limiter",
+      "passed": false,
+      "editsCompleted": [],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "error": "Error: Replacement effect changed while placing it",
+      "phase": "edit",
+      "step": "fx-replace-wet-limiter",
+      "nativeUndo": 3,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "effect.copyTo",
+        "document.storage.set",
+        "history.endEdit",
+        "history.beginEdit",
+        "effect.move",
+        "document.storage.set",
+        "history.endEdit"
+      ],
+      "events": [
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "primary",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "effectLabels",
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "difference": [
+        {
+          "path": "/channels/Wet/fx/0/0",
+          "expected": "65ed4c5e-b87e-4f34-9496-a4cd6bca09e1",
+          "actual": "28305b64-9165-4cdf-95a5-a5cc8093d354"
+        },
+        {
+          "path": "/channels/Wet/fx/0/1",
+          "expected": "Limiter",
+          "actual": "Gain"
+        },
+        {
+          "path": "/channels/Wet/fx/1/0",
+          "expected": "5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "65ed4c5e-b87e-4f34-9496-a4cd6bca09e1"
+        },
+        {
+          "path": "/channels/Wet/fx/1/1",
+          "expected": "Blend",
+          "actual": "Limiter"
+        },
+        {
+          "path": "/channels/Wet/fx/2",
+          "actual": [
+            "5a541009-de40-4929-9b70-df551aab860d",
+            "Blend",
+            false,
+            false,
+            1,
+            []
+          ]
+        },
+        {
+          "path": "/channels/Wet/layout/fxSlots/0",
+          "expected": "65ed4c5e-b87e-4f34-9496-a4cd6bca09e1",
+          "actual": "28305b64-9165-4cdf-95a5-a5cc8093d354"
+        },
+        {
+          "path": "/channels/Wet/layout/fxSlots/1",
+          "expected": "5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "65ed4c5e-b87e-4f34-9496-a4cd6bca09e1"
+        },
+        {
+          "path": "/channels/Wet/layout/fxSlots/2",
+          "expected": null,
+          "actual": "5a541009-de40-4929-9b70-df551aab860d"
+        }
+      ],
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "recoveryDiff": [],
+      "recoveryStatus": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "newEditRoundTrip": true,
+      "footer": "",
+      "footerVisible": false
+    },
+    {
+      "run": "fx-replace",
+      "scenario": "fx-replace",
+      "passed": false,
+      "editsCompleted": [],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: Native project changed",
+      "phase": "edit",
+      "step": "fx-replace",
+      "nativeUndo": 0,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "effect.copyTo",
+        "document.storage.set",
+        "history.endEdit",
+        "history.beginEdit",
+        "effect.move",
+        "document.storage.get",
+        "history.endEdit",
+        "document.storage.get",
+        "document.storage.set",
+        "document.storage.keys"
+      ],
+      "events": [
+        [
+          "patch",
+          null,
+          null,
+          null
+        ],
+        [
+          "primary",
+          null,
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "effectLabels"
+        ],
+        [
+          "snapshot",
+          null,
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null
+        ]
+      ],
+      "difference": [
+        {
+          "path": "/channels/Mic/fx/0/0",
+          "expected": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "actual": "2f20fed5-c4e4-42f6-ba49-5b5a190df1ce"
+        },
+        {
+          "path": "/channels/Mic/fx/0/1",
+          "expected": "Denoise",
+          "actual": "Limiter"
+        },
+        {
+          "path": "/channels/Mic/fx/1/0",
+          "expected": "28f9b499-3ab7-48fd-b825-f89c6a8728e7",
+          "actual": "0171c7e4-97e8-414a-94ff-e4b0dceddacb"
+        },
+        {
+          "path": "/channels/Mic/fx/1/1",
+          "expected": "Gain",
+          "actual": "Denoise"
+        },
+        {
+          "path": "/channels/Mic/fx/2/0",
+          "expected": "bda91dba-05b7-4d51-bcfd-d14051ab3265",
+          "actual": "28f9b499-3ab7-48fd-b825-f89c6a8728e7"
+        },
+        {
+          "path": "/channels/Mic/fx/2/1",
+          "expected": "De-ess",
+          "actual": "Gain"
+        },
+        {
+          "path": "/channels/Mic/fx/3",
+          "actual": [
+            "bda91dba-05b7-4d51-bcfd-d14051ab3265",
+            "De-ess",
+            false,
+            false,
+            1,
+            []
+          ]
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/0",
+          "expected": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "actual": "2f20fed5-c4e4-42f6-ba49-5b5a190df1ce"
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/1",
+          "expected": "28f9b499-3ab7-48fd-b825-f89c6a8728e7",
+          "actual": "0171c7e4-97e8-414a-94ff-e4b0dceddacb"
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/2",
+          "expected": null,
+          "actual": "28f9b499-3ab7-48fd-b825-f89c6a8728e7"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/0",
+          "expected": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "actual": "2f20fed5-c4e4-42f6-ba49-5b5a190df1ce"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/1",
+          "expected": "28f9b499-3ab7-48fd-b825-f89c6a8728e7",
+          "actual": "0171c7e4-97e8-414a-94ff-e4b0dceddacb"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/2",
+          "expected": "bda91dba-05b7-4d51-bcfd-d14051ab3265",
+          "actual": "28f9b499-3ab7-48fd-b825-f89c6a8728e7"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/3",
+          "expected": null,
+          "actual": "bda91dba-05b7-4d51-bcfd-d14051ab3265"
+        }
+      ],
+      "footer": "",
+      "footerVisible": false
+    },
+    {
+      "run": "fx-swap",
+      "scenario": "fx-swap",
+      "passed": true,
+      "editsCompleted": [
+        "fx-swap"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "gain-drag",
+      "scenario": "gain-drag",
+      "passed": true,
+      "editsCompleted": [
+        "gain-drag"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "linked-bypass",
+      "scenario": "linked-bypass",
+      "passed": true,
+      "editsCompleted": [
+        "linked-bypass"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "linked-gain-peer",
+      "scenario": "linked-gain-peer",
+      "passed": true,
+      "editsCompleted": [
+        "linked-gain-peer"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "linked-gain",
+      "scenario": "linked-gain",
+      "passed": true,
+      "editsCompleted": [
+        "linked-gain"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "linked-mute",
+      "scenario": "linked-mute",
+      "passed": true,
+      "editsCompleted": [
+        "linked-mute"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "linked-net-zero",
+      "scenario": "linked-net-zero",
+      "passed": true,
+      "editsCompleted": [
+        "gain-drag"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "linked-solo",
+      "scenario": "linked-solo",
+      "passed": true,
+      "editsCompleted": [
+        "linked-solo"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 0,
+      "nativeRedo": 0
+    },
+    {
+      "run": "mixed-copies",
+      "scenario": "mixed-copies",
+      "passed": true,
+      "editsCompleted": [
+        "copy-Limiter-to-Mic-append",
+        "send-swap",
+        "copy-Gain-to-Mix-front",
+        "fx-swap",
+        "linked-gain-peer"
+      ],
+      "skinUndosVerified": 10,
+      "skinRedosVerified": 10,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 10,
+      "nativeRedo": 10
+    },
+    {
+      "run": "mixed-groups",
+      "scenario": "mixed-groups",
+      "passed": true,
+      "editsCompleted": [
+        "linked-gain",
+        "gain-drag",
+        "exclusive-mute",
+        "linked-solo",
+        "send-fader",
+        "linked-bypass",
+        "linked-gain-peer",
+        "send-enable",
+        "send-tap",
+        "sidechain-level"
+      ],
+      "skinUndosVerified": 20,
+      "skinRedosVerified": 20,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 18,
+      "nativeRedo": 18
+    },
+    {
+      "run": "mixed-replace",
+      "scenario": "mixed-replace",
+      "passed": false,
+      "editsCompleted": [],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: Native project changed",
+      "phase": "edit",
+      "step": "fx-replace",
+      "nativeUndo": 0,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "effect.copyTo",
+        "document.storage.set",
+        "history.endEdit",
+        "history.beginEdit",
+        "effect.move",
+        "document.storage.get",
+        "history.endEdit",
+        "document.storage.get",
+        "document.storage.set",
+        "document.storage.keys"
+      ],
+      "events": [
+        [
+          "patch",
+          null,
+          null,
+          null
+        ],
+        [
+          "primary",
+          null,
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "effectLabels"
+        ],
+        [
+          "snapshot",
+          null,
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null
+        ]
+      ],
+      "difference": [
+        {
+          "path": "/channels/Mic/fx/0/0",
+          "expected": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "actual": "df4948f0-619f-48d0-95e3-b13fd0172cf6"
+        },
+        {
+          "path": "/channels/Mic/fx/0/1",
+          "expected": "Denoise",
+          "actual": "Limiter"
+        },
+        {
+          "path": "/channels/Mic/fx/1/0",
+          "expected": "28f9b499-3ab7-48fd-b825-f89c6a8728e7",
+          "actual": "0171c7e4-97e8-414a-94ff-e4b0dceddacb"
+        },
+        {
+          "path": "/channels/Mic/fx/1/1",
+          "expected": "Gain",
+          "actual": "Denoise"
+        },
+        {
+          "path": "/channels/Mic/fx/2/0",
+          "expected": "bda91dba-05b7-4d51-bcfd-d14051ab3265",
+          "actual": "28f9b499-3ab7-48fd-b825-f89c6a8728e7"
+        },
+        {
+          "path": "/channels/Mic/fx/2/1",
+          "expected": "De-ess",
+          "actual": "Gain"
+        },
+        {
+          "path": "/channels/Mic/fx/3",
+          "actual": [
+            "bda91dba-05b7-4d51-bcfd-d14051ab3265",
+            "De-ess",
+            false,
+            false,
+            1,
+            []
+          ]
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/0",
+          "expected": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "actual": "df4948f0-619f-48d0-95e3-b13fd0172cf6"
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/1",
+          "expected": "28f9b499-3ab7-48fd-b825-f89c6a8728e7",
+          "actual": "0171c7e4-97e8-414a-94ff-e4b0dceddacb"
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/2",
+          "expected": null,
+          "actual": "28f9b499-3ab7-48fd-b825-f89c6a8728e7"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/0",
+          "expected": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "actual": "df4948f0-619f-48d0-95e3-b13fd0172cf6"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/1",
+          "expected": "28f9b499-3ab7-48fd-b825-f89c6a8728e7",
+          "actual": "0171c7e4-97e8-414a-94ff-e4b0dceddacb"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/2",
+          "expected": "bda91dba-05b7-4d51-bcfd-d14051ab3265",
+          "actual": "28f9b499-3ab7-48fd-b825-f89c6a8728e7"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/3",
+          "expected": null,
+          "actual": "bda91dba-05b7-4d51-bcfd-d14051ab3265"
+        }
+      ],
+      "footer": "",
+      "footerVisible": false
+    },
+    {
+      "run": "mixed-structural",
+      "scenario": "mixed-structural",
+      "passed": true,
+      "editsCompleted": [
+        "fx-swap",
+        "send-swap",
+        "fx-delete",
+        "send-delete",
+        "fx-insert-front",
+        "send-insert",
+        "channel-reorder",
+        "gain-drag",
+        "linked-mute",
+        "linked-solo",
+        "send-fader",
+        "linked-bypass"
+      ],
+      "skinUndosVerified": 24,
+      "skinRedosVerified": 24,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 24,
+      "nativeRedo": 24
+    },
+    {
+      "run": "net-zero",
+      "scenario": "net-zero",
+      "passed": true,
+      "editsCompleted": [
+        "gain-drag"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "offline-sidechain-target",
+      "scenario": "offline-sidechain-target",
+      "passed": true,
+      "editsCompleted": [
+        "offline-sidechain-target"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "positive-gain",
+      "scenario": "positive-gain",
+      "passed": true,
+      "editsCompleted": [
+        "positive-gain"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "positive-send",
+      "scenario": "positive-send",
+      "passed": true,
+      "editsCompleted": [
+        "positive-send"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "queue",
+      "scenario": "queue",
+      "passed": true,
+      "editsCompleted": [
+        "fx-swap",
+        "send-swap",
+        "linked-gain",
+        "send-fader"
+      ],
+      "skinUndosVerified": 10,
+      "skinRedosVerified": 10,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 10,
+      "nativeRedo": 10
+    },
+    {
+      "run": "re-add-sidechain",
+      "scenario": "re-add-sidechain",
+      "passed": false,
+      "editsCompleted": [
+        "delete-sidechain-send"
+      ],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "error": "Error: target unavailable",
+      "phase": "edit",
+      "step": "recreate-existing-sidechain",
+      "nativeUndo": 2,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "channel.removeSend",
+        "document.storage.set",
+        "history.endEdit",
+        "history.beginEdit",
+        "channel.addSend",
+        "history.endEdit"
+      ],
+      "events": [
+        [
+          "channel",
+          3,
+          "sends",
+          null,
+          null
+        ]
+      ],
+      "difference": [],
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "recoveryDiff": [
+        {
+          "path": "/channels/Sing/sends/0/0",
+          "expected": "243bc0dd-b88f-4730-9cb5-0f0d1459208c",
+          "actual": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d"
+        },
+        {
+          "path": "/channels/Sing/sends/0/1",
+          "expected": "53d1983a-bbf9-50db-a305-6f0336dbffd5",
+          "actual": "sidechain:5a541009-de40-4929-9b70-df551aab860d"
+        },
+        {
+          "path": "/channels/Sing/sends/0/2",
+          "expected": 2,
+          "actual": 0
+        },
+        {
+          "path": "/channels/Sing/sends/0/4",
+          "expected": -0.7,
+          "actual": 0
+        },
+        {
+          "path": "/channels/Sing/sends/1/0",
+          "expected": "462f7107-ec10-478d-af1a-8c883b105216",
+          "actual": "243bc0dd-b88f-4730-9cb5-0f0d1459208c"
+        },
+        {
+          "path": "/channels/Sing/sends/1/1",
+          "expected": "b2dfbfd0-56b5-53de-9439-7f1d79172094",
+          "actual": "53d1983a-bbf9-50db-a305-6f0336dbffd5"
+        },
+        {
+          "path": "/channels/Sing/sends/1/4",
+          "expected": -17.3,
+          "actual": -0.7
+        },
+        {
+          "path": "/channels/Sing/sends/2",
+          "actual": [
+            "462f7107-ec10-478d-af1a-8c883b105216",
+            "b2dfbfd0-56b5-53de-9439-7f1d79172094",
+            2,
+            true,
+            -17.3
+          ]
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlots/0",
+          "expected": "243bc0dd-b88f-4730-9cb5-0f0d1459208c",
+          "actual": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d"
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlots/1",
+          "expected": "462f7107-ec10-478d-af1a-8c883b105216",
+          "actual": "243bc0dd-b88f-4730-9cb5-0f0d1459208c"
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlots/2",
+          "actual": "462f7107-ec10-478d-af1a-8c883b105216"
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlotsRemoved/3",
+          "expected": {
+            "id": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+            "slot": 2
+          }
+        }
+      ],
+      "recoveryStatus": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "newEditRoundTrip": true,
+      "footer": "",
+      "footerVisible": false
+    },
+    {
+      "run": "redo-across-delete",
+      "scenario": "redo-across-delete",
+      "passed": true,
+      "editsCompleted": [
+        "fx-swap",
+        "fx-delete",
+        "fx-insert-front",
+        "send-swap",
+        "send-delete",
+        "send-add-other"
+      ],
+      "skinUndosVerified": 12,
+      "skinRedosVerified": 12,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 14,
+      "nativeRedo": 14
+    },
+    {
+      "run": "rejection-check",
+      "scenario": "add-sidechain-send",
+      "passed": false,
+      "editsCompleted": [],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "error": "Error: target unavailable",
+      "phase": "edit",
+      "step": "add-sidechain-send",
+      "nativeUndo": 1,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "channel.addSend",
+        "history.endEdit"
+      ],
+      "events": [],
+      "difference": [],
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "newEditRoundTrip": true,
+      "footer": "",
+      "footerVisible": false
+    },
+    {
+      "run": "reload-recovery",
+      "scenario": "DOM-delete-with-history",
+      "passed": false,
+      "editsCompleted": [
+        "gain-drag"
+      ],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: Skin history disabled after edit",
+      "phase": "edit",
+      "step": "DOM-delete-target",
+      "nativeUndo": 0,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "channel.setGain",
+        "channel.setGain",
+        "channel.setGain",
+        "history.endEdit",
+        "history.beginEdit",
+        "effect.remove",
+        "document.storage.set",
+        "history.endEdit"
+      ],
+      "events": [
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "sidechainLabels",
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "effectLabels",
+          null
+        ]
+      ],
+      "difference": [
+        {
+          "path": "/channels/Sing/sends/0/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "243bc0dd-b88f-4730-9cb5-0f0d1459208c"
+        },
+        {
+          "path": "/channels/Sing/sends/0/1",
+          "expected": "sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "53d1983a-bbf9-50db-a305-6f0336dbffd5"
+        },
+        {
+          "path": "/channels/Sing/sends/0/2",
+          "expected": 0,
+          "actual": 2
+        },
+        {
+          "path": "/channels/Sing/sends/0/4",
+          "expected": 0,
+          "actual": -0.7
+        },
+        {
+          "path": "/channels/Sing/sends/1/0",
+          "expected": "243bc0dd-b88f-4730-9cb5-0f0d1459208c",
+          "actual": "462f7107-ec10-478d-af1a-8c883b105216"
+        },
+        {
+          "path": "/channels/Sing/sends/1/1",
+          "expected": "53d1983a-bbf9-50db-a305-6f0336dbffd5",
+          "actual": "b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Sing/sends/1/4",
+          "expected": -0.7,
+          "actual": -17.3
+        },
+        {
+          "path": "/channels/Sing/sends/2",
+          "expected": [
+            "462f7107-ec10-478d-af1a-8c883b105216",
+            "b2dfbfd0-56b5-53de-9439-7f1d79172094",
+            2,
+            true,
+            -17.3
+          ]
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlots/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "243bc0dd-b88f-4730-9cb5-0f0d1459208c"
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlots/1",
+          "expected": "243bc0dd-b88f-4730-9cb5-0f0d1459208c",
+          "actual": "462f7107-ec10-478d-af1a-8c883b105216"
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlots/2",
+          "expected": "462f7107-ec10-478d-af1a-8c883b105216"
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlotsRemoved/3",
+          "actual": {
+            "id": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+            "slot": 2
+          }
+        },
+        {
+          "path": "/channels/Verb/sends/0/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/sends/0/1",
+          "expected": "sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/sends/0/4",
+          "expected": 0,
+          "actual": -1.6
+        },
+        {
+          "path": "/channels/Verb/sends/1",
+          "expected": [
+            "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094",
+            "b2dfbfd0-56b5-53de-9439-7f1d79172094",
+            1,
+            true,
+            -1.6
+          ]
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlots/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlots/1",
+          "expected": null
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlots/2",
+          "expected": "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlotsRemoved/4",
+          "actual": {
+            "id": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+            "slot": 2
+          }
+        },
+        {
+          "path": "/channels/Wet/fx/1",
+          "expected": [
+            "5a541009-de40-4929-9b70-df551aab860d",
+            "Blend",
+            false,
+            false,
+            1,
+            []
+          ]
+        },
+        {
+          "path": "/channels/Wet/layout/fxSlots/1",
+          "expected": "5a541009-de40-4929-9b70-df551aab860d",
+          "actual": null
+        },
+        {
+          "path": "/channels/Wet/layout/fxSlotsRemoved/5",
+          "actual": {
+            "id": "5a541009-de40-4929-9b70-df551aab860d",
+            "slot": 1
+          }
+        }
+      ],
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "nativeCountBeforeRecovery": 0,
+      "afterReload": {
+        "before": {
+          "disabled": false,
+          "canUndo": false,
+          "canRedo": false
+        },
+        "initial": 0,
+        "changed": -13,
+        "undo": 0,
+        "redo": -13,
+        "status": {
+          "disabled": false,
+          "canUndo": true,
+          "canRedo": false
+        }
+      },
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true
+    },
+    {
+      "run": "repeat-delete",
+      "scenario": "delete-sidechain-target-FX",
+      "passed": false,
+      "editsCompleted": [],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: History state was not confirmed",
+      "phase": "edit",
+      "step": "delete-sidechain-target-FX",
+      "nativeUndo": 1,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "effect.remove",
+        "document.storage.set",
+        "history.endEdit"
+      ],
+      "events": [
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "sidechainLabels",
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "effectLabels",
+          null
+        ]
+      ],
+      "difference": [
+        {
+          "path": "/channels/Sing/sends/0/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "243bc0dd-b88f-4730-9cb5-0f0d1459208c"
+        },
+        {
+          "path": "/channels/Sing/sends/0/1",
+          "expected": "sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "53d1983a-bbf9-50db-a305-6f0336dbffd5"
+        },
+        {
+          "path": "/channels/Sing/sends/0/2",
+          "expected": 0,
+          "actual": 2
+        },
+        {
+          "path": "/channels/Sing/sends/0/4",
+          "expected": 0,
+          "actual": -0.7
+        },
+        {
+          "path": "/channels/Sing/sends/1/0",
+          "expected": "243bc0dd-b88f-4730-9cb5-0f0d1459208c",
+          "actual": "462f7107-ec10-478d-af1a-8c883b105216"
+        },
+        {
+          "path": "/channels/Sing/sends/1/1",
+          "expected": "53d1983a-bbf9-50db-a305-6f0336dbffd5",
+          "actual": "b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Sing/sends/1/4",
+          "expected": -0.7,
+          "actual": -17.3
+        },
+        {
+          "path": "/channels/Sing/sends/2",
+          "expected": [
+            "462f7107-ec10-478d-af1a-8c883b105216",
+            "b2dfbfd0-56b5-53de-9439-7f1d79172094",
+            2,
+            true,
+            -17.3
+          ]
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlots/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "243bc0dd-b88f-4730-9cb5-0f0d1459208c"
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlots/1",
+          "expected": "243bc0dd-b88f-4730-9cb5-0f0d1459208c",
+          "actual": "462f7107-ec10-478d-af1a-8c883b105216"
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlots/2",
+          "expected": "462f7107-ec10-478d-af1a-8c883b105216"
+        },
+        {
+          "path": "/channels/Sing/layout/sendSlotsRemoved/3",
+          "actual": {
+            "id": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+            "slot": 2
+          }
+        },
+        {
+          "path": "/channels/Verb/sends/0/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/sends/0/1",
+          "expected": "sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/sends/0/4",
+          "expected": 0,
+          "actual": -1.6
+        },
+        {
+          "path": "/channels/Verb/sends/1",
+          "expected": [
+            "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094",
+            "b2dfbfd0-56b5-53de-9439-7f1d79172094",
+            1,
+            true,
+            -1.6
+          ]
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlots/0",
+          "expected": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlots/1",
+          "expected": null
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlots/2",
+          "expected": "unkeyed:b2dfbfd0-56b5-53de-9439-7f1d79172094"
+        },
+        {
+          "path": "/channels/Verb/layout/sendSlotsRemoved/4",
+          "actual": {
+            "id": "unkeyed:sidechain:5a541009-de40-4929-9b70-df551aab860d",
+            "slot": 2
+          }
+        },
+        {
+          "path": "/channels/Wet/fx/1",
+          "expected": [
+            "5a541009-de40-4929-9b70-df551aab860d",
+            "Blend",
+            false,
+            false,
+            1,
+            []
+          ]
+        },
+        {
+          "path": "/channels/Wet/layout/fxSlots/1",
+          "expected": "5a541009-de40-4929-9b70-df551aab860d",
+          "actual": null
+        },
+        {
+          "path": "/channels/Wet/layout/fxSlotsRemoved/5",
+          "actual": {
+            "id": "5a541009-de40-4929-9b70-df551aab860d",
+            "slot": 1
+          }
+        }
+      ],
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "nativeCountBeforeRecovery": 0,
+      "nativeUndoRecoveredGraph": [],
+      "afterNativeRecovery": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true
+    },
+    {
+      "run": "repeat-prior",
+      "scenario": "replace-after-edit",
+      "passed": false,
+      "editsCompleted": [
+        "gain-drag"
+      ],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: Native project changed",
+      "phase": "edit",
+      "step": "fx-replace",
+      "nativeUndo": 0,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "channel.setGain",
+        "channel.setGain",
+        "channel.setGain",
+        "history.endEdit",
+        "history.beginEdit",
+        "effect.copyTo",
+        "document.storage.set",
+        "history.endEdit",
+        "history.beginEdit",
+        "effect.move",
+        "document.storage.get",
+        "history.endEdit",
+        "document.storage.get",
+        "document.storage.set",
+        "document.storage.keys"
+      ],
+      "events": [
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "primary",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "effectLabels",
+          null
+        ],
+        [
+          "snapshot",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "difference": [
+        {
+          "path": "/channels/Mic/fx/0/0",
+          "expected": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "actual": "8942dc67-feff-47fa-8e56-f71febfc0e82"
+        },
+        {
+          "path": "/channels/Mic/fx/0/1",
+          "expected": "Denoise",
+          "actual": "Limiter"
+        },
+        {
+          "path": "/channels/Mic/fx/1/0",
+          "expected": "28f9b499-3ab7-48fd-b825-f89c6a8728e7",
+          "actual": "0171c7e4-97e8-414a-94ff-e4b0dceddacb"
+        },
+        {
+          "path": "/channels/Mic/fx/1/1",
+          "expected": "Gain",
+          "actual": "Denoise"
+        },
+        {
+          "path": "/channels/Mic/fx/2/0",
+          "expected": "bda91dba-05b7-4d51-bcfd-d14051ab3265",
+          "actual": "28f9b499-3ab7-48fd-b825-f89c6a8728e7"
+        },
+        {
+          "path": "/channels/Mic/fx/2/1",
+          "expected": "De-ess",
+          "actual": "Gain"
+        },
+        {
+          "path": "/channels/Mic/fx/3",
+          "actual": [
+            "bda91dba-05b7-4d51-bcfd-d14051ab3265",
+            "De-ess",
+            false,
+            false,
+            1,
+            []
+          ]
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/0",
+          "expected": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "actual": "8942dc67-feff-47fa-8e56-f71febfc0e82"
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/1",
+          "expected": "28f9b499-3ab7-48fd-b825-f89c6a8728e7",
+          "actual": "0171c7e4-97e8-414a-94ff-e4b0dceddacb"
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/2",
+          "expected": null,
+          "actual": "28f9b499-3ab7-48fd-b825-f89c6a8728e7"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/0",
+          "expected": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "actual": "8942dc67-feff-47fa-8e56-f71febfc0e82"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/1",
+          "expected": "28f9b499-3ab7-48fd-b825-f89c6a8728e7",
+          "actual": "0171c7e4-97e8-414a-94ff-e4b0dceddacb"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/2",
+          "expected": "bda91dba-05b7-4d51-bcfd-d14051ab3265",
+          "actual": "28f9b499-3ab7-48fd-b825-f89c6a8728e7"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/3",
+          "expected": null,
+          "actual": "bda91dba-05b7-4d51-bcfd-d14051ab3265"
+        }
+      ],
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "nativeCountBeforeRecovery": 0,
+      "recoveryStatus": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "recoveryError": "Error: History state was not confirmed",
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true,
+      "replacementNotifications": [
+        {
+          "type": "patch",
+          "revision": 16,
+          "newEffects": [
+            [
+              "XIAN",
+              "8942dc67-feff-47fa-8e56-f71febfc0e82",
+              21,
+              []
+            ]
+          ]
+        },
+        {
+          "type": "primary",
+          "revision": 17,
+          "newEffects": [
+            [
+              "XIAN",
+              "8942dc67-feff-47fa-8e56-f71febfc0e82",
+              21,
+              [
+                [
+                  "0",
+                  0.5,
+                  0.5
+                ]
+              ]
+            ]
+          ]
+        },
+        {
+          "type": "patch",
+          "revision": 18,
+          "newEffects": [
+            [
+              "XIAN",
+              "8942dc67-feff-47fa-8e56-f71febfc0e82",
+              21,
+              [
+                [
+                  "0",
+                  0.5,
+                  0.5
+                ]
+              ]
+            ]
+          ]
+        },
+        {
+          "type": "snapshot",
+          "revision": 20,
+          "newEffects": [
+            [
+              "Limiter",
+              "8942dc67-feff-47fa-8e56-f71febfc0e82",
+              21,
+              [
+                [
+                  "0",
+                  0.5,
+                  0.5
+                ]
+              ]
+            ]
+          ]
+        },
+        {
+          "type": "patch",
+          "revision": 21,
+          "newEffects": [
+            [
+              "Limiter",
+              "8942dc67-feff-47fa-8e56-f71febfc0e82",
+              21,
+              [
+                [
+                  "0",
+                  0.5,
+                  0.5
+                ]
+              ]
+            ]
+          ]
+        }
+      ]
+    },
+    {
+      "run": "repeat-wet",
+      "scenario": "fx-replace-sidechain-target",
+      "passed": false,
+      "editsCompleted": [],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "error": "Error: Replacement effect changed while placing it",
+      "phase": "edit",
+      "step": "fx-replace-sidechain-target",
+      "nativeUndo": 3,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "effect.copyTo",
+        "document.storage.set",
+        "history.endEdit",
+        "history.beginEdit",
+        "effect.move",
+        "document.storage.set",
+        "history.endEdit"
+      ],
+      "events": [
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "primary",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "effectLabels",
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "difference": [
+        {
+          "path": "/channels/Wet/fx/1/0",
+          "expected": "5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "1425bfec-0c39-488f-a92d-0a3d9dd1da1e"
+        },
+        {
+          "path": "/channels/Wet/fx/1/1",
+          "expected": "Blend",
+          "actual": "Gain"
+        },
+        {
+          "path": "/channels/Wet/fx/2",
+          "actual": [
+            "5a541009-de40-4929-9b70-df551aab860d",
+            "Blend",
+            false,
+            false,
+            1,
+            []
+          ]
+        },
+        {
+          "path": "/channels/Wet/layout/fxSlots/1",
+          "expected": "5a541009-de40-4929-9b70-df551aab860d",
+          "actual": "1425bfec-0c39-488f-a92d-0a3d9dd1da1e"
+        },
+        {
+          "path": "/channels/Wet/layout/fxSlots/2",
+          "expected": null,
+          "actual": "5a541009-de40-4929-9b70-df551aab860d"
+        }
+      ],
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "recoveryDiff": [],
+      "recoveryStatus": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "newEditRoundTrip": true,
+      "footer": "",
+      "footerVisible": false,
+      "replacementNotifications": [
+        {
+          "type": "patch",
+          "revision": 13,
+          "newEffects": [
+            [
+              "GAIN",
+              "1425bfec-0c39-488f-a92d-0a3d9dd1da1e",
+              21,
+              []
+            ]
+          ]
+        },
+        {
+          "type": "primary",
+          "revision": 14,
+          "newEffects": [
+            [
+              "GAIN",
+              "1425bfec-0c39-488f-a92d-0a3d9dd1da1e",
+              21,
+              [
+                [
+                  "0",
+                  0.5,
+                  0.5
+                ]
+              ]
+            ]
+          ]
+        },
+        {
+          "type": "patch",
+          "revision": 15,
+          "newEffects": [
+            [
+              "GAIN",
+              "1425bfec-0c39-488f-a92d-0a3d9dd1da1e",
+              21,
+              [
+                [
+                  "0",
+                  0.5,
+                  0.5
+                ]
+              ]
+            ]
+          ]
+        },
+        {
+          "type": "patch",
+          "revision": 17,
+          "newEffects": [
+            [
+              "Gain",
+              "1425bfec-0c39-488f-a92d-0a3d9dd1da1e",
+              21,
+              [
+                [
+                  "0",
+                  0.5,
+                  0.5
+                ]
+              ]
+            ]
+          ]
+        },
+        {
+          "type": "patch",
+          "revision": 18,
+          "newEffects": [
+            [
+              "Gain",
+              "1425bfec-0c39-488f-a92d-0a3d9dd1da1e",
+              21,
+              [
+                [
+                  "0",
+                  0.5,
+                  0.5
+                ]
+              ]
+            ]
+          ]
+        },
+        {
+          "type": "patch",
+          "revision": 19,
+          "newEffects": []
+        }
+      ]
+    },
+    {
+      "run": "repeat1",
+      "scenario": "fx-replace",
+      "passed": false,
+      "editsCompleted": [],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "error": "Error: Native project changed",
+      "phase": "edit",
+      "step": "fx-replace",
+      "nativeUndo": 1,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "effect.copyTo",
+        "document.storage.set",
+        "history.endEdit",
+        "history.beginEdit",
+        "document.storage.get",
+        "history.endEdit",
+        "document.storage.get",
+        "document.storage.keys"
+      ],
+      "events": [
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "primary",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "effectLabels",
+          null
+        ],
+        [
+          "snapshot",
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "difference": [
+        {
+          "path": "/channels/Mic/fx/3",
+          "actual": [
+            "d0dd418d-930f-422b-a45b-dcb3d8ed54d0",
+            "Limiter",
+            false,
+            false,
+            1,
+            []
+          ]
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/7",
+          "actual": "d0dd418d-930f-422b-a45b-dcb3d8ed54d0"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/3",
+          "expected": null,
+          "actual": "d0dd418d-930f-422b-a45b-dcb3d8ed54d0"
+        }
+      ],
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "newEditRoundTrip": true,
+      "footer": "",
+      "footerVisible": false
+    },
+    {
+      "run": "repeat2",
+      "scenario": "fx-replace",
+      "passed": false,
+      "editsCompleted": [],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "error": "Error: Native project changed",
+      "phase": "edit",
+      "step": "fx-replace",
+      "nativeUndo": 1,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "effect.copyTo",
+        "document.storage.set",
+        "history.endEdit",
+        "history.beginEdit",
+        "effect.move",
+        "document.storage.get",
+        "history.endEdit",
+        "document.storage.get",
+        "document.storage.set",
+        "document.storage.keys"
+      ],
+      "events": [
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "primary",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "effectLabels",
+          null
+        ],
+        [
+          "snapshot",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "difference": [
+        {
+          "path": "/channels/Mic/fx/0/0",
+          "expected": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "actual": "88bcc310-c36c-438b-a5b6-24abea50e82b"
+        },
+        {
+          "path": "/channels/Mic/fx/0/1",
+          "expected": "Denoise",
+          "actual": "Limiter"
+        },
+        {
+          "path": "/channels/Mic/fx/1/0",
+          "expected": "28f9b499-3ab7-48fd-b825-f89c6a8728e7",
+          "actual": "0171c7e4-97e8-414a-94ff-e4b0dceddacb"
+        },
+        {
+          "path": "/channels/Mic/fx/1/1",
+          "expected": "Gain",
+          "actual": "Denoise"
+        },
+        {
+          "path": "/channels/Mic/fx/2/0",
+          "expected": "bda91dba-05b7-4d51-bcfd-d14051ab3265",
+          "actual": "28f9b499-3ab7-48fd-b825-f89c6a8728e7"
+        },
+        {
+          "path": "/channels/Mic/fx/2/1",
+          "expected": "De-ess",
+          "actual": "Gain"
+        },
+        {
+          "path": "/channels/Mic/fx/3",
+          "actual": [
+            "bda91dba-05b7-4d51-bcfd-d14051ab3265",
+            "De-ess",
+            false,
+            false,
+            1,
+            []
+          ]
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/0",
+          "expected": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "actual": "88bcc310-c36c-438b-a5b6-24abea50e82b"
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/1",
+          "expected": "28f9b499-3ab7-48fd-b825-f89c6a8728e7",
+          "actual": "0171c7e4-97e8-414a-94ff-e4b0dceddacb"
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/2",
+          "expected": null,
+          "actual": "28f9b499-3ab7-48fd-b825-f89c6a8728e7"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/0",
+          "expected": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "actual": "88bcc310-c36c-438b-a5b6-24abea50e82b"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/1",
+          "expected": "28f9b499-3ab7-48fd-b825-f89c6a8728e7",
+          "actual": "0171c7e4-97e8-414a-94ff-e4b0dceddacb"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/2",
+          "expected": "bda91dba-05b7-4d51-bcfd-d14051ab3265",
+          "actual": "28f9b499-3ab7-48fd-b825-f89c6a8728e7"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/3",
+          "expected": null,
+          "actual": "bda91dba-05b7-4d51-bcfd-d14051ab3265"
+        }
+      ],
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "newEditRoundTrip": true,
+      "footer": "",
+      "footerVisible": false
+    },
+    {
+      "run": "replace-after-edit",
+      "scenario": "replace-after-edit",
+      "passed": false,
+      "editsCompleted": [
+        "gain-drag"
+      ],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: Native project changed",
+      "phase": "edit",
+      "step": "fx-replace",
+      "nativeUndo": 0,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "channel.setGain",
+        "channel.setGain",
+        "channel.setGain",
+        "history.endEdit",
+        "history.beginEdit",
+        "effect.copyTo",
+        "document.storage.set",
+        "history.endEdit",
+        "history.beginEdit",
+        "effect.move",
+        "document.storage.get",
+        "history.endEdit",
+        "document.storage.get",
+        "document.storage.set",
+        "document.storage.keys"
+      ],
+      "events": [
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "primary",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "effectLabels",
+          null
+        ],
+        [
+          "snapshot",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "difference": [
+        {
+          "path": "/channels/Mic/fx/0/0",
+          "expected": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "actual": "73cd7654-9b25-473c-8261-c9bfe9dcb8b3"
+        },
+        {
+          "path": "/channels/Mic/fx/0/1",
+          "expected": "Denoise",
+          "actual": "Limiter"
+        },
+        {
+          "path": "/channels/Mic/fx/1/0",
+          "expected": "28f9b499-3ab7-48fd-b825-f89c6a8728e7",
+          "actual": "0171c7e4-97e8-414a-94ff-e4b0dceddacb"
+        },
+        {
+          "path": "/channels/Mic/fx/1/1",
+          "expected": "Gain",
+          "actual": "Denoise"
+        },
+        {
+          "path": "/channels/Mic/fx/2/0",
+          "expected": "bda91dba-05b7-4d51-bcfd-d14051ab3265",
+          "actual": "28f9b499-3ab7-48fd-b825-f89c6a8728e7"
+        },
+        {
+          "path": "/channels/Mic/fx/2/1",
+          "expected": "De-ess",
+          "actual": "Gain"
+        },
+        {
+          "path": "/channels/Mic/fx/3",
+          "actual": [
+            "bda91dba-05b7-4d51-bcfd-d14051ab3265",
+            "De-ess",
+            false,
+            false,
+            1,
+            []
+          ]
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/0",
+          "expected": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "actual": "73cd7654-9b25-473c-8261-c9bfe9dcb8b3"
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/1",
+          "expected": "28f9b499-3ab7-48fd-b825-f89c6a8728e7",
+          "actual": "0171c7e4-97e8-414a-94ff-e4b0dceddacb"
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/2",
+          "expected": null,
+          "actual": "28f9b499-3ab7-48fd-b825-f89c6a8728e7"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/0",
+          "expected": "0171c7e4-97e8-414a-94ff-e4b0dceddacb",
+          "actual": "73cd7654-9b25-473c-8261-c9bfe9dcb8b3"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/1",
+          "expected": "28f9b499-3ab7-48fd-b825-f89c6a8728e7",
+          "actual": "0171c7e4-97e8-414a-94ff-e4b0dceddacb"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/2",
+          "expected": "bda91dba-05b7-4d51-bcfd-d14051ab3265",
+          "actual": "28f9b499-3ab7-48fd-b825-f89c6a8728e7"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/3",
+          "expected": null,
+          "actual": "bda91dba-05b7-4d51-bcfd-d14051ab3265"
+        }
+      ],
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "nativeCountBeforeRecovery": 0,
+      "recoveryStatus": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "recoveryError": "Error: History state was not confirmed",
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true
+    },
+    {
+      "run": "seed-13",
+      "scenario": "seed-13",
+      "passed": true,
+      "editsCompleted": [
+        "send-swap",
+        "linked-bypass",
+        "linked-mute",
+        "linked-mute",
+        "linked-mute",
+        "fx-swap",
+        "linked-bypass",
+        "send-tap",
+        "send-tap",
+        "fx-swap",
+        "send-enable",
+        "sidechain-swap",
+        "linked-mute",
+        "send-enable",
+        "send-swap",
+        "fx-swap",
+        "fx-swap",
+        "fx-swap",
+        "sidechain-swap",
+        "send-tap",
+        "linked-bypass",
+        "send-enable",
+        "linked-solo",
+        "linked-bypass",
+        "fx-swap",
+        "linked-bypass",
+        "linked-mute",
+        "sidechain-swap",
+        "send-tap",
+        "send-enable",
+        "fx-swap",
+        "linked-mute",
+        "send-tap",
+        "linked-bypass",
+        "send-enable",
+        "linked-bypass",
+        "send-swap",
+        "send-enable",
+        "linked-mute",
+        "fx-swap",
+        "linked-bypass",
+        "send-swap",
+        "send-tap",
+        "linked-bypass",
+        "sidechain-swap",
+        "send-swap",
+        "send-enable",
+        "sidechain-swap"
+      ],
+      "skinUndosVerified": 48,
+      "skinRedosVerified": 48,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 47,
+      "nativeRedo": 47
+    },
+    {
+      "run": "seed-4405",
+      "scenario": "seed-4405",
+      "passed": true,
+      "editsCompleted": [
+        "sidechain-swap",
+        "linked-mute",
+        "fx-swap",
+        "send-tap",
+        "send-tap",
+        "send-enable",
+        "send-enable",
+        "fx-swap",
+        "sidechain-swap",
+        "send-enable",
+        "send-enable",
+        "send-enable",
+        "send-enable",
+        "send-swap",
+        "fx-swap",
+        "send-swap",
+        "sidechain-swap",
+        "fx-swap",
+        "fx-swap",
+        "send-enable",
+        "send-enable",
+        "sidechain-swap",
+        "linked-solo",
+        "send-enable",
+        "send-enable",
+        "linked-mute",
+        "linked-solo",
+        "send-swap",
+        "sidechain-swap",
+        "send-swap",
+        "fx-swap",
+        "sidechain-swap",
+        "send-enable",
+        "send-enable",
+        "fx-swap",
+        "fx-swap",
+        "sidechain-swap",
+        "linked-solo",
+        "linked-bypass",
+        "send-swap",
+        "send-enable",
+        "sidechain-swap",
+        "sidechain-swap",
+        "send-enable",
+        "send-enable",
+        "linked-bypass",
+        "linked-mute",
+        "send-swap"
+      ],
+      "skinUndosVerified": 48,
+      "skinRedosVerified": 48,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 45,
+      "nativeRedo": 45
+    },
+    {
+      "run": "seed-71",
+      "scenario": "seed-71",
+      "passed": true,
+      "editsCompleted": [
+        "linked-mute",
+        "send-swap",
+        "send-tap",
+        "fx-swap",
+        "linked-solo",
+        "linked-solo",
+        "send-enable",
+        "fx-swap",
+        "send-enable",
+        "sidechain-swap",
+        "send-swap",
+        "send-tap",
+        "send-swap",
+        "linked-solo",
+        "linked-solo",
+        "send-enable",
+        "send-swap",
+        "send-swap",
+        "fx-swap",
+        "linked-mute",
+        "sidechain-swap",
+        "sidechain-swap",
+        "send-swap",
+        "linked-mute",
+        "sidechain-swap",
+        "sidechain-swap",
+        "fx-swap",
+        "sidechain-swap",
+        "send-swap",
+        "sidechain-swap",
+        "send-tap",
+        "linked-bypass",
+        "send-swap",
+        "linked-solo",
+        "linked-solo",
+        "send-tap",
+        "linked-mute",
+        "fx-swap",
+        "send-enable",
+        "send-enable",
+        "linked-mute",
+        "linked-bypass",
+        "linked-bypass",
+        "linked-solo",
+        "send-tap",
+        "send-enable",
+        "send-enable",
+        "linked-bypass"
+      ],
+      "skinUndosVerified": 48,
+      "skinRedosVerified": 48,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 41,
+      "nativeRedo": 41
+    },
+    {
+      "run": "send-delete",
+      "scenario": "send-delete",
+      "passed": true,
+      "editsCompleted": [
+        "send-delete"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "send-empty-cycle",
+      "scenario": "send-empty-cycle",
+      "passed": true,
+      "editsCompleted": [
+        "send-delete-last",
+        "send-add-empty"
+      ],
+      "skinUndosVerified": 4,
+      "skinRedosVerified": 4,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 4,
+      "nativeRedo": 4
+    },
+    {
+      "run": "send-fader",
+      "scenario": "send-fader",
+      "passed": true,
+      "editsCompleted": [
+        "send-fader"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "send-gap",
+      "scenario": "send-gap",
+      "passed": true,
+      "editsCompleted": [
+        "send-gap"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "send-insert",
+      "scenario": "send-insert",
+      "passed": true,
+      "editsCompleted": [
+        "send-insert"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 4,
+      "nativeRedo": 4
+    },
+    {
+      "run": "send-net-zero",
+      "scenario": "send-net-zero",
+      "passed": true,
+      "editsCompleted": [
+        "gain-drag"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "send-replace-nondefault",
+      "scenario": "send-replace-nondefault",
+      "passed": true,
+      "editsCompleted": [
+        "send-replace-nondefault"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 10,
+      "nativeRedo": 10
+    },
+    {
+      "run": "send-replace",
+      "scenario": "send-replace",
+      "passed": true,
+      "editsCompleted": [
+        "send-replace"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 10,
+      "nativeRedo": 10
+    },
+    {
+      "run": "send-swap",
+      "scenario": "send-swap",
+      "passed": true,
+      "editsCompleted": [
+        "send-swap"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "settled-mic",
+      "scenario": "settled-mic",
+      "passed": false,
+      "editsCompleted": [
+        "gain-drag"
+      ],
+      "skinUndosVerified": 0,
+      "skinRedosVerified": 0,
+      "finalStatus": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: Native project changed",
+      "phase": "edit",
+      "step": "fx-replace",
+      "nativeUndo": 0,
+      "nativeRedo": 0,
+      "nativeTail": [
+        "history.beginEdit",
+        "channel.setGain",
+        "channel.setGain",
+        "channel.setGain",
+        "history.endEdit",
+        "history.beginEdit",
+        "effect.copyTo",
+        "document.storage.set",
+        "document.storage.get",
+        "document.storage.get",
+        "document.storage.keys",
+        "history.endEdit"
+      ],
+      "events": [
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "primary",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "effectLabels",
+          null
+        ],
+        [
+          "snapshot",
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "difference": [
+        {
+          "path": "/channels/Mic/fx/3",
+          "actual": [
+            "b4270862-3aaa-40f8-a5ab-31c933158eac",
+            "Limiter",
+            false,
+            false,
+            1,
+            []
+          ]
+        },
+        {
+          "path": "/channels/Mic/nativeSlots/7",
+          "actual": "b4270862-3aaa-40f8-a5ab-31c933158eac"
+        },
+        {
+          "path": "/channels/Mic/layout/fxSlots/3",
+          "expected": null,
+          "actual": "b4270862-3aaa-40f8-a5ab-31c933158eac"
+        }
+      ],
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "nativeCountBeforeRecovery": 0,
+      "recoveryStatus": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "recoveryError": "Error: History state was not confirmed",
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true
+    },
+    {
+      "run": "settled-wet",
+      "scenario": "settled-wet",
+      "passed": true,
+      "editsCompleted": [
+        "fx-replace-wet-limiter"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 6,
+      "nativeRedo": 6
+    },
+    {
+      "run": "sidechain-level",
+      "scenario": "sidechain-level",
+      "passed": true,
+      "editsCompleted": [
+        "sidechain-level"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "sidechain-swap",
+      "scenario": "sidechain-swap",
+      "passed": true,
+      "editsCompleted": [
+        "sidechain-swap"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    },
+    {
+      "run": "verify-dismissed-picker",
+      "scenario": "verify-dismissed-picker",
+      "passed": true,
+      "editsCompleted": [
+        "gain-drag"
+      ],
+      "skinUndosVerified": 2,
+      "skinRedosVerified": 2,
+      "finalStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "nativeUndo": 2,
+      "nativeRedo": 2
+    }
+  ]
+}

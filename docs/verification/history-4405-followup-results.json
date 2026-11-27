@@ -1,0 +1,4168 @@
+{
+  "commit": "1d6c84079ac3fd9ab2bbb8a3471b37c4d141b492",
+  "host": "Audcore 4405 portable",
+  "projectSHA256": "3b3c76713d45191b3d1ac206a4d43b90dc60213ac273116a54445086a6818872",
+  "exeSHA256": "0db4da41d8e281bdd94c562b3d9fe6834abfc32fc82368b34a84712405f4b1d0",
+  "rawRuns": ".runtime/history-followup-mwxvp7qk",
+  "summary": {
+    "passed": 40,
+    "primary-write-unconfirmed": 8,
+    "probe-input-rejected": 2,
+    "skin-history-suspended": 11,
+    "known-route-rejection": 1
+  },
+  "runs": [
+    {
+      "run": "add-track",
+      "scenario": "channel-add-after-rack",
+      "outcome": "passed",
+      "completedSkinUndos": 6,
+      "completedSkinRedos": 6,
+      "nativeUndoCallsIncludingDiagnostics": 6,
+      "nativeRedoCallsIncludingDiagnostics": 6,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "button-primary-stopped",
+      "scenario": "button-primary-stopped",
+      "outcome": "primary-write-unconfirmed",
+      "completedSkinUndos": 0,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 1,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": true
+      },
+      "error": "Error: History state was not confirmed (0/1 accepted, last command outcome unknown)",
+      "phase": "edit",
+      "step": "press-macro",
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "footer": "",
+      "footerVisible": false,
+      "newEditRoundTrip": true,
+      "difference": [],
+      "events": [
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "primary",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "patch",
+          null,
+          null,
+          null,
+          null
+        ],
+        [
+          "change",
+          null,
+          null,
+          "effectLabels",
+          null
+        ],
+        [
+          "primary",
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "bridgeAndEvents": [
+        [
+          1.6,
+          "request",
+          "history.beginEdit",
+          6,
+          null
+        ],
+        [
+          2.2,
+          "request",
+          "effect.copyTo",
+          1,
+          null
+        ],
+        [
+          9.4,
+          "event",
+          "patch",
+          null,
+          null,
+          null
+        ],
+        [
+          38.9,
+          "event",
+          "primary",
+          null,
+          null,
+          null
+        ],
+        [
+          40.8,
+          "event",
+          "patch",
+          null,
+          null,
+          null
+        ],
+        [
+          43.2,
+          "request",
+          "history.endEdit",
+          9,
+          null
+        ],
+        [
+          44.4,
+          "event",
+          "change",
+          null,
+          null,
+          "[data]"
+        ],
+        [
+          234.2,
+          "request",
+          "history.beginEdit",
+          12,
+          null
+        ],
+        [
+          234.6,
+          "request",
+          "effect.setPrimary",
+          5,
+          null
+        ],
+        [
+          241.3,
+          "event",
+          "primary",
+          null,
+          null,
+          null
+        ],
+        [
+          4237.3,
+          "request",
+          "history.endEdit",
+          14,
+          null
+        ]
+      ],
+      "audioRunning": false,
+      "primaryEvents": [
+        {
+          "ms": 38.9,
+          "instance": 21,
+          "parameter": {
+            "default_normalized": 0.5,
+            "id": 0,
+            "inverted": false,
+            "label": "增益",
+            "maximum": 24,
+            "minimum": -24,
+            "normalized": 0.5,
+            "skew": 1,
+            "step": 0.1,
+            "units": "dB"
+          }
+        },
+        {
+          "ms": 241.3,
+          "instance": 21,
+          "parameter": {
+            "default_normalized": 0.5,
+            "id": 0,
+            "inverted": false,
+            "label": "增益",
+            "maximum": 24,
+            "minimum": -24,
+            "normalized": 0.5,
+            "skew": 1,
+            "step": 0.1,
+            "units": "dB"
+          }
+        }
+      ]
+    },
+    {
+      "run": "cascade-changed",
+      "scenario": "cascade-changed",
+      "outcome": "passed",
+      "completedSkinUndos": 8,
+      "completedSkinRedos": 8,
+      "nativeUndoCallsIncludingDiagnostics": 8,
+      "nativeRedoCallsIncludingDiagnostics": 8,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "cascade-reordered",
+      "scenario": "cascade-reordered",
+      "outcome": "passed",
+      "completedSkinUndos": 8,
+      "completedSkinRedos": 8,
+      "nativeUndoCallsIncludingDiagnostics": 8,
+      "nativeRedoCallsIncludingDiagnostics": 8,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "channel-add-after-rack",
+      "scenario": "channel-add-after-rack",
+      "outcome": "probe-input-rejected",
+      "completedSkinUndos": 0,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": true
+      },
+      "error": "Error: invalid node kind",
+      "phase": "edit",
+      "step": "host-add-node",
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "footer": "",
+      "footerVisible": false,
+      "newEditRoundTrip": true
+    },
+    {
+      "run": "channel-align-and-order",
+      "scenario": "channel-align-and-order",
+      "outcome": "probe-input-rejected",
+      "completedSkinUndos": 0,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "error": "Error: Choose a position in the same alignment group",
+      "phase": "edit",
+      "step": "channel-reorder",
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "footer": "",
+      "footerVisible": false,
+      "newEditRoundTrip": true
+    },
+    {
+      "run": "channel-align-undo",
+      "scenario": "channel-align-undo",
+      "outcome": "passed",
+      "completedSkinUndos": 2,
+      "completedSkinRedos": 2,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 2,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "channel-cascade",
+      "scenario": "channel-cascade",
+      "outcome": "passed",
+      "completedSkinUndos": 4,
+      "completedSkinRedos": 4,
+      "nativeUndoCallsIncludingDiagnostics": 4,
+      "nativeRedoCallsIncludingDiagnostics": 4,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "channel-removal-after-edits",
+      "scenario": "channel-removal-after-edits",
+      "outcome": "passed",
+      "completedSkinUndos": 6,
+      "completedSkinRedos": 6,
+      "nativeUndoCallsIncludingDiagnostics": 6,
+      "nativeRedoCallsIncludingDiagnostics": 6,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "competing-control",
+      "scenario": "macro-reverse-gains",
+      "outcome": "passed",
+      "completedSkinUndos": 4,
+      "completedSkinRedos": 4,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 2,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "compound-branch",
+      "scenario": "compound-branch",
+      "outcome": "passed",
+      "completedSkinUndos": 10,
+      "completedSkinRedos": 8,
+      "nativeUndoCallsIncludingDiagnostics": 23,
+      "nativeRedoCallsIncludingDiagnostics": 20,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "compound-capacity",
+      "scenario": "compound-capacity",
+      "outcome": "skin-history-suspended",
+      "completedSkinUndos": 16,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 81,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: History state was not confirmed",
+      "phase": "undo",
+      "step": 3,
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true
+    },
+    {
+      "run": "compound-partial",
+      "scenario": "compound-partial",
+      "outcome": "skin-history-suspended",
+      "completedSkinUndos": 16,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 81,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: History state was not confirmed",
+      "phase": "undo",
+      "step": 1,
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true,
+      "difference": [
+        {
+          "path": "/channels/Mic/sends/2",
+          "actual": [
+            "unkeyed:023efee8-97ab-50c3-b5d0-1ac5a32fe4f5",
+            "023efee8-97ab-50c3-b5d0-1ac5a32fe4f5",
+            2,
+            true,
+            0
+          ]
+        },
+        {
+          "path": "/channels/Mic/layout/sendSlots/2",
+          "actual": "unkeyed:023efee8-97ab-50c3-b5d0-1ac5a32fe4f5"
+        }
+      ],
+      "events": [
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ]
+      ],
+      "bridgeAndEvents": [
+        [
+          4350,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4392.1,
+          "request",
+          "history.undo",
+          388,
+          null
+        ],
+        [
+          4398,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4398,
+          "request",
+          "history.undo",
+          389,
+          null
+        ],
+        [
+          4421.3,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4421.4,
+          "request",
+          "history.undo",
+          391,
+          null
+        ],
+        [
+          4446,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4446,
+          "request",
+          "history.undo",
+          392,
+          null
+        ],
+        [
+          4448.9,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4449,
+          "request",
+          "history.undo",
+          394,
+          null
+        ],
+        [
+          4452.1,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4504.9,
+          "request",
+          "history.undo",
+          396,
+          null
+        ],
+        [
+          4508.5,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4508.6,
+          "request",
+          "history.undo",
+          397,
+          null
+        ],
+        [
+          4533.3,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4533.4,
+          "request",
+          "history.undo",
+          399,
+          null
+        ],
+        [
+          4558.1,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4558.1,
+          "request",
+          "history.undo",
+          400,
+          null
+        ],
+        [
+          4589.8,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4589.8,
+          "request",
+          "history.undo",
+          402,
+          null
+        ],
+        [
+          4624.3,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4666.6,
+          "request",
+          "history.undo",
+          404,
+          null
+        ],
+        [
+          4670.1,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4670.2,
+          "request",
+          "history.undo",
+          405,
+          null
+        ],
+        [
+          4695.4,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4695.4,
+          "request",
+          "history.undo",
+          407,
+          null
+        ],
+        [
+          4720.2,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4720.3,
+          "request",
+          "history.undo",
+          408,
+          null
+        ],
+        [
+          4722.8,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4722.8,
+          "request",
+          "history.undo",
+          410,
+          null
+        ],
+        [
+          4725.7,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4768.2,
+          "request",
+          "history.undo",
+          412,
+          null
+        ],
+        [
+          4771.4,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4771.5,
+          "request",
+          "history.undo",
+          413,
+          null
+        ],
+        [
+          4796.5,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4796.6,
+          "request",
+          "history.undo",
+          415,
+          null
+        ],
+        [
+          4820.9,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4821.1,
+          "request",
+          "history.undo",
+          416,
+          null
+        ],
+        [
+          4823.4,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4823.4,
+          "request",
+          "history.undo",
+          418,
+          null
+        ],
+        [
+          4826.5,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4876.1,
+          "request",
+          "history.undo",
+          420,
+          null
+        ],
+        [
+          4879.9,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4879.9,
+          "request",
+          "history.undo",
+          421,
+          null
+        ],
+        [
+          4882.9,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4882.9,
+          "request",
+          "history.undo",
+          423,
+          null
+        ],
+        [
+          4886.1,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4886.2,
+          "request",
+          "history.undo",
+          424,
+          null
+        ],
+        [
+          4888.1,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4888.1,
+          "request",
+          "history.undo",
+          426,
+          null
+        ],
+        [
+          4891.2,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4942.1,
+          "request",
+          "history.undo",
+          428,
+          null
+        ],
+        [
+          4946.4,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4946.5,
+          "request",
+          "history.undo",
+          429,
+          null
+        ],
+        [
+          4948.7,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4948.8,
+          "request",
+          "history.undo",
+          431,
+          null
+        ],
+        [
+          4951.9,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4952,
+          "request",
+          "history.undo",
+          432,
+          null
+        ],
+        [
+          4953.8,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4954,
+          "request",
+          "history.undo",
+          434,
+          null
+        ],
+        [
+          4957.4,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5003.8,
+          "request",
+          "history.undo",
+          436,
+          null
+        ],
+        [
+          5007.3,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5007.4,
+          "request",
+          "history.undo",
+          437,
+          null
+        ],
+        [
+          5035.5,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5035.5,
+          "request",
+          "history.undo",
+          439,
+          null
+        ],
+        [
+          5064.8,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5064.9,
+          "request",
+          "history.undo",
+          440,
+          null
+        ],
+        [
+          5075.1,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5075.3,
+          "request",
+          "history.undo",
+          442,
+          null
+        ]
+      ],
+      "micSends": {
+        "expected": [
+          [
+            "unkeyed:22012c1c-7b12-5084-93da-9f75a5b08022",
+            "22012c1c-7b12-5084-93da-9f75a5b08022",
+            2,
+            true,
+            0
+          ],
+          [
+            "a7999b09-048b-4db2-add2-79a965268a24",
+            "61eec866-f803-5b45-b6e7-1c89c130da61",
+            2,
+            true,
+            0
+          ]
+        ],
+        "actual": [
+          [
+            "unkeyed:22012c1c-7b12-5084-93da-9f75a5b08022",
+            "22012c1c-7b12-5084-93da-9f75a5b08022",
+            2,
+            true,
+            0
+          ],
+          [
+            "a7999b09-048b-4db2-add2-79a965268a24",
+            "61eec866-f803-5b45-b6e7-1c89c130da61",
+            2,
+            true,
+            0
+          ],
+          [
+            "unkeyed:023efee8-97ab-50c3-b5d0-1ac5a32fe4f5",
+            "023efee8-97ab-50c3-b5d0-1ac5a32fe4f5",
+            2,
+            true,
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "run": "compound-short",
+      "scenario": "compound-short",
+      "outcome": "passed",
+      "completedSkinUndos": 8,
+      "completedSkinRedos": 8,
+      "nativeUndoCallsIncludingDiagnostics": 40,
+      "nativeRedoCallsIncludingDiagnostics": 40,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "delete-target-with-history",
+      "scenario": "delete-target-with-history",
+      "outcome": "passed",
+      "completedSkinUndos": 4,
+      "completedSkinRedos": 4,
+      "nativeUndoCallsIncludingDiagnostics": 4,
+      "nativeRedoCallsIncludingDiagnostics": 4,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "depth-140",
+      "scenario": "depth-140",
+      "outcome": "skin-history-suspended",
+      "completedSkinUndos": 80,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 81,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: History state was not confirmed",
+      "phase": "undo",
+      "step": 59,
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true
+    },
+    {
+      "run": "depth-80-unique",
+      "scenario": "depth-80-unique",
+      "outcome": "passed",
+      "completedSkinUndos": 80,
+      "completedSkinRedos": 80,
+      "nativeUndoCallsIncludingDiagnostics": 80,
+      "nativeRedoCallsIncludingDiagnostics": 80,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "depth-81-unique",
+      "scenario": "depth-81-unique",
+      "outcome": "skin-history-suspended",
+      "completedSkinUndos": 80,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 81,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: History state was not confirmed",
+      "phase": "undo",
+      "step": 0,
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true,
+      "difference": [
+        {
+          "path": "/channels/Mix/gain",
+          "expected": 0,
+          "actual": -0.1
+        }
+      ],
+      "events": [
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ]
+      ],
+      "bridgeAndEvents": [
+        [
+          3288,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -3.5
+        ],
+        [
+          3312.7,
+          "request",
+          "history.undo",
+          295,
+          null
+        ],
+        [
+          3315.4,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -3.4000000953674316
+        ],
+        [
+          3320.1,
+          "request",
+          "history.undo",
+          296,
+          null
+        ],
+        [
+          3322.2,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -3.299999952316284
+        ],
+        [
+          3348.7,
+          "request",
+          "history.undo",
+          297,
+          null
+        ],
+        [
+          3351.1,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -3.200000047683716
+        ],
+        [
+          3356.1,
+          "request",
+          "history.undo",
+          298,
+          null
+        ],
+        [
+          3358.1,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -3.0999999046325684
+        ],
+        [
+          3381.2,
+          "request",
+          "history.undo",
+          299,
+          null
+        ],
+        [
+          3383.2,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -3
+        ],
+        [
+          3387.7,
+          "request",
+          "history.undo",
+          300,
+          null
+        ],
+        [
+          3390.3,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -2.9000000953674316
+        ],
+        [
+          3416,
+          "request",
+          "history.undo",
+          301,
+          null
+        ],
+        [
+          3418.4,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -2.799999952316284
+        ],
+        [
+          3422.8,
+          "request",
+          "history.undo",
+          302,
+          null
+        ],
+        [
+          3425,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -2.700000047683716
+        ],
+        [
+          3449.1,
+          "request",
+          "history.undo",
+          303,
+          null
+        ],
+        [
+          3451.4,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -2.5999999046325684
+        ],
+        [
+          3455.4,
+          "request",
+          "history.undo",
+          304,
+          null
+        ],
+        [
+          3457.8,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -2.5
+        ],
+        [
+          3481.5,
+          "request",
+          "history.undo",
+          305,
+          null
+        ],
+        [
+          3483.9,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -2.4000000953674316
+        ],
+        [
+          3487.6,
+          "request",
+          "history.undo",
+          306,
+          null
+        ],
+        [
+          3489.6,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -2.299999952316284
+        ],
+        [
+          3515.4,
+          "request",
+          "history.undo",
+          307,
+          null
+        ],
+        [
+          3523.9,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -2.200000047683716
+        ],
+        [
+          3554.3,
+          "request",
+          "history.undo",
+          308,
+          null
+        ],
+        [
+          3560.8,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -2.0999999046325684
+        ],
+        [
+          3586.5,
+          "request",
+          "history.undo",
+          309,
+          null
+        ],
+        [
+          3591.3,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -2
+        ],
+        [
+          3617,
+          "request",
+          "history.undo",
+          310,
+          null
+        ],
+        [
+          3619.4,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -1.899999976158142
+        ],
+        [
+          3622.7,
+          "request",
+          "history.undo",
+          311,
+          null
+        ],
+        [
+          3624.9,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -1.7999999523162842
+        ],
+        [
+          3647.5,
+          "request",
+          "history.undo",
+          312,
+          null
+        ],
+        [
+          3649.8,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -1.7000000476837158
+        ],
+        [
+          3653.9,
+          "request",
+          "history.undo",
+          313,
+          null
+        ],
+        [
+          3655.9,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -1.600000023841858
+        ],
+        [
+          3680.5,
+          "request",
+          "history.undo",
+          314,
+          null
+        ],
+        [
+          3687.1,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -1.5
+        ],
+        [
+          3716.4,
+          "request",
+          "history.undo",
+          315,
+          null
+        ],
+        [
+          3719.5,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -1.399999976158142
+        ],
+        [
+          3723.7,
+          "request",
+          "history.undo",
+          316,
+          null
+        ],
+        [
+          3748.7,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -1.2999999523162842
+        ],
+        [
+          3773.6,
+          "request",
+          "history.undo",
+          317,
+          null
+        ],
+        [
+          3776.8,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -1.2000000476837158
+        ],
+        [
+          3801.9,
+          "request",
+          "history.undo",
+          318,
+          null
+        ],
+        [
+          3804.5,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -1.100000023841858
+        ],
+        [
+          3833.2,
+          "request",
+          "history.undo",
+          319,
+          null
+        ],
+        [
+          3841.3,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -1
+        ],
+        [
+          3869.1,
+          "request",
+          "history.undo",
+          320,
+          null
+        ],
+        [
+          3875.6,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -0.8999999761581421
+        ],
+        [
+          3899.4,
+          "request",
+          "history.undo",
+          321,
+          null
+        ],
+        [
+          3902.2,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -0.800000011920929
+        ],
+        [
+          3906.9,
+          "request",
+          "history.undo",
+          322,
+          null
+        ],
+        [
+          3932.2,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -0.699999988079071
+        ],
+        [
+          3955.8,
+          "request",
+          "history.undo",
+          323,
+          null
+        ],
+        [
+          3958.5,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -0.6000000238418579
+        ],
+        [
+          3983,
+          "request",
+          "history.undo",
+          324,
+          null
+        ],
+        [
+          3991.6,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -0.5
+        ],
+        [
+          4018.3,
+          "request",
+          "history.undo",
+          325,
+          null
+        ],
+        [
+          4024.6,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -0.4000000059604645
+        ],
+        [
+          4048.6,
+          "request",
+          "history.undo",
+          326,
+          null
+        ],
+        [
+          4051.6,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -0.30000001192092896
+        ],
+        [
+          4055,
+          "request",
+          "history.undo",
+          327,
+          null
+        ],
+        [
+          4057.1,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -0.20000000298023224
+        ],
+        [
+          4084.2,
+          "request",
+          "history.undo",
+          328,
+          null
+        ],
+        [
+          4086.5,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -0.10000000149011612
+        ],
+        [
+          4117.6,
+          "request",
+          "history.undo",
+          329,
+          null
+        ]
+      ]
+    },
+    {
+      "run": "depth-stop-before-limit",
+      "scenario": "depth-stop-before-limit",
+      "outcome": "passed",
+      "completedSkinUndos": 80,
+      "completedSkinRedos": 80,
+      "nativeUndoCallsIncludingDiagnostics": 80,
+      "nativeRedoCallsIncludingDiagnostics": 80,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "atNativeBoundary": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": true
+      }
+    },
+    {
+      "run": "disabled-inbound",
+      "scenario": "disabled-inbound",
+      "outcome": "passed",
+      "completedSkinUndos": 6,
+      "completedSkinRedos": 6,
+      "nativeUndoCallsIncludingDiagnostics": 6,
+      "nativeRedoCallsIncludingDiagnostics": 6,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "linked-repeat-1",
+      "scenario": "macro-two-gains",
+      "outcome": "skin-history-suspended",
+      "completedSkinUndos": 0,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 0,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: History state was not confirmed (1/2 accepted, last command outcome unknown)",
+      "phase": "edit",
+      "step": "press-macro",
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true,
+      "difference": [
+        {
+          "path": "/channels/Sing/gain",
+          "expected": -4.8,
+          "actual": -12
+        },
+        {
+          "path": "/channels/Verb/gain",
+          "expected": -4.8,
+          "actual": -12
+        },
+        {
+          "path": "/channels/Mix/gain",
+          "expected": 0,
+          "actual": -17
+        }
+      ],
+      "events": [
+        [
+          "channel",
+          3,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          4,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ]
+      ],
+      "bridgeAndEvents": [
+        [
+          73.7,
+          "request",
+          "history.beginEdit",
+          7,
+          null
+        ],
+        [
+          74.3,
+          "request",
+          "channel.setGain",
+          3,
+          null
+        ],
+        [
+          76.6,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -12
+        ],
+        [
+          76.8,
+          "request",
+          "channel.setGain",
+          6,
+          null
+        ],
+        [
+          78,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -12
+        ],
+        [
+          78.3,
+          "request",
+          "history.endEdit",
+          10,
+          null
+        ],
+        [
+          79.3,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -17
+        ]
+      ]
+    },
+    {
+      "run": "linked-repeat-2",
+      "scenario": "macro-two-gains",
+      "outcome": "skin-history-suspended",
+      "completedSkinUndos": 0,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 0,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: History state was not confirmed (1/2 accepted, last command outcome unknown)",
+      "phase": "edit",
+      "step": "press-macro",
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true,
+      "difference": [
+        {
+          "path": "/channels/Sing/gain",
+          "expected": -4.8,
+          "actual": -12
+        },
+        {
+          "path": "/channels/Verb/gain",
+          "expected": -4.8,
+          "actual": -12
+        },
+        {
+          "path": "/channels/Mix/gain",
+          "expected": 0,
+          "actual": -17
+        }
+      ],
+      "events": [
+        [
+          "channel",
+          3,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          4,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ]
+      ],
+      "bridgeAndEvents": [
+        [
+          74,
+          "request",
+          "history.beginEdit",
+          7,
+          null
+        ],
+        [
+          74.5,
+          "request",
+          "channel.setGain",
+          3,
+          null
+        ],
+        [
+          76.7,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -12
+        ],
+        [
+          76.8,
+          "request",
+          "channel.setGain",
+          6,
+          null
+        ],
+        [
+          77.8,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -12
+        ],
+        [
+          78.1,
+          "request",
+          "history.endEdit",
+          10,
+          null
+        ],
+        [
+          79.1,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -17
+        ]
+      ]
+    },
+    {
+      "run": "macro-bypass-then-gain",
+      "scenario": "macro-bypass-then-gain",
+      "outcome": "skin-history-suspended",
+      "completedSkinUndos": 0,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 0,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: History state was not confirmed (1/2 accepted, last command outcome unknown)",
+      "phase": "edit",
+      "step": "press-macro",
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true,
+      "difference": [
+        {
+          "path": "/channels/Sing/bypass",
+          "expected": false,
+          "actual": true
+        },
+        {
+          "path": "/channels/Verb/bypass",
+          "expected": false,
+          "actual": true
+        },
+        {
+          "path": "/channels/Mix/gain",
+          "expected": 0,
+          "actual": -17
+        }
+      ],
+      "events": [
+        [
+          "channel",
+          3,
+          "fxBypass",
+          null,
+          null
+        ],
+        [
+          "channel",
+          4,
+          "fxBypass",
+          null,
+          null
+        ],
+        [
+          "channel",
+          6,
+          "gainDb",
+          null,
+          null
+        ]
+      ],
+      "bridgeAndEvents": [
+        [
+          75.4,
+          "request",
+          "history.beginEdit",
+          7,
+          null
+        ],
+        [
+          75.8,
+          "request",
+          "channel.setFxBypass",
+          3,
+          null
+        ],
+        [
+          79.7,
+          "event",
+          "channel",
+          3,
+          "fxBypass",
+          true
+        ],
+        [
+          79.8,
+          "request",
+          "channel.setGain",
+          6,
+          null
+        ],
+        [
+          80.8,
+          "event",
+          "channel",
+          4,
+          "fxBypass",
+          true
+        ],
+        [
+          81,
+          "request",
+          "history.endEdit",
+          10,
+          null
+        ],
+        [
+          82,
+          "event",
+          "channel",
+          6,
+          "gainDb",
+          -17
+        ]
+      ]
+    },
+    {
+      "run": "macro-gain-level",
+      "scenario": "macro-gain-level",
+      "outcome": "passed",
+      "completedSkinUndos": 4,
+      "completedSkinRedos": 4,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 2,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "macro-gain-solo",
+      "scenario": "macro-gain-solo",
+      "outcome": "passed",
+      "completedSkinUndos": 4,
+      "completedSkinRedos": 4,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 2,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "macro-linked-solo-gain",
+      "scenario": "macro-linked-solo-gain",
+      "outcome": "passed",
+      "completedSkinUndos": 4,
+      "completedSkinRedos": 4,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 2,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "macro-linked-then-send",
+      "scenario": "macro-linked-then-send",
+      "outcome": "skin-history-suspended",
+      "completedSkinUndos": 0,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 0,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: History state was not confirmed (1/2 accepted, last command outcome unknown)",
+      "phase": "edit",
+      "step": "press-macro",
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true,
+      "difference": [
+        {
+          "path": "/channels/Mic/sends/0/4",
+          "expected": 0,
+          "actual": -11
+        },
+        {
+          "path": "/channels/Sing/gain",
+          "expected": -4.8,
+          "actual": -12
+        },
+        {
+          "path": "/channels/Verb/gain",
+          "expected": -4.8,
+          "actual": -12
+        }
+      ],
+      "events": [
+        [
+          "channel",
+          3,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          4,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ]
+      ],
+      "bridgeAndEvents": [
+        [
+          83.3,
+          "request",
+          "history.beginEdit",
+          7,
+          null
+        ],
+        [
+          83.8,
+          "request",
+          "channel.setGain",
+          3,
+          null
+        ],
+        [
+          85.8,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -12
+        ],
+        [
+          86,
+          "request",
+          "channel.setSendLevel",
+          1,
+          null
+        ],
+        [
+          87,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -12
+        ],
+        [
+          116.5,
+          "request",
+          "history.endEdit",
+          10,
+          null
+        ],
+        [
+          117.5,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ]
+      ]
+    },
+    {
+      "run": "macro-linked-then-solo",
+      "scenario": "macro-linked-then-solo",
+      "outcome": "skin-history-suspended",
+      "completedSkinUndos": 0,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 0,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: History state was not confirmed (1/2 accepted, last command outcome unknown)",
+      "phase": "edit",
+      "step": "press-macro",
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true,
+      "difference": [
+        {
+          "path": "/channels/Mic/solo",
+          "expected": false,
+          "actual": true
+        },
+        {
+          "path": "/channels/Sing/gain",
+          "expected": -4.8,
+          "actual": -12
+        },
+        {
+          "path": "/channels/Verb/gain",
+          "expected": -4.8,
+          "actual": -12
+        }
+      ],
+      "events": [
+        [
+          "channel",
+          3,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel",
+          4,
+          "gainDb",
+          null,
+          null
+        ],
+        [
+          "channel_batch",
+          null,
+          null,
+          null,
+          null
+        ]
+      ],
+      "bridgeAndEvents": [
+        [
+          74.2,
+          "request",
+          "history.beginEdit",
+          7,
+          null
+        ],
+        [
+          74.6,
+          "request",
+          "channel.setGain",
+          3,
+          null
+        ],
+        [
+          76.9,
+          "event",
+          "channel",
+          3,
+          "gainDb",
+          -12
+        ],
+        [
+          77,
+          "request",
+          "channel.setSolo",
+          1,
+          null
+        ],
+        [
+          78.3,
+          "event",
+          "channel",
+          4,
+          "gainDb",
+          -12
+        ],
+        [
+          78.5,
+          "request",
+          "history.endEdit",
+          10,
+          null
+        ],
+        [
+          79.4,
+          "event",
+          "channel_batch",
+          null,
+          null,
+          null
+        ]
+      ]
+    },
+    {
+      "run": "macro-multi-solo",
+      "scenario": "macro-multi-solo",
+      "outcome": "passed",
+      "completedSkinUndos": 4,
+      "completedSkinRedos": 4,
+      "nativeUndoCallsIncludingDiagnostics": 0,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "macro-mute-then-gain",
+      "scenario": "macro-mute-then-gain",
+      "outcome": "passed",
+      "completedSkinUndos": 4,
+      "completedSkinRedos": 4,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 2,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "macro-peer-first",
+      "scenario": "macro-peer-first",
+      "outcome": "passed",
+      "completedSkinUndos": 4,
+      "completedSkinRedos": 4,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 2,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "macro-reverse-gains",
+      "scenario": "macro-reverse-gains",
+      "outcome": "passed",
+      "completedSkinUndos": 4,
+      "completedSkinRedos": 4,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 2,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "macro-safe-and-gain",
+      "scenario": "macro-safe-and-gain",
+      "outcome": "passed",
+      "completedSkinUndos": 4,
+      "completedSkinRedos": 4,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 2,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "macro-solo-then-gain",
+      "scenario": "macro-solo-then-gain",
+      "outcome": "passed",
+      "completedSkinUndos": 4,
+      "completedSkinRedos": 4,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 2,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "macro-two-gains",
+      "scenario": "macro-two-gains",
+      "outcome": "skin-history-suspended",
+      "completedSkinUndos": 0,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 0,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: History state was not confirmed (1/2 accepted, last command outcome unknown)",
+      "phase": "edit",
+      "step": "press-macro",
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true
+    },
+    {
+      "run": "macro-unlinked-gains",
+      "scenario": "macro-unlinked-gains",
+      "outcome": "passed",
+      "completedSkinUndos": 4,
+      "completedSkinRedos": 4,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 2,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "macro-wet-and-bypass",
+      "scenario": "macro-wet-and-bypass",
+      "outcome": "passed",
+      "completedSkinUndos": 4,
+      "completedSkinRedos": 4,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 2,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "mixed-replace",
+      "scenario": "mixed-replace",
+      "outcome": "passed",
+      "completedSkinUndos": 12,
+      "completedSkinRedos": 12,
+      "nativeUndoCallsIncludingDiagnostics": 24,
+      "nativeRedoCallsIncludingDiagnostics": 24,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "new-route-reorder",
+      "scenario": "new-route-reorder",
+      "outcome": "passed",
+      "completedSkinUndos": 10,
+      "completedSkinRedos": 10,
+      "nativeUndoCallsIncludingDiagnostics": 12,
+      "nativeRedoCallsIncludingDiagnostics": 12,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "param-alone",
+      "scenario": "param-alone",
+      "outcome": "primary-write-unconfirmed",
+      "completedSkinUndos": 0,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "error": "Error: History state was not confirmed",
+      "phase": "edit",
+      "step": "primary-new",
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "footer": "",
+      "footerVisible": false,
+      "newEditRoundTrip": true
+    },
+    {
+      "run": "param-quarter",
+      "scenario": "param-quarter",
+      "outcome": "primary-write-unconfirmed",
+      "completedSkinUndos": 0,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "error": "Error: History state was not confirmed",
+      "phase": "edit",
+      "step": "primary-quarter",
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "footer": "",
+      "footerVisible": false,
+      "newEditRoundTrip": true,
+      "audioRunning": false,
+      "primaryEvents": [
+        {
+          "ms": 39.8,
+          "instance": 21,
+          "parameter": {
+            "default_normalized": 0.5,
+            "id": 0,
+            "inverted": false,
+            "label": "增益",
+            "maximum": 24,
+            "minimum": -24,
+            "normalized": 0.5,
+            "skew": 1,
+            "step": 0.1,
+            "units": "dB"
+          }
+        },
+        {
+          "ms": 122.4,
+          "instance": 21,
+          "parameter": {
+            "default_normalized": 0.5,
+            "id": 0,
+            "inverted": false,
+            "label": "增益",
+            "maximum": 24,
+            "minimum": -24,
+            "normalized": 0.5,
+            "skew": 1,
+            "step": 0.1,
+            "units": "dB"
+          }
+        }
+      ]
+    },
+    {
+      "run": "param-replace",
+      "scenario": "param-replace",
+      "outcome": "primary-write-unconfirmed",
+      "completedSkinUndos": 0,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "error": "Error: History state was not confirmed",
+      "phase": "edit",
+      "step": "primary-new",
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "footer": "",
+      "footerVisible": false,
+      "newEditRoundTrip": true
+    },
+    {
+      "run": "param-trace",
+      "scenario": "param-alone",
+      "outcome": "primary-write-unconfirmed",
+      "completedSkinUndos": 0,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "error": "Error: History state was not confirmed",
+      "phase": "edit",
+      "step": "primary-new",
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "footer": "",
+      "footerVisible": false,
+      "newEditRoundTrip": true,
+      "audioRunning": false,
+      "primaryEvents": [
+        {
+          "ms": 44.1,
+          "instance": 21,
+          "parameter": {
+            "default_normalized": 0.5,
+            "id": 0,
+            "inverted": false,
+            "label": "增益",
+            "maximum": 24,
+            "minimum": -24,
+            "normalized": 0.5,
+            "skew": 1,
+            "step": 0.1,
+            "units": "dB"
+          }
+        },
+        {
+          "ms": 158,
+          "instance": 21,
+          "parameter": {
+            "default_normalized": 0.5,
+            "id": 0,
+            "inverted": false,
+            "label": "增益",
+            "maximum": 24,
+            "minimum": -24,
+            "normalized": 0.5,
+            "skew": 1,
+            "step": 0.1,
+            "units": "dB"
+          }
+        }
+      ]
+    },
+    {
+      "run": "params-delete",
+      "scenario": "params-delete",
+      "outcome": "primary-write-unconfirmed",
+      "completedSkinUndos": 0,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "error": "Error: History state was not confirmed",
+      "phase": "edit",
+      "step": "primary-new",
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "footer": "",
+      "footerVisible": false,
+      "newEditRoundTrip": true
+    },
+    {
+      "run": "params-offline",
+      "scenario": "params-offline",
+      "outcome": "primary-write-unconfirmed",
+      "completedSkinUndos": 0,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "error": "Error: History state was not confirmed",
+      "phase": "edit",
+      "step": "primary-new",
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "footer": "",
+      "footerVisible": false,
+      "newEditRoundTrip": true
+    },
+    {
+      "run": "params-swap",
+      "scenario": "params-swap",
+      "outcome": "primary-write-unconfirmed",
+      "completedSkinUndos": 0,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "error": "Error: History state was not confirmed",
+      "phase": "edit",
+      "step": "primary-new",
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "footer": "",
+      "footerVisible": false,
+      "newEditRoundTrip": true
+    },
+    {
+      "run": "positive-replace-send",
+      "scenario": "positive-replace-send",
+      "outcome": "passed",
+      "completedSkinUndos": 6,
+      "completedSkinRedos": 6,
+      "nativeUndoCallsIncludingDiagnostics": 14,
+      "nativeRedoCallsIncludingDiagnostics": 14,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "re-add-sidechain",
+      "scenario": "re-add-sidechain",
+      "outcome": "known-route-rejection",
+      "completedSkinUndos": 0,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": false,
+        "canRedo": true
+      },
+      "error": "Error: target unavailable",
+      "phase": "edit",
+      "step": "recreate-existing-sidechain",
+      "beforeRetryStatus": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      },
+      "footer": "",
+      "footerVisible": false,
+      "newEditRoundTrip": true
+    },
+    {
+      "run": "redo-netzero-same",
+      "scenario": "redo-netzero-same",
+      "outcome": "passed",
+      "completedSkinUndos": 5,
+      "completedSkinRedos": 5,
+      "nativeUndoCallsIncludingDiagnostics": 5,
+      "nativeRedoCallsIncludingDiagnostics": 5,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "redo-netzero",
+      "scenario": "redo-netzero",
+      "outcome": "passed",
+      "completedSkinUndos": 5,
+      "completedSkinRedos": 5,
+      "nativeUndoCallsIncludingDiagnostics": 5,
+      "nativeRedoCallsIncludingDiagnostics": 5,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "redo-noop",
+      "scenario": "redo-noop",
+      "outcome": "passed",
+      "completedSkinUndos": 5,
+      "completedSkinRedos": 5,
+      "nativeUndoCallsIncludingDiagnostics": 5,
+      "nativeRedoCallsIncludingDiagnostics": 5,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "rename-hide-order",
+      "scenario": "rename-hide-order",
+      "outcome": "passed",
+      "completedSkinUndos": 10,
+      "completedSkinRedos": 10,
+      "nativeUndoCallsIncludingDiagnostics": 10,
+      "nativeRedoCallsIncludingDiagnostics": 10,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "repeat-partial",
+      "scenario": "compound-partial",
+      "outcome": "skin-history-suspended",
+      "completedSkinUndos": 16,
+      "completedSkinRedos": 0,
+      "nativeUndoCallsIncludingDiagnostics": 81,
+      "nativeRedoCallsIncludingDiagnostics": 0,
+      "finalHistory": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "error": "Error: History state was not confirmed",
+      "phase": "undo",
+      "step": 1,
+      "afterRetry": {
+        "disabled": true,
+        "canUndo": false,
+        "canRedo": false
+      },
+      "retryChangedState": false,
+      "shortcutPrevented": [
+        true,
+        true
+      ],
+      "footer": "Skin edits can no longer be undone. Restart the skin.",
+      "footerVisible": true,
+      "difference": [
+        {
+          "path": "/channels/Mic/sends/2",
+          "actual": [
+            "unkeyed:023efee8-97ab-50c3-b5d0-1ac5a32fe4f5",
+            "023efee8-97ab-50c3-b5d0-1ac5a32fe4f5",
+            2,
+            true,
+            0
+          ]
+        },
+        {
+          "path": "/channels/Mic/layout/sendSlots/2",
+          "actual": "unkeyed:023efee8-97ab-50c3-b5d0-1ac5a32fe4f5"
+        }
+      ],
+      "events": [
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ],
+        [
+          "channel",
+          1,
+          "sends",
+          null,
+          null
+        ]
+      ],
+      "bridgeAndEvents": [
+        [
+          4752.2,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4803,
+          "request",
+          "history.undo",
+          388,
+          null
+        ],
+        [
+          4806.7,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4806.8,
+          "request",
+          "history.undo",
+          389,
+          null
+        ],
+        [
+          4808.9,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4809,
+          "request",
+          "history.undo",
+          391,
+          null
+        ],
+        [
+          4812.1,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4812.2,
+          "request",
+          "history.undo",
+          392,
+          null
+        ],
+        [
+          4814.4,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4814.5,
+          "request",
+          "history.undo",
+          394,
+          null
+        ],
+        [
+          4817.1,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4865.4,
+          "request",
+          "history.undo",
+          396,
+          null
+        ],
+        [
+          4869,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4869.1,
+          "request",
+          "history.undo",
+          397,
+          null
+        ],
+        [
+          4896.9,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4896.9,
+          "request",
+          "history.undo",
+          399,
+          null
+        ],
+        [
+          4931.4,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4931.5,
+          "request",
+          "history.undo",
+          400,
+          null
+        ],
+        [
+          4939.2,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          4939.3,
+          "request",
+          "history.undo",
+          402,
+          null
+        ],
+        [
+          4972.3,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5014.8,
+          "request",
+          "history.undo",
+          404,
+          null
+        ],
+        [
+          5018.6,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5018.7,
+          "request",
+          "history.undo",
+          405,
+          null
+        ],
+        [
+          5044.9,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5045,
+          "request",
+          "history.undo",
+          407,
+          null
+        ],
+        [
+          5071.2,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5071.3,
+          "request",
+          "history.undo",
+          408,
+          null
+        ],
+        [
+          5074,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5074,
+          "request",
+          "history.undo",
+          410,
+          null
+        ],
+        [
+          5077.1,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5129.6,
+          "request",
+          "history.undo",
+          412,
+          null
+        ],
+        [
+          5132.8,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5133,
+          "request",
+          "history.undo",
+          413,
+          null
+        ],
+        [
+          5162.3,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5162.4,
+          "request",
+          "history.undo",
+          415,
+          null
+        ],
+        [
+          5194.5,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5194.6,
+          "request",
+          "history.undo",
+          416,
+          null
+        ],
+        [
+          5197.9,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5197.9,
+          "request",
+          "history.undo",
+          418,
+          null
+        ],
+        [
+          5207.6,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5255,
+          "request",
+          "history.undo",
+          420,
+          null
+        ],
+        [
+          5263.7,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5263.7,
+          "request",
+          "history.undo",
+          421,
+          null
+        ],
+        [
+          5298.6,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5298.7,
+          "request",
+          "history.undo",
+          423,
+          null
+        ],
+        [
+          5331.2,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5331.3,
+          "request",
+          "history.undo",
+          424,
+          null
+        ],
+        [
+          5336.5,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5336.7,
+          "request",
+          "history.undo",
+          426,
+          null
+        ],
+        [
+          5364.6,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5407.5,
+          "request",
+          "history.undo",
+          428,
+          null
+        ],
+        [
+          5414.9,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5414.9,
+          "request",
+          "history.undo",
+          429,
+          null
+        ],
+        [
+          5446.5,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5446.6,
+          "request",
+          "history.undo",
+          431,
+          null
+        ],
+        [
+          5476.6,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5476.7,
+          "request",
+          "history.undo",
+          432,
+          null
+        ],
+        [
+          5479.7,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5479.8,
+          "request",
+          "history.undo",
+          434,
+          null
+        ],
+        [
+          5482.7,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5532.3,
+          "request",
+          "history.undo",
+          436,
+          null
+        ],
+        [
+          5535.8,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5535.9,
+          "request",
+          "history.undo",
+          437,
+          null
+        ],
+        [
+          5563.8,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5563.9,
+          "request",
+          "history.undo",
+          439,
+          null
+        ],
+        [
+          5591.5,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5591.6,
+          "request",
+          "history.undo",
+          440,
+          null
+        ],
+        [
+          5600,
+          "event",
+          "channel",
+          1,
+          "sends",
+          "[data]"
+        ],
+        [
+          5600,
+          "request",
+          "history.undo",
+          442,
+          null
+        ]
+      ],
+      "micSends": {
+        "expected": [
+          [
+            "unkeyed:22012c1c-7b12-5084-93da-9f75a5b08022",
+            "22012c1c-7b12-5084-93da-9f75a5b08022",
+            2,
+            true,
+            0
+          ],
+          [
+            "a7999b09-048b-4db2-add2-79a965268a24",
+            "61eec866-f803-5b45-b6e7-1c89c130da61",
+            2,
+            true,
+            0
+          ]
+        ],
+        "actual": [
+          [
+            "unkeyed:22012c1c-7b12-5084-93da-9f75a5b08022",
+            "22012c1c-7b12-5084-93da-9f75a5b08022",
+            2,
+            true,
+            0
+          ],
+          [
+            "a7999b09-048b-4db2-add2-79a965268a24",
+            "61eec866-f803-5b45-b6e7-1c89c130da61",
+            2,
+            true,
+            0
+          ],
+          [
+            "unkeyed:023efee8-97ab-50c3-b5d0-1ac5a32fe4f5",
+            "023efee8-97ab-50c3-b5d0-1ac5a32fe4f5",
+            2,
+            true,
+            0
+          ]
+        ]
+      }
+    },
+    {
+      "run": "replace-after-edit",
+      "scenario": "replace-after-edit",
+      "outcome": "passed",
+      "completedSkinUndos": 4,
+      "completedSkinRedos": 4,
+      "nativeUndoCallsIncludingDiagnostics": 8,
+      "nativeRedoCallsIncludingDiagnostics": 8,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "replace-inbound-configured",
+      "scenario": "replace-inbound-configured",
+      "outcome": "passed",
+      "completedSkinUndos": 8,
+      "completedSkinRedos": 8,
+      "nativeUndoCallsIncludingDiagnostics": 12,
+      "nativeRedoCallsIncludingDiagnostics": 12,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "resync-redo",
+      "scenario": "resync-redo",
+      "outcome": "passed",
+      "completedSkinUndos": 7,
+      "completedSkinRedos": 7,
+      "nativeUndoCallsIncludingDiagnostics": 8,
+      "nativeRedoCallsIncludingDiagnostics": 8,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "route-orphan",
+      "scenario": "route-orphan",
+      "outcome": "passed",
+      "completedSkinUndos": 6,
+      "completedSkinRedos": 6,
+      "nativeUndoCallsIncludingDiagnostics": 14,
+      "nativeRedoCallsIncludingDiagnostics": 14,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "save-check",
+      "scenario": "save-check",
+      "outcome": "passed",
+      "completedSkinUndos": 8,
+      "completedSkinRedos": 8,
+      "nativeUndoCallsIncludingDiagnostics": 20,
+      "nativeRedoCallsIncludingDiagnostics": 20,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "save-redo",
+      "scenario": "save-redo",
+      "outcome": "passed",
+      "completedSkinUndos": 7,
+      "completedSkinRedos": 7,
+      "nativeUndoCallsIncludingDiagnostics": 7,
+      "nativeRedoCallsIncludingDiagnostics": 7,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "settled-wet",
+      "scenario": "settled-wet",
+      "outcome": "passed",
+      "completedSkinUndos": 2,
+      "completedSkinRedos": 2,
+      "nativeUndoCallsIncludingDiagnostics": 6,
+      "nativeRedoCallsIncludingDiagnostics": 6,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "solo-safe-toggle",
+      "scenario": "solo-safe-toggle",
+      "outcome": "passed",
+      "completedSkinUndos": 8,
+      "completedSkinRedos": 8,
+      "nativeUndoCallsIncludingDiagnostics": 2,
+      "nativeRedoCallsIncludingDiagnostics": 2,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    },
+    {
+      "run": "wet-cycle",
+      "scenario": "wet-cycle",
+      "outcome": "passed",
+      "completedSkinUndos": 10,
+      "completedSkinRedos": 10,
+      "nativeUndoCallsIncludingDiagnostics": 10,
+      "nativeRedoCallsIncludingDiagnostics": 10,
+      "finalHistory": {
+        "disabled": false,
+        "canUndo": true,
+        "canRedo": false
+      }
+    }
+  ]
+}
