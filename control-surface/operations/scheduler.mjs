@@ -1,0 +1,94 @@
+import {operationKey} from "./catalog.mjs";
+import {curveProgress} from "./timing.mjs";
+
+const timer = (delay, callback) => {
+  const id = setTimeout(callback, Math.min(2147483647, delay));
+  return () => clearTimeout(id);
+};
+
+// Sampling elapsed time after each accepted batch avoids a backlog of stale writes.
+export function createScheduler({now, wakeAfter = timer, read, runBatch}) {
+  const jobs = new Set();
+  let stopTimer, busy = false, sequence = 0, session;
+  const rows = () => [...jobs].flatMap(job => job.rows);
+  function schedule() {
+    stopTimer?.();
+    stopTimer = undefined;
+    if (busy) return;
+    for (const job of jobs) {
+      if (job.rows.some(row => !row.done)) continue;
+      jobs.delete(job);
+      if (job.error) job.reject(job.error);
+      else job.resolve({applied:job.applied, total:job.rows.length, superseded:job.rows.length-job.applied});
+    }
+    if (!jobs.size) { session = undefined; return; }
+    const due = Math.min(...rows().filter(r => !r.done).map(r =>
+      r.started ? Math.min(r.due + r.duration, r.last + 16) : r.due));
+    stopTimer = wakeAfter(Math.max(0, due - now()), tick);
+  }
+  function fail(job, cause) {
+    job.error = Object.assign(new Error(cause.message + " (" + job.applied + "/" + job.rows.length + " accepted)", {cause}), {applied:job.applied,total:job.rows.length});
+    for (const row of job.rows) row.done = true;
+  }
+  async function tick() {
+    if (busy) return;
+    busy = true;
+    const current = rows().filter(row => !row.done && row.due <= now())
+      .sort((a,b) => a.due-b.due || a.job.seq-b.job.seq || a.index-b.index);
+    try {
+      if (current.length) await runBatch(session, async write => {
+        for (const row of current) {
+          if (row.done) continue;
+          try {
+            if (!row.started) {
+              for (const other of rows()) {
+                if (other.key === row.key && (other.job.seq < row.job.seq ||
+                    (other.job === row.job && other.started))) other.done = true;
+              }
+              row.from = read(row.op);
+              row.started = true;
+            }
+            const elapsed = Math.max(0, now()-row.due);
+            const final = elapsed >= row.duration;
+            row.last = now();
+            if (!final && elapsed === 0) continue;
+            let value = final ? row.op.value : row.from + (row.op.value-row.from) * curveProgress(row.op.curve, elapsed/row.duration);
+            if (!final && row.op.kind === "channel.phase") value = Math.round(value);
+            await write({...row.op,value}, () => !row.done);
+            if (final && !row.done) {
+              row.done = true;
+              row.job.applied++;
+            }
+          } catch (error) { fail(row.job,error); }
+        }
+      });
+    } catch (error) {
+      for (const job of new Set(current.map(row => row.job))) fail(job,error);
+    } finally {
+      busy = false;
+      schedule();
+    }
+  }
+  return {
+    get active() { return jobs.size > 0; },
+    get session() { return session ??= {}; },
+    start(ops, startMs) {
+      session ??= {};
+      const job = {seq:++sequence,applied:0};
+      const result = new Promise((resolve,reject) => Object.assign(job,{resolve,reject}));
+      job.rows = ops.map((op,index) => ({op,index,job,key:operationKey(op),due:startMs+(op.delayMs ?? 0),duration:op.durationMs ?? 0}));
+      jobs.add(job);
+      schedule();
+      return result;
+    },
+    watching(key) { return rows().some(row => !row.done && row.key === key); },
+    takeManual(key) {
+      for (const row of rows()) if (row.key === key) row.done = true;
+      schedule();
+    },
+    cancelAll(reason) {
+      for (const job of jobs) fail(job, Error(reason));
+      schedule();
+    },
+  };
+}
