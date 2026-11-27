@@ -19,6 +19,78 @@ const sameValue = (a, b) =>
 
 const IGNORED_PANEL_FIELDS = new Set(["floating", "dockWidth", "mode", "visible"]);
 const IGNORED_MIXER_FIELDS = new Set(["fxRatio", "lowerHeight"]);
+const HISTORY_STORAGE_KEY = "control-surface.history.v1";
+
+function canonicalize(value) {
+  if (Array.isArray(value)) return value.map(canonicalize);
+  if (value && typeof value === "object") {
+    const out = {};
+    for (const key of Object.keys(value).sort()) {
+      if (value[key] !== undefined) out[key] = canonicalize(value[key]);
+    }
+    return out;
+  }
+  return value;
+}
+
+function projectHistorySignature(project) {
+  if (!project || typeof project !== "object") return "";
+  const panel = {};
+  for (const [key, value] of Object.entries(project.panel || {})) {
+    if (!IGNORED_PANEL_FIELDS.has(key)) panel[key] = value;
+  }
+  const mixer = {};
+  for (const [key, value] of Object.entries(project.mixer || {})) {
+    if (!IGNORED_MIXER_FIELDS.has(key)) mixer[key] = value;
+  }
+  return JSON.stringify(canonicalize({ ...project, panel, mixer }));
+}
+
+function peerMatchesValue(peer, value) {
+  if (!peer) return false;
+  if (Array.isArray(peer.expectedValues))
+    return peer.expectedValues.some((expected) => sameValue(value, expected));
+  return false;
+}
+
+function serializeAction(action) {
+  if (action.kind === "solo" && action.changes instanceof Map)
+    return { ...action, changes: [...action.changes.entries()] };
+  return action;
+}
+
+function deserializeAction(action) {
+  if (!action || typeof action !== "object" || typeof action.kind !== "string")
+    return null;
+  if (action.kind === "solo") {
+    if (!Array.isArray(action.changes)) return null;
+    return { ...action, changes: new Map(action.changes) };
+  }
+  return action;
+}
+
+function serializeGroups(groups) {
+  return groups.map((group) => ({
+    actions: group.actions.map(serializeAction),
+  }));
+}
+
+function deserializeGroups(raw) {
+  if (!Array.isArray(raw)) return null;
+  const result = [];
+  for (const group of raw) {
+    if (!group || !Array.isArray(group.actions) || !group.actions.length)
+      return null;
+    const actions = [];
+    for (const item of group.actions) {
+      const parsed = deserializeAction(item);
+      if (!parsed) return null;
+      actions.push(parsed);
+    }
+    result.push({ actions });
+  }
+  return result;
+}
 
 function changedFields(before, after) {
   return [...new Set([...Object.keys(before), ...Object.keys(after)])]
@@ -359,8 +431,58 @@ function linkedMuteValue(target, value) {
   };
 }
 
-function muteExpectation(op) {
+function reconcilePendingPeers(
+  priorRows,
+  nextRows,
+  pendingPeers,
+  seenPeers,
+  event,
+) {
+  if (!pendingPeers?.size) return true;
+  for (const [key, peer] of pendingPeers) {
+    const prior = priorRows.find((row) => row.id === peer.channel);
+    const next = nextRows.find((row) => row.id === peer.channel);
+    if (!prior || !next) continue;
+    if (peer.kind === "channel") {
+      if (prior[peer.field] === undefined && next[peer.field] === undefined)
+        continue;
+      if (sameValue(prior[peer.field], next[peer.field])) {
+        if (seenPeers.has(key)) return false;
+      } else {
+        if (!authoritative(event) || !peerMatchesValue(peer, next[peer.field]))
+          return false;
+        seenPeers.add(key);
+        next[peer.field] = prior[peer.field];
+      }
+    } else if (peer.kind === "effect") {
+      const priorFx = prior.effects.find(([id]) => id === peer.instance);
+      const nextFx = next.effects.find(([id]) => id === peer.instance);
+      if (!priorFx || !nextFx) continue;
+      if (
+        priorFx[peer.slotField] === null &&
+        nextFx[peer.slotField] === null
+      )
+        continue;
+      if (priorFx[peer.slotField] === nextFx[peer.slotField]) {
+        if (seenPeers.has(key)) return false;
+      } else {
+        if (
+          !authoritative(event) ||
+          nextFx[peer.slotField] !== peer.expected
+        )
+          return false;
+        seenPeers.add(key);
+        nextFx[peer.slotField] = priorFx[peer.slotField];
+        if (peer.slotField === 4) nextFx[3] = priorFx[3];
+      }
+    }
+  }
+  return true;
+}
+
+function muteExpectation(op, pendingPeers) {
   const seen = new Set();
+  const seenPeers = new Set();
   return {
     native: true,
     inspect(before, after, event) {
@@ -385,6 +507,8 @@ function muteExpectation(op) {
         }
         current.muted = row.muted;
       }
+      if (!reconcilePendingPeers(initial, next, pendingPeers, seenPeers, event))
+        return "unexpected";
       if (!equal(linkGroupsSnapshot(before), linkGroupsSnapshot(after)))
         return "unexpected";
       if (!equal(initial, next)) return "unexpected";
@@ -452,6 +576,27 @@ function linkedUndoStart(groups, cursor, step, restored) {
     const previous = actions[0];
     const change = previous.channelChange;
     if (
+      i < cursor - 1 &&
+      previous.kind === "native" &&
+      previous.pendingPeers?.length &&
+      !actions.slice(1).some((action) => action.kind === "native") &&
+      previous.after === boundary &&
+      previous.before === restored
+    ) {
+      const afterData = JSON.parse(step.after);
+      const matchesPending = [...ids].every((id) => {
+        const peer = previous.pendingPeers.find(
+          (entry) =>
+            entry.kind === "channel" &&
+            entry.channel === id &&
+            entry.field === field,
+        );
+        const row = afterData.channels.find((entry) => entry.id === id);
+        return Boolean(peer && row && peerMatchesValue(peer, row[field]));
+      });
+      if (matchesPending) return i;
+    }
+    if (
       change?.field !== field ||
       (actions.length !== 1 &&
         (!change.owned || actions.slice(1).some((action) => action.kind === "native"))) ||
@@ -513,8 +658,9 @@ function isLinkGroupMuteSplit(beforeFp, midFp, afterFp) {
 function operationExpectation(
   op,
   read = (state) => readOperationValue(op, state),
+  pendingPeers,
 ) {
-  if (op.kind === "channel.mute") return muteExpectation(op);
+  if (op.kind === "channel.mute") return muteExpectation(op, pendingPeers);
   const native = ![
     "transport.playing",
     "channel.recording",
@@ -528,6 +674,7 @@ function operationExpectation(
     "channel.hidden": "hidden",
     "channel.name": "name",
   }[op.kind];
+  const seenPeers = new Set();
   function mask(state) {
     const rows = graph(state);
     const channel = rows.find((c) => c.id === op.channel);
@@ -589,12 +736,21 @@ function operationExpectation(
   return {
     native,
     channelField,
-    inspect(before, after) {
+    inspect(before, after, event) {
       const prior = read(before),
         current = read(after);
+      const priorRows = mask(before),
+        nextRows = mask(after);
       if (
+        !reconcilePendingPeers(
+          priorRows,
+          nextRows,
+          pendingPeers,
+          seenPeers,
+          event,
+        ) ||
         !equal(linkGroupsSnapshot(before), linkGroupsSnapshot(after)) ||
-        !equal(mask(before), mask(after))
+        !equal(priorRows, nextRows)
       )
         return "unexpected";
       if (sameValue(current, prior)) return "pending";
@@ -615,6 +771,8 @@ export function createActionHistory({
   idle = async () => {},
   beforeNavigate = () => {},
   restoreProject = commitProject,
+  storage,
+  timeoutMs = 4000,
 }) {
   // Ordered list of Action Groups; each group is `{ actions: [...] }`.
   let groups = [],
@@ -630,7 +788,50 @@ export function createActionHistory({
     published = "",
     pendingIdentityBefore,
     pendingDraftBefore,
-    capturedGroup;
+    capturedGroup,
+    persistDirty = false,
+    persistPromise = null;
+
+  const writePersisted = async () => {
+    if (!storage) return;
+    while (persistDirty) {
+      persistDirty = false;
+      const state = store.getState();
+      const shouldClear = disabled || !groups.length || !state.ready;
+      try {
+        if (shouldClear) {
+          await storage.remove(HISTORY_STORAGE_KEY);
+        } else {
+          const project = getProject();
+          const payload = JSON.stringify({
+            version: 1,
+            documentName: state.raw?.document?.name ?? null,
+            projectId: project?.id ?? null,
+            projectSignature: projectHistorySignature(project),
+            stateFingerprint: fingerprint(state),
+            cursor,
+            groups: serializeGroups(groups),
+          });
+          await storage.set(HISTORY_STORAGE_KEY, payload);
+        }
+      } catch {
+        // Persistence errors must never interfere with live editing or history.
+      }
+    }
+  };
+
+  const schedulePersist = () => {
+    if (!storage || disposed) return;
+    persistDirty = true;
+    if (!persistPromise) {
+      persistPromise = Promise.resolve()
+        .then(writePersisted)
+        .finally(() => {
+          persistPromise = null;
+          if (persistDirty && !disposed) schedulePersist();
+        });
+    }
+  };
 
   const getStatus = () => ({
     disabled,
@@ -649,6 +850,7 @@ export function createActionHistory({
   const suspend = () => {
     if (disposed || disabled) return;
     disabled = true;
+    schedulePersist();
     notify();
   };
 
@@ -656,8 +858,8 @@ export function createActionHistory({
     if (disabled || disposed || !group?.actions?.length) return;
     groups.splice(cursor);
     groups.push(group);
-    if (groups.length > 256) groups.shift();
     cursor = groups.length;
+    schedulePersist();
     notify();
   };
 
@@ -784,6 +986,7 @@ export function createActionHistory({
           action.path = (action.path || []).map(clampFingerprintPositiveGains);
         }
       }
+      schedulePersist();
       return;
     }
     // If an explicit classifier rejected this event (returned undefined/false on a
@@ -858,10 +1061,11 @@ export function createActionHistory({
       )
         return { response, applied: false };
       if (outcome === "pending")
-        timer = setTimeout(
-          () => fail(Error("History state was not confirmed")),
-          4000,
-        );
+        timer = setTimeout(() => {
+          const error = Error("History state was not confirmed");
+          error.timedOut = true;
+          fail(error);
+        }, timeoutMs);
       await confirmation;
       check();
       if (outcome !== "applied") throw Error("History state was not confirmed");
@@ -927,28 +1131,32 @@ export function createActionHistory({
       replaying = {};
       try {
         let linkedStart = -1;
+        const completedSteps = [];
         const nativeSteps = entry.actions.filter((a) => a.kind === "native");
-        for (const step of undo ? [...nativeSteps].reverse() : nativeSteps) {
-          if (step[from] !== fingerprint(store.getState()))
+        const orderedSteps = undo ? [...nativeSteps].reverse() : nativeSteps;
+        const replayNativeStep = async (step, dir) => {
+          const stepFrom = dir === "undo" ? "after" : "before";
+          const stepTo = dir === "undo" ? "before" : "after";
+          if (step[stepFrom] !== fingerprint(store.getState()))
             throw Error("History state was not confirmed");
-          if (step[from] === step[to]) {
-            await adapter.bridge.history[direction]();
+          if (step[stepFrom] === step[stepTo]) {
+            await adapter.bridge.history[dir]();
             verify();
-            if (fingerprint(store.getState()) !== step[to])
+            if (fingerprint(store.getState()) !== step[stepTo])
               throw Error("History state was not confirmed");
-            continue;
+            return { splitMid: undefined };
           }
-          const path = undo ? [...step.path].reverse() : step.path;
+          const path = dir === "undo" ? [...step.path].reverse() : step.path;
           let progress = -1;
           let splitMid;
           await observe(
             {
               inspect(_, after, event) {
                 const current = fingerprint(after);
-                if (current === step[from])
+                if (current === step[stepFrom])
                   return progress < 0 ? "pending" : "unexpected";
                 if (!authoritative(event)) return "unexpected";
-                if (current === step[to])
+                if (current === step[stepTo])
                   return hasPendingEffectIdentity(after)
                     ? "pending"
                     : "applied";
@@ -959,7 +1167,7 @@ export function createActionHistory({
                   // arrived in one coalesced host update, undo restores SetMute
                   // first and requires a second native undo for ApplyGraphDiff.
                   if (
-                    undo &&
+                    dir === "undo" &&
                     !hasPendingEffectIdentity(after) &&
                     !step.channelChange?.owned &&
                     !step.path.length &&
@@ -971,7 +1179,7 @@ export function createActionHistory({
                   // Require a single authoritative update that restored all of
                   // the linked rows together. Individual updates stay separate.
                   if (
-                    undo &&
+                    dir === "undo" &&
                     [
                       "patch",
                       "channel_batch",
@@ -992,36 +1200,83 @@ export function createActionHistory({
                 return "pending";
               },
             },
-            () => adapter.bridge.history[direction](),
+            () => adapter.bridge.history[dir](),
             replaying,
             verify,
           );
-          if (splitMid !== undefined) {
-            await observe(
-              {
-                inspect(_, after, event) {
-                  const current = fingerprint(after);
-                  if (current === splitMid) return "pending";
-                  if (!authoritative(event)) return "unexpected";
-                  if (current === step.before)
-                    return hasPendingEffectIdentity(after)
-                      ? "pending"
-                      : "applied";
-                  return "unexpected";
-                },
-              },
-              () => adapter.bridge.history.undo(),
-              replaying,
-              verify,
-            );
-            const actionIndex = entry.actions.indexOf(step);
-            entry.actions.splice(
-              actionIndex,
-              1,
-              { kind: "native", before: step.before, after: splitMid, path: [] },
-              { kind: "native", before: splitMid, after: step.after, path: [] },
-            );
+          return { splitMid };
+        };
+
+        let exhaustedNativeUndo = false;
+        for (const step of orderedSteps) {
+          let splitMid;
+          try {
+            ({ splitMid } = await replayNativeStep(step, direction));
+          } catch (error) {
+            const hasPriorNativeUndo =
+              completedSteps.length > 0 ||
+              groups
+                .slice(cursor)
+                .some((g) => g.actions.some((a) => a.kind === "native"));
+            if (
+              undo &&
+              error?.timedOut &&
+              !disabled &&
+              hasPriorNativeUndo &&
+              fingerprint(store.getState()) === step.after
+            ) {
+              exhaustedNativeUndo = true;
+              break;
+            }
+            throw error;
           }
+          if (splitMid !== undefined) {
+            const secondHalf = {
+              kind: "native",
+              before: splitMid,
+              after: step.after,
+              path: [],
+            };
+            const firstHalf = {
+              kind: "native",
+              before: step.before,
+              after: splitMid,
+              path: [],
+            };
+            completedSteps.push(secondHalf);
+            try {
+              await replayNativeStep(firstHalf, "undo");
+            } catch (error) {
+              if (
+                error?.timedOut &&
+                !disabled &&
+                fingerprint(store.getState()) === splitMid
+              ) {
+                exhaustedNativeUndo = true;
+                break;
+              }
+              throw error;
+            }
+            completedSteps.push(firstHalf);
+            const actionIndex = entry.actions.indexOf(step);
+            entry.actions.splice(actionIndex, 1, firstHalf, secondHalf);
+          } else {
+            completedSteps.push(step);
+          }
+        }
+        if (exhaustedNativeUndo) {
+          // Roll back any already-undone substeps of this compound entry so we
+          // never leave partial native state behind, then drop the unreachable
+          // prefix while preserving all redoable entries above cursor.
+          for (const doneStep of [...completedSteps].reverse()) {
+            await replayNativeStep(doneStep, "redo");
+          }
+          verify();
+          groups.splice(0, cursor);
+          cursor = 0;
+          schedulePersist();
+          notify();
+          return;
         }
         let restored = entry;
         if (linkedStart >= 0) {
@@ -1045,6 +1300,7 @@ export function createActionHistory({
           groups.splice(linkedStart, cursor - linkedStart, restored);
           cursor = linkedStart;
         } else cursor += undo ? -1 : 1;
+        schedulePersist();
         notify();
       } catch (error) {
         if (check.current()) suspend();
@@ -1058,10 +1314,158 @@ export function createActionHistory({
     enqueue(async (check) => {
       const transaction = (active = {
         project: { fields: [], channels: [], panel: [], mixer: [] },
+        pendingPeers: new Map(),
       });
       const extras = new Map(),
         actions = [];
       let group;
+
+      function prunePendingPeers(state) {
+        if (!transaction.pendingPeers.size) return;
+        const rows = graph(state);
+        for (const [key, peer] of transaction.pendingPeers) {
+          const row = rows.find((entry) => entry.id === peer.channel);
+          if (!row) {
+            transaction.pendingPeers.delete(key);
+            continue;
+          }
+          if (peer.kind === "channel") {
+            if (peerMatchesValue(peer, row[peer.field]))
+              transaction.pendingPeers.delete(key);
+          } else if (peer.kind === "effect") {
+            const fx = row.effects.find(([id]) => id === peer.instance);
+            if (!fx || fx[peer.slotField] === peer.expected)
+              transaction.pendingPeers.delete(key);
+          }
+        }
+      }
+
+      function clearSupersededPeers(op, state) {
+        if (!transaction.pendingPeers.size) return;
+        const rows = graph(state);
+        const channel = rows.find((entry) => entry.id === op.channel);
+        if (!channel) return;
+        const channelField = {
+          "channel.gain": "gain",
+          "channel.fxBypass": "bypass",
+        }[op.kind];
+        if (channelField) {
+          const linkGroup = channelLink(channel, channelField);
+          for (const row of rows) {
+            if (
+              row.id === op.channel ||
+              (linkGroup && channelLink(row, channelField) === linkGroup)
+            )
+              transaction.pendingPeers.delete(`ch:${row.id}:${channelField}`);
+          }
+        }
+        if (op.kind === "effect.bypass" || op.kind === "effect.offline") {
+          const slotField = op.kind === "effect.bypass" ? 1 : 4;
+          transaction.pendingPeers.delete(
+            `fx:${op.channel}:${op.instance}:${slotField}`,
+          );
+          if (channel.slotsLink) {
+            const slotIndex = channel.fxSlots.indexOf(op.instance);
+            if (slotIndex >= 0) {
+              for (const row of rows) {
+                if (row.slotsLink !== channel.slotsLink) continue;
+                const peerId = row.fxSlots[slotIndex];
+                if (peerId)
+                  transaction.pendingPeers.delete(
+                    `fx:${row.id}:${peerId}:${slotField}`,
+                  );
+              }
+            }
+          }
+        }
+      }
+
+      function recordPendingPeers(op, beforeState, afterState, priorValue) {
+        prunePendingPeers(afterState);
+        const beforeRows = graph(beforeState);
+        const afterRows = graph(afterState);
+        const target = beforeRows.find((entry) => entry.id === op.channel);
+        if (!target) return;
+        if (op.kind === "channel.gain" || op.kind === "channel.fxBypass") {
+          const field = op.kind === "channel.gain" ? "gain" : "bypass";
+          const linkGroup = channelLink(target, field);
+          if (!linkGroup) return;
+          for (const peerBefore of beforeRows) {
+            if (
+              peerBefore.id === op.channel ||
+              channelLink(peerBefore, field) !== linkGroup
+            )
+              continue;
+            const peerAfter = afterRows.find(
+              (entry) => entry.id === peerBefore.id,
+            );
+            if (!peerAfter || !sameValue(peerAfter[field], peerBefore[field]))
+              continue;
+            let expectedValues;
+            if (field === "gain") {
+              const absTarget = round(op.value);
+              let relTarget = round(peerBefore.gain + (op.value - priorValue));
+              if (
+                afterState.raw?.channelControls?.gainLimit === true &&
+                relTarget > 0
+              )
+                relTarget = 0;
+              expectedValues = sameValue(absTarget, relTarget)
+                ? [absTarget]
+                : [absTarget, relTarget];
+            } else {
+              expectedValues = [op.value];
+            }
+            const peer = {
+              kind: "channel",
+              channel: peerBefore.id,
+              field,
+              expectedValues,
+            };
+            if (peerMatchesValue(peer, peerAfter[field])) continue;
+            transaction.pendingPeers.set(`ch:${peerBefore.id}:${field}`, peer);
+          }
+        } else if (
+          (op.kind === "effect.bypass" || op.kind === "effect.offline") &&
+          target.slotsLink
+        ) {
+          const slotField = op.kind === "effect.bypass" ? 1 : 4;
+          const slotIndex = target.fxSlots.indexOf(op.instance);
+          if (slotIndex < 0) return;
+          for (const peerBefore of beforeRows) {
+            if (
+              peerBefore.id === op.channel ||
+              peerBefore.slotsLink !== target.slotsLink
+            )
+              continue;
+            const peerId = peerBefore.fxSlots[slotIndex];
+            const pFxBefore =
+              peerId && peerBefore.effects.find(([id]) => id === peerId);
+            const peerAfter = afterRows.find(
+              (entry) => entry.id === peerBefore.id,
+            );
+            const pFxAfter =
+              peerId && peerAfter?.effects.find(([id]) => id === peerId);
+            if (
+              !pFxBefore ||
+              !pFxAfter ||
+              pFxAfter[slotField] !== pFxBefore[slotField] ||
+              pFxAfter[slotField] === op.value
+            )
+              continue;
+            transaction.pendingPeers.set(
+              `fx:${peerBefore.id}:${peerId}:${slotField}`,
+              {
+                kind: "effect",
+                channel: peerBefore.id,
+                instance: peerId,
+                slotField,
+                expected: op.value,
+              },
+            );
+          }
+        }
+      }
 
       async function closeGroup() {
         if (!group) return;
@@ -1075,7 +1479,9 @@ export function createActionHistory({
         }
         check();
         if (!path.length) return;
-        const after = fingerprint(store.getState());
+        const currentState = store.getState();
+        prunePendingPeers(currentState);
+        const after = fingerprint(currentState);
         // Net-zero edit groups produce no native history step.
         if (before !== after) {
           const change = channelField
@@ -1085,12 +1491,16 @@ export function createActionHistory({
                 JSON.parse(after).channels,
               )
             : undefined;
+          const remainingPeers = transaction.pendingPeers.size
+            ? [...transaction.pendingPeers.values()]
+            : undefined;
           actions.push({
             kind: "native",
             before,
             after,
             path: path.slice(0, -1),
             channelChange: change && { ...change, owned: true },
+            pendingPeers: remainingPeers,
           });
         }
       }
@@ -1127,13 +1537,21 @@ export function createActionHistory({
           const effectiveOp = clampOperationValue(op, before);
           const prior = readOperationValue(effectiveOp, before);
           if (sameValue(prior, effectiveOp.value)) return;
-          const expectation = operationExpectation(effectiveOp);
+          prunePendingPeers(before);
+          clearSupersededPeers(effectiveOp, before);
+          const expectation = operationExpectation(
+            effectiveOp,
+            undefined,
+            transaction.pendingPeers,
+          );
           await edit.native(expectation, () =>
             adapter.execute(
               effectiveOp,
               resolveOperation(effectiveOp, store.getState()),
             ),
           );
+          if (expectation.native !== false)
+            recordPendingPeers(effectiveOp, before, store.getState(), prior);
           if (effectiveOp.kind === "channel.solo") {
             const changes = extras.get(SOLO_HISTORY)?.changes ?? new Map();
             const current = store.getState().channels;
@@ -1175,10 +1593,14 @@ export function createActionHistory({
             if (!send) throw Error("Send is missing or its route changed");
             return send[field === "level" ? "levelDb" : field];
           };
-          if (!sameValue(read(store.getState()), value))
-            await edit.native(operationExpectation(op, read), () =>
-              adapter.setSendValue(target, field, value),
+          const before = store.getState();
+          if (!sameValue(read(before), value)) {
+            prunePendingPeers(before);
+            await edit.native(
+              operationExpectation(op, read, transaction.pendingPeers),
+              () => adapter.setSendValue(target, field, value),
             );
+          }
         },
         project(update) {
           check();
@@ -1280,16 +1702,59 @@ export function createActionHistory({
     groups = [];
     cursor = 0;
     disabled = false;
+    schedulePersist();
     notify();
+  }
+
+  async function restorePersisted() {
+    if (!storage || disposed || disabled || groups.length) return false;
+    const state = store.getState();
+    if (!state.ready) return false;
+    let raw;
+    try {
+      raw = await storage.get(HISTORY_STORAGE_KEY);
+    } catch {
+      return false;
+    }
+    if (typeof raw !== "string" || !raw) return false;
+    let parsed;
+    try {
+      parsed = JSON.parse(raw);
+    } catch {
+      storage.remove(HISTORY_STORAGE_KEY).catch(() => {});
+      return false;
+    }
+    const project = getProject();
+    const deserialized = deserializeGroups(parsed?.groups);
+    const valid =
+      parsed?.version === 1 &&
+      deserialized !== null &&
+      Number.isInteger(parsed.cursor) &&
+      parsed.cursor >= 0 &&
+      parsed.cursor <= deserialized.length &&
+      parsed.documentName === (state.raw?.document?.name ?? null) &&
+      parsed.projectId === (project?.id ?? null) &&
+      parsed.projectSignature === projectHistorySignature(project) &&
+      parsed.stateFingerprint === fingerprint(state);
+    if (!valid || disposed || disabled || groups.length) {
+      if (!valid) storage.remove(HISTORY_STORAGE_KEY).catch(() => {});
+      return false;
+    }
+    groups = deserialized;
+    cursor = parsed.cursor;
+    notify();
+    return true;
   }
 
   return {
     getStatus,
     invalidatePending,
     bindDocument,
+    restorePersisted,
     async idle() {
       gesture?.finish();
       await tail.catch(() => {});
+      if (persistPromise) await persistPromise;
     },
     recordProject(before, after) {
       if (replaying) return;
@@ -1310,6 +1775,7 @@ export function createActionHistory({
           capturedGroup.actions.push(skin);
         }
         mergeProject(skin, delta);
+        schedulePersist();
       }
     },
     runEdit(work) {
@@ -1327,6 +1793,7 @@ export function createActionHistory({
     },
     clear: () => bindDocument({}),
     dispose() {
+      if (persistDirty && storage) writePersisted();
       disposed = true;
       invalidatePending();
       stop();

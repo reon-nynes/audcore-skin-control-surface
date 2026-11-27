@@ -366,11 +366,21 @@ if (!host) {
               queueMicrotask(() => syncEmbeddedDocument().catch(showError));
           },
         });
+        const historyStorage =
+          host.local?.storage ||
+          (typeof sessionStorage !== "undefined"
+            ? {
+                get: async (key) => sessionStorage.getItem(key),
+                set: async (key, value) => sessionStorage.setItem(key, value),
+                remove: async (key) => sessionStorage.removeItem(key),
+              }
+            : undefined);
         actionHistory = createActionHistory({
           adapter,
           store,
           getProject,
           commitProject,
+          storage: historyStorage,
           onStatusChange: schedule,
           beginRecording: (ownsChange) => recorder?.beginGesture(ownsChange),
           beforeNavigate() {
@@ -381,6 +391,7 @@ if (!host) {
           restoreProject: (next) =>
             commitProject(reconcileMixer(next, store.getState())),
         });
+        await actionHistory.restorePersisted();
         executor = createExecutor({
           adapter,
           store,

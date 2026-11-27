@@ -1184,3 +1184,793 @@ test("dynamic gainLimit activation caps positive gains without pushing un-undoab
   assert.equal(host.channels.get(c1).muted, false);
   history.dispose();
 });
+
+test("history has no artificial upper cap when host retains more than 256 steps", async () => {
+  let host = state(),
+    project = createProject(host),
+    past = [],
+    future = [],
+    start;
+  const listeners = new Set(),
+    c0 = [...host.channels.keys()][0];
+  const publish = (next, type = "channel") => {
+    const before = host;
+    host = next;
+    for (const f of listeners)
+      f({
+        before,
+        after: host,
+        reason: "change",
+        hostEvent: {
+          type,
+          changes: type === "patch" ? { graph: {} } : undefined,
+        },
+      });
+  };
+  const store = {
+    getState: () => host,
+    subscribe: (f) => (listeners.add(f), () => listeners.delete(f)),
+  };
+  const adapter = {
+    capabilities: {},
+    beginEdit: async () => {
+      start = structuredClone(host);
+    },
+    endEdit: async () => {
+      past.push(start);
+      future = [];
+    },
+    execute: async (op) => {
+      const next = structuredClone(host);
+      next.channels.get(op.channel).gainDb = op.value;
+      publish(next);
+    },
+    bridge: {
+      history: {
+        undo: async () => {
+          if (!past.length) return;
+          future.push(structuredClone(host));
+          publish(past.pop(), "patch");
+        },
+        redo: async () => {
+          if (!future.length) return;
+          past.push(structuredClone(host));
+          publish(future.pop(), "patch");
+        },
+      },
+    },
+  };
+  const history = createActionHistory({
+    adapter,
+    store,
+    getProject: () => project,
+    commitProject: (p) => (project = p),
+    timeoutMs: 30,
+  });
+
+  const count = 270;
+  for (let i = 1; i <= count; i++) {
+    const value = Math.round(-0.05 * i * 100) / 100;
+    await history.runEdit((edit) =>
+      edit.operation({ id: `g-${i}`, kind: "channel.gain", channel: c0, value }),
+    );
+  }
+  for (let i = 0; i < count; i++) await history.undo();
+  assert.equal(host.channels.get(c0).gainDb, 0);
+  assert.deepEqual(history.getStatus(), {
+    disabled: false,
+    canUndo: false,
+    canRedo: true,
+  });
+  for (let i = 0; i < count; i++) await history.redo();
+  assert.equal(host.channels.get(c0).gainDb, -13.5);
+  assert.deepEqual(history.getStatus(), {
+    disabled: false,
+    canUndo: true,
+    canRedo: false,
+  });
+  history.dispose();
+});
+
+test("hitting native undo exhaustion stops cleanly without disabling history and preserves Redo", async () => {
+  let host = state(),
+    project = createProject(host),
+    past = [],
+    future = [],
+    start,
+    nativeUndos = 0;
+  const listeners = new Set(),
+    c0 = [...host.channels.keys()][0];
+  const publish = (next, type = "channel") => {
+    const before = host;
+    host = next;
+    for (const f of listeners)
+      f({
+        before,
+        after: host,
+        reason: "change",
+        hostEvent: {
+          type,
+          changes: type === "patch" ? { graph: {} } : undefined,
+        },
+      });
+  };
+  const store = {
+    getState: () => host,
+    subscribe: (f) => (listeners.add(f), () => listeners.delete(f)),
+  };
+  const adapter = {
+    capabilities: {},
+    beginEdit: async () => {
+      start = structuredClone(host);
+    },
+    endEdit: async () => {
+      past.push(start);
+      if (past.length > 80) past.shift();
+      future = [];
+    },
+    execute: async (op) => {
+      const next = structuredClone(host);
+      next.channels.get(op.channel).gainDb = op.value;
+      publish(next);
+    },
+    bridge: {
+      history: {
+        undo: async () => {
+          nativeUndos++;
+          if (!past.length) return;
+          future.push(structuredClone(host));
+          publish(past.pop(), "patch");
+        },
+        redo: async () => {
+          if (!future.length) return;
+          past.push(structuredClone(host));
+          publish(future.pop(), "patch");
+        },
+      },
+    },
+  };
+  const history = createActionHistory({
+    adapter,
+    store,
+    getProject: () => project,
+    commitProject: (p) => (project = p),
+    timeoutMs: 30,
+  });
+
+  for (let i = 1; i <= 81; i++) {
+    const value = Math.round(-0.1 * i * 10) / 10;
+    await history.runEdit((edit) =>
+      edit.operation({ id: `g-${i}`, kind: "channel.gain", channel: c0, value }),
+    );
+  }
+  assert.equal(host.channels.get(c0).gainDb, -8.1);
+
+  for (let i = 0; i < 80; i++) await history.undo();
+  assert.equal(host.channels.get(c0).gainDb, -0.1);
+  // 81st undo hits empty native stack -> dynamically detects boundary without disabling.
+  await history.undo();
+  assert.equal(host.channels.get(c0).gainDb, -0.1);
+  assert.deepEqual(history.getStatus(), {
+    disabled: false,
+    canUndo: false,
+    canRedo: true,
+  });
+
+  // Subsequent undo at boundary is a no-op and never hits native history again.
+  const beforeExtra = nativeUndos;
+  await history.undo();
+  assert.equal(nativeUndos, beforeExtra);
+
+  for (let i = 0; i < 80; i++) await history.redo();
+  assert.equal(host.channels.get(c0).gainDb, -8.1);
+  assert.deepEqual(history.getStatus(), {
+    disabled: false,
+    canUndo: true,
+    canRedo: false,
+  });
+  history.dispose();
+});
+
+test("compound multi-step undo rolls back partial substeps cleanly when native history is exhausted", async () => {
+  let host = state(),
+    project = createProject(host),
+    past = [],
+    future = [],
+    start;
+  const listeners = new Set(),
+    [c0, c1] = [...host.channels.keys()];
+  const publish = (next, type = "channel") => {
+    const before = host;
+    host = next;
+    for (const f of listeners)
+      f({
+        before,
+        after: host,
+        reason: "change",
+        hostEvent: {
+          type,
+          changes: type === "patch" ? { graph: {} } : undefined,
+        },
+      });
+  };
+  const store = {
+    getState: () => host,
+    subscribe: (f) => (listeners.add(f), () => listeners.delete(f)),
+  };
+  const adapter = {
+    capabilities: {},
+    beginEdit: async () => {
+      start = structuredClone(host);
+    },
+    endEdit: async () => {
+      past.push(start);
+      if (past.length > 80) past.shift();
+      future = [];
+    },
+    execute: async (op) => {
+      const next = structuredClone(host);
+      next.channels.get(op.channel).gainDb = op.value;
+      publish(next);
+    },
+    bridge: {
+      history: {
+        undo: async () => {
+          if (!past.length) return;
+          future.push(structuredClone(host));
+          publish(past.pop(), "patch");
+        },
+        redo: async () => {
+          if (!future.length) return;
+          past.push(structuredClone(host));
+          publish(future.pop(), "patch");
+        },
+      },
+    },
+  };
+  const history = createActionHistory({
+    adapter,
+    store,
+    getProject: () => project,
+    commitProject: (p) => (project = p),
+    timeoutMs: 30,
+  });
+
+  // 17 compound groups of 5 native steps each (85 steps) + 1 single step = 86 steps.
+  // Native 80-step cap evicts compound #1 (5) and 1 substep of compound #2; undoing
+  // compound #2 replays 4 substeps, hits native exhaustion on substep 5, rolls back
+  // those 4 substeps via redo, and trims the unreachable prefix cleanly.
+  const compoundAfter = [];
+  for (let rep = 1; rep <= 17; rep++) {
+    await history.runEdit(async (edit) => {
+      for (let sub = 1; sub <= 5; sub++) {
+        const value = Math.round(-(rep * 0.5 + sub * 0.05) * 100) / 100;
+        await edit.operation({
+          id: `c-${rep}-${sub}`,
+          kind: "channel.gain",
+          channel: c0,
+          value,
+        });
+        await edit.closeNativeGroup();
+      }
+    });
+    compoundAfter.push(host.channels.get(c0).gainDb);
+  }
+  await history.runEdit((edit) =>
+    edit.operation({ id: "final", kind: "channel.gain", channel: c1, value: -7 }),
+  );
+
+  // Undo final + 15 full compound groups + attempt compound #2 (which rolls back cleanly).
+  let attempts = 0;
+  while (history.getStatus().canUndo) {
+    await history.undo();
+    attempts++;
+  }
+  assert.equal(attempts, 17);
+  assert.equal(host.channels.get(c1).gainDb, 0);
+  // Rolled back to compound #2's complete post-state, never partway through compound #2.
+  assert.equal(host.channels.get(c0).gainDb, compoundAfter[1]);
+  assert.deepEqual(history.getStatus(), {
+    disabled: false,
+    canUndo: false,
+    canRedo: true,
+  });
+
+  let redos = 0;
+  while (history.getStatus().canRedo) {
+    await history.redo();
+    redos++;
+  }
+  assert.equal(redos, 16);
+  assert.equal(host.channels.get(c0).gainDb, compoundAfter[16]);
+  assert.equal(host.channels.get(c1).gainDb, -7);
+  assert.deepEqual(history.getStatus(), {
+    disabled: false,
+    canUndo: true,
+    canRedo: false,
+  });
+  history.dispose();
+});
+
+function delayedLinkedMacroHarness({
+  linkGain = true,
+  linkFx = true,
+  peerGainValue,
+  unexpectedPeerOnSecond,
+  latePeerAfterEndEdit = false,
+} = {}) {
+  let host = state();
+  const keys = [...host.channels.keys()];
+  const [mic, , , sing, verb, , mix] = keys;
+  host.raw = {
+    ...host.raw,
+    graph: {
+      ...(host.raw?.graph || {}),
+      link_groups: {
+        A2: { mute: true, gain: linkGain, fx: linkFx, slots: false, solo: false },
+      },
+    },
+  };
+  for (const id of [sing, verb]) {
+    host.channels.get(id).identity = {
+      ...host.channels.get(id).identity,
+      mute_group: "A2",
+      link_group: null,
+    };
+  }
+  let project = createProject(host),
+    past = [],
+    future = [],
+    start;
+  const listeners = new Set();
+  const button = createButton("toggle");
+  project.buttons = [button];
+  const publish = (next, type = "channel", field = "gainDb") => {
+    const before = host;
+    host = next;
+    for (const f of listeners)
+      f({
+        before,
+        after: host,
+        reason: "change",
+        hostEvent: {
+          type,
+          field,
+          changes: type === "patch" ? { graph: {} } : undefined,
+        },
+      });
+  };
+  const emitChannel = (id, field, value) => {
+    const next = structuredClone(host);
+    next.channels.get(id)[field] = value;
+    publish(next, "channel", field);
+  };
+  let deferredPeer = null;
+  let deferredAfterClose = null;
+  const store = {
+    getState: () => host,
+    subscribe: (f) => (listeners.add(f), () => listeners.delete(f)),
+  };
+  const adapter = {
+    capabilities: {},
+    beginEdit: async () => {
+      start = structuredClone(host);
+    },
+    endEdit: async () => {
+      if (
+        JSON.stringify([...start.channels]) ===
+        JSON.stringify([...host.channels])
+      )
+        return;
+      past.push(start);
+      future = [];
+    },
+    execute: async (op) => {
+      // If a delayed linked peer notification from Action 1 is queued, deliver it
+      // right when Action 2 is requested (before Action 2 confirms).
+      if (deferredPeer) {
+        const deliver = deferredPeer;
+        deferredPeer = null;
+        deliver();
+      }
+      if (op.kind === "channel.gain") {
+        emitChannel(op.channel, "gainDb", op.value);
+        if (op.channel === sing && linkGain) {
+          const v =
+            unexpectedPeerOnSecond ??
+            peerGainValue ??
+            op.value;
+          const deliver = () => emitChannel(verb, "gainDb", v);
+          if (latePeerAfterEndEdit) deferredAfterClose = deliver;
+          else deferredPeer = deliver;
+        }
+      } else if (op.kind === "channel.fxBypass") {
+        emitChannel(op.channel, "fxBypass", op.value);
+        if (op.channel === sing && linkFx) {
+          deferredPeer = () => emitChannel(verb, "fxBypass", op.value);
+        }
+      } else if (op.kind === "channel.solo") {
+        emitChannel(op.channel, "solo", op.value);
+      } else if (op.kind === "send.level") {
+        const next = structuredClone(host);
+        const send = next.channels
+          .get(op.channel)
+          .sends.find(
+            (s) =>
+              s.discriminator === op.sendDiscriminator &&
+              s.targetChannelId === op.sendTarget,
+          );
+        send.levelDb = op.value;
+        publish(next, "patch");
+      }
+    },
+    bridge: {
+      history: {
+        undo: async () => {
+          if (!past.length) return;
+          future.push(structuredClone(host));
+          publish(past.pop(), "patch");
+        },
+        redo: async () => {
+          if (!future.length) return;
+          past.push(structuredClone(host));
+          publish(future.pop(), "patch");
+        },
+      },
+    },
+  };
+  const history = createActionHistory({
+    adapter,
+    store,
+    getProject: () => project,
+    commitProject: (p) => (project = p),
+  });
+  const executor = createExecutor({
+    adapter,
+    store,
+    getProject: () => project,
+    commitProject: (p) => (project = p),
+    actionHistory: history,
+  });
+  return {
+    mic,
+    sing,
+    verb,
+    mix,
+    initial: {
+      singGain: host.channels.get(sing).gainDb,
+      verbGain: host.channels.get(verb).gainDb,
+      mixGain: host.channels.get(mix).gainDb,
+    },
+    button,
+    history,
+    executor,
+    host: () => host,
+    project: () => project,
+    flushLatePeer: () => {
+      if (deferredAfterClose) {
+        const fn = deferredAfterClose;
+        deferredAfterClose = null;
+        fn();
+      }
+    },
+  };
+}
+
+test("delayed linked-channel peer echo during second macro action succeeds and round-trips Undo/Redo", async () => {
+  const s = delayedLinkedMacroHarness();
+  s.button.on = [
+    { id: "a1", kind: "channel.gain", channel: s.sing, value: -12 },
+    { id: "a2", kind: "channel.gain", channel: s.mix, value: -17 },
+  ];
+  await s.executor.press(s.button.id);
+  assert.equal(s.host().channels.get(s.sing).gainDb, -12);
+  assert.equal(s.host().channels.get(s.verb).gainDb, -12);
+  assert.equal(s.host().channels.get(s.mix).gainDb, -17);
+  assert.equal(s.project().buttons[0].state, true);
+  assert.deepEqual(s.history.getStatus(), {
+    disabled: false,
+    canUndo: true,
+    canRedo: false,
+  });
+
+  await s.history.undo();
+  assert.equal(s.host().channels.get(s.sing).gainDb, s.initial.singGain);
+  assert.equal(s.host().channels.get(s.verb).gainDb, s.initial.verbGain);
+  assert.equal(s.host().channels.get(s.mix).gainDb, s.initial.mixGain);
+  assert.equal(s.project().buttons[0].state, false);
+
+  await s.history.redo();
+  assert.equal(s.host().channels.get(s.sing).gainDb, -12);
+  assert.equal(s.host().channels.get(s.verb).gainDb, -12);
+  assert.equal(s.host().channels.get(s.mix).gainDb, -17);
+  assert.equal(s.project().buttons[0].state, true);
+  s.history.dispose();
+});
+
+test("delayed linked peer echo works before fxBypass, send.level, and channel.solo actions", async () => {
+  // 1. Linked fxBypass then Mix gain
+  const s1 = delayedLinkedMacroHarness();
+  s1.button.on = [
+    { id: "b1", kind: "channel.fxBypass", channel: s1.sing, value: true },
+    { id: "b2", kind: "channel.gain", channel: s1.mix, value: -17 },
+  ];
+  await s1.executor.press(s1.button.id);
+  assert.equal(s1.host().channels.get(s1.sing).fxBypass, true);
+  assert.equal(s1.host().channels.get(s1.verb).fxBypass, true);
+  assert.equal(s1.host().channels.get(s1.mix).gainDb, -17);
+  assert.equal(s1.project().buttons[0].state, true);
+  await s1.history.undo();
+  assert.equal(s1.host().channels.get(s1.verb).fxBypass, false);
+  assert.equal(s1.host().channels.get(s1.mix).gainDb, s1.initial.mixGain);
+  assert.equal(s1.project().buttons[0].state, false);
+  await s1.history.redo();
+  assert.equal(s1.host().channels.get(s1.verb).fxBypass, true);
+  assert.equal(s1.host().channels.get(s1.mix).gainDb, -17);
+  s1.history.dispose();
+
+  // 2. Linked gain then send.level
+  const s2 = delayedLinkedMacroHarness();
+  const micSend = s2.host().channels.get(s2.mic).sends[0];
+  s2.button.on = [
+    { id: "s1", kind: "channel.gain", channel: s2.sing, value: -12 },
+    {
+      id: "s2",
+      kind: "send.level",
+      channel: s2.mic,
+      sendDiscriminator: micSend.discriminator,
+      sendTarget: micSend.targetChannelId,
+      value: -11,
+    },
+  ];
+  await s2.executor.press(s2.button.id);
+  assert.equal(s2.host().channels.get(s2.verb).gainDb, -12);
+  assert.equal(s2.host().channels.get(s2.mic).sends[0].levelDb, -11);
+  assert.equal(s2.project().buttons[0].state, true);
+  await s2.history.undo();
+  assert.equal(s2.host().channels.get(s2.verb).gainDb, s2.initial.verbGain);
+  assert.equal(s2.host().channels.get(s2.mic).sends[0].levelDb, micSend.levelDb);
+  await s2.history.redo();
+  assert.equal(s2.host().channels.get(s2.verb).gainDb, -12);
+  assert.equal(s2.host().channels.get(s2.mic).sends[0].levelDb, -11);
+  s2.history.dispose();
+
+  // 3. Linked gain then channel.solo (extra non-native action)
+  const s3 = delayedLinkedMacroHarness();
+  s3.button.on = [
+    { id: "k1", kind: "channel.gain", channel: s3.sing, value: -12 },
+    { id: "k2", kind: "channel.solo", channel: s3.mic, value: true },
+  ];
+  await s3.executor.press(s3.button.id);
+  assert.equal(s3.host().channels.get(s3.verb).gainDb, -12);
+  assert.equal(s3.host().channels.get(s3.mic).solo, true);
+  assert.equal(s3.project().buttons[0].state, true);
+  await s3.history.undo();
+  assert.equal(s3.host().channels.get(s3.verb).gainDb, s3.initial.verbGain);
+  assert.equal(s3.host().channels.get(s3.mic).solo, false);
+  await s3.history.redo();
+  assert.equal(s3.host().channels.get(s3.verb).gainDb, -12);
+  assert.equal(s3.host().channels.get(s3.mic).solo, true);
+  s3.history.dispose();
+});
+
+test("unexpected value on linked peer during second macro action still suspends history", async () => {
+  const s = delayedLinkedMacroHarness({ unexpectedPeerOnSecond: -9 });
+  s.button.on = [
+    { id: "a1", kind: "channel.gain", channel: s.sing, value: -12 },
+    { id: "a2", kind: "channel.gain", channel: s.mix, value: -17 },
+  ];
+  await assert.rejects(s.executor.press(s.button.id), /1\/2 accepted/);
+  assert.equal(s.history.getStatus().disabled, true);
+  assert.equal(s.project().buttons[0].state, false);
+  s.history.dispose();
+});
+
+test("late linked peer echo arriving after endEdit on multi-action macro collapses on Undo", async () => {
+  const s = delayedLinkedMacroHarness({ latePeerAfterEndEdit: true });
+  s.button.on = [
+    { id: "a1", kind: "channel.gain", channel: s.mix, value: -17 },
+    { id: "a2", kind: "channel.gain", channel: s.sing, value: -12 },
+  ];
+  await s.executor.press(s.button.id);
+  s.flushLatePeer();
+  assert.equal(s.host().channels.get(s.verb).gainDb, -12);
+  assert.equal(s.project().buttons[0].state, true);
+
+  await s.history.undo();
+  assert.equal(s.host().channels.get(s.mix).gainDb, s.initial.mixGain);
+  assert.equal(s.host().channels.get(s.sing).gainDb, s.initial.singGain);
+  assert.equal(s.host().channels.get(s.verb).gainDb, s.initial.verbGain);
+  assert.equal(s.project().buttons[0].state, false);
+  assert.deepEqual(s.history.getStatus(), {
+    disabled: false,
+    canUndo: false,
+    canRedo: true,
+  });
+
+  await s.history.redo();
+  assert.equal(s.host().channels.get(s.mix).gainDb, -17);
+  assert.equal(s.host().channels.get(s.sing).gainDb, -12);
+  assert.equal(s.host().channels.get(s.verb).gainDb, -12);
+  assert.equal(s.project().buttons[0].state, true);
+  s.history.dispose();
+});
+
+test("history persists across UI recreation in session storage without saving into project, and invalidates on drift or document switch", async () => {
+  const backing = new Map();
+  const storage = {
+    get: async (k) => (backing.has(k) ? backing.get(k) : null),
+    set: async (k, v) => {
+      backing.set(k, v);
+    },
+    remove: async (k) => {
+      backing.delete(k);
+    },
+  };
+
+  let host = state(),
+    project = createProject(host),
+    past = [],
+    future = [],
+    start;
+  const listeners = new Set(),
+    [c0, c1] = [...host.channels.keys()];
+  const button = createButton("toggle");
+  button.on = [
+    { id: "m1", kind: "channel.gain", channel: c0, value: -12 },
+    { id: "m2", kind: "channel.solo", channel: c1, value: true },
+  ];
+  project.buttons = [button];
+  const initialGain = host.channels.get(c0).gainDb;
+
+  const publish = (next, type = "channel", field = "gainDb") => {
+    const before = host;
+    host = next;
+    for (const f of listeners)
+      f({
+        before,
+        after: host,
+        reason: "change",
+        hostEvent: {
+          type,
+          field,
+          changes: type === "patch" ? { graph: {} } : undefined,
+        },
+      });
+  };
+  const store = {
+    getState: () => host,
+    subscribe: (f) => (listeners.add(f), () => listeners.delete(f)),
+  };
+  const adapter = {
+    capabilities: {},
+    beginEdit: async () => {
+      start = structuredClone(host);
+    },
+    endEdit: async () => {
+      if (JSON.stringify([...start.channels]) === JSON.stringify([...host.channels]))
+        return;
+      past.push(start);
+      future = [];
+    },
+    execute: async (op) => {
+      const next = structuredClone(host);
+      if (op.kind === "channel.gain") next.channels.get(op.channel).gainDb = op.value;
+      else if (op.kind === "channel.solo") next.channels.get(op.channel).solo = op.value;
+      publish(next, "channel", op.kind === "channel.solo" ? "solo" : "gainDb");
+    },
+    bridge: {
+      history: {
+        undo: async () => {
+          if (!past.length) return;
+          future.push(structuredClone(host));
+          publish(past.pop(), "patch");
+        },
+        redo: async () => {
+          if (!future.length) return;
+          past.push(structuredClone(host));
+          publish(future.pop(), "patch");
+        },
+      },
+    },
+  };
+  const mountSession = () => {
+    const history = createActionHistory({
+      adapter,
+      store,
+      getProject: () => project,
+      commitProject: (p) => (project = p),
+      storage,
+    });
+    const executor = createExecutor({
+      adapter,
+      store,
+      getProject: () => project,
+      commitProject: (p) => (project = p),
+      actionHistory: history,
+    });
+    return { history, executor };
+  };
+
+  // Session 1: execute macro (native gain + solo Map + toggle latch) + skin-only edit, then undo 1 step.
+  const ui1 = mountSession();
+  await ui1.executor.press(button.id);
+  const beforeSkin = project;
+  project = {
+    ...structuredClone(project),
+    buttons: [...project.buttons, createButton("normal")],
+  };
+  ui1.history.recordProject(beforeSkin, project);
+  await ui1.history.undo();
+  assert.equal(project.buttons.length, 1);
+  assert.deepEqual(ui1.history.getStatus(), {
+    disabled: false,
+    canUndo: true,
+    canRedo: true,
+  });
+  await ui1.history.idle();
+  // Project object itself must never contain persisted history.
+  assert.equal("history" in project, false);
+  // Ignored panel layout tweaks before recreation must not invalidate persisted history.
+  project = {
+    ...structuredClone(project),
+    panel: { ...project.panel, dockWidth: 420 },
+  };
+  ui1.history.dispose();
+
+  // Session 2 (UI recreated in same host process): restores both Undo and Redo!
+  const ui2 = mountSession();
+  assert.equal(await ui2.history.restorePersisted(), true);
+  assert.deepEqual(ui2.history.getStatus(), {
+    disabled: false,
+    canUndo: true,
+    canRedo: true,
+  });
+
+  // Redo skin edit, then undo both skin edit and macro (native gain + solo Map + latch).
+  await ui2.history.redo();
+  assert.equal(project.buttons.length, 2);
+  await ui2.history.undo();
+  assert.equal(project.buttons.length, 1);
+  await ui2.history.undo();
+  assert.equal(host.channels.get(c0).gainDb, initialGain);
+  assert.equal(host.channels.get(c1).solo, false);
+  assert.equal(project.buttons[0].state, false);
+  assert.deepEqual(ui2.history.getStatus(), {
+    disabled: false,
+    canUndo: false,
+    canRedo: true,
+  });
+
+  // Redo macro cleanly across recreation boundary.
+  await ui2.history.redo();
+  assert.equal(host.channels.get(c0).gainDb, -12);
+  assert.equal(host.channels.get(c1).solo, true);
+  assert.equal(project.buttons[0].state, true);
+  await ui2.history.idle();
+  ui2.history.dispose();
+
+  // Session 3: if native audio state drifted while UI was closed, reject stale history cleanly.
+  const drifted = structuredClone(host);
+  drifted.channels.get(c0).gainDb = -3;
+  host = drifted;
+  const ui3 = mountSession();
+  assert.equal(await ui3.history.restorePersisted(), false);
+  assert.deepEqual(ui3.history.getStatus(), {
+    disabled: false,
+    canUndo: false,
+    canRedo: false,
+  });
+  assert.equal(backing.size, 0);
+
+  // Session 4: binding a new document clears persisted history.
+  await ui3.history.runEdit((edit) =>
+    edit.operation({ id: "g1", kind: "channel.gain", channel: c0, value: -6 }),
+  );
+  await ui3.history.idle();
+  assert.equal(backing.size, 1);
+  ui3.history.bindDocument({});
+  await ui3.history.idle();
+  assert.equal(backing.size, 0);
+  ui3.history.dispose();
+});
