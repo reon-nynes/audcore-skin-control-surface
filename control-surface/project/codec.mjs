@@ -1,3 +1,5 @@
+import { migratePages } from "./pages.mjs";
+import { buttonIcons } from "../ui/button-icons.mjs";
 import {
   MIN_LOWER_HEIGHT,
   MAX_LOWER_HEIGHT,
@@ -65,6 +67,9 @@ export function validateOperation(op) {
   }
   if (op.kind === "channel.name")
     require(text(op.value, 1024), "Invalid channel name");
+  for (const field of ["delayMs", "durationMs"])
+    if (op[field] !== undefined) require(number(op[field], 0, Number.MAX_SAFE_INTEGER), "Invalid action timing");
+  if (op.curve !== undefined) require(["linear", "ease-in", "ease-out", "s-curve"].includes(op.curve), "Invalid action curve");
   if (op.pairId !== undefined)
     require(key(op.pairId), "Invalid operation pair");
   if (op.origin !== undefined)
@@ -74,7 +79,7 @@ export function validateOperation(op) {
 }
 export function validateProject(p) {
   require(p?.format === "audctl" &&
-    p.version === 1, "Unsupported .audctl format or version");
+    [1, 2].includes(p.version), "Unsupported .audctl format or version");
   require(key(p.id) && text(p.name, 256), "Invalid project name or identity");
   require(p.channels &&
     typeof p.channels === "object" &&
@@ -169,9 +174,22 @@ export function validateProject(p) {
   }
   require(Array.isArray(p.buttons) &&
     p.buttons.length <= LIMITS.buttons, "Too many buttons");
+  const pages = new Set();
+  if (p.version === 2) {
+    require(Array.isArray(p.pages) && p.pages.length > 0, "Missing pages");
+    for (const page of p.pages) {
+      require(key(page?.id) && text(page.name, 256) && !pages.has(page.id), "Invalid page");
+      pages.add(page.id);
+    }
+  }
   const ids = new Set();
   let count = 0;
   for (const b of p.buttons) {
+    if (p.version === 2) {
+      require(pages.has(b.pageId), "Invalid button page");
+      require(b.color == null || /^#[0-9a-f]{6}$/i.test(b.color), "Invalid button color");
+      require(b.emojiId == null || Object.hasOwn(buttonIcons,b.emojiId), "Invalid button emoji");
+    }
     require((b.row === undefined && b.column === undefined) ||
       (integer(b.row, 0, 65535) &&
         integer(b.column, 0, 31)), "Invalid button position");
@@ -201,6 +219,10 @@ export function validateProject(p) {
   require(count <= LIMITS.operations, "Too many operations");
   return p;
 }
+export function normalizeProject(p) {
+  validateProject(p);
+  return p.version === 1 ? validateProject(migratePages(p)) : p;
+}
 export function parseProject(text) {
   require(typeof text === "string" &&
     new TextEncoder().encode(text).length <=
@@ -211,8 +233,7 @@ export function parseProject(text) {
   } catch {
     throw Error("The .audctl file is not valid JSON");
   }
-  validateProject(p);
-  return p;
+  return normalizeProject(p);
 }
 export function serializeProject(project) {
   validateProject(project);

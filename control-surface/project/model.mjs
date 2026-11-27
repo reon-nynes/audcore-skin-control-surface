@@ -1,13 +1,14 @@
 import { validateProject } from "./codec.mjs";
 import { t } from "../ui/i18n.mjs";
-/** @typedef {{format:'audctl',version:1,id:string,name:string,channels:Object,panel:Object,buttons:Array,assets:Object}} Project */
+/** @typedef {{format:'audctl',version:2,id:string,name:string,channels:Object,panel:Object,buttons:Array,assets:Object}} Project */
 export function createProject(
   hostState,
   { id = crypto.randomUUID(), name = t("Untitled") } = {},
 ) {
   return {
     format: "audctl",
-    version: 1,
+    version: 2,
+    pages: [{id: "page-1", name: "1"}],
     id,
     name,
     channels: Object.fromEntries(
@@ -33,10 +34,11 @@ export function createProject(
     assets: {},
   };
 }
-export function createButton(type = "normal") {
+export function createButton(type = "normal", pageId = "page-1") {
   const b = {
     id: crypto.randomUUID(),
     text: t("Button"),
+    pageId,
     icon: null,
     display: "icon-and-text",
     columnSpan: 1,

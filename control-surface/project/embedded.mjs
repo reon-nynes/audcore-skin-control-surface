@@ -1,9 +1,9 @@
-import { serializeProject, validateProject, LIMITS } from "./codec.mjs";
+import { serializeProject, normalizeProject, LIMITS } from "./codec.mjs";
 export const SURFACE_KEY = "surface.v1";
 export const MAX_SURFACE_BYTES = 1024 * 1024 - 4096;
 const size = (value) => new TextEncoder().encode(JSON.stringify(value)).length;
 export function prepareEmbeddedProject(project) {
-  validateProject(project);
+  project = normalizeProject(project);
   const used = new Set(
     project.buttons.map((button) => button.icon).filter(Boolean),
   );
@@ -142,9 +142,7 @@ export function createEmbeddedStore(
           data: await read(asset.data),
         };
       }
-      validateProject(p);
-      serializeProject(p);
-      return p;
+      return prepareEmbeddedProject(normalizeProject(p));
     },
     async save(project) {
       const prepared = prepareEmbeddedProject(project),
