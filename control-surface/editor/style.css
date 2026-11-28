@@ -233,3 +233,5 @@
 .capability-note summary {
   cursor: pointer;
 }
+.link-members { margin:0; padding:0; list-style:none; }
+.link-members li { display:flex; justify-content:space-between; align-items:center; gap:.5em; margin:.25em 0; }

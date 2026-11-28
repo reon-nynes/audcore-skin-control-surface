@@ -130,3 +130,15 @@ test("an open editor selects a valid list after the button type is restored by h
   project = { ...project, buttons: [button] };
   assert.equal(model.getState().list, "on");
 });
+test("link setup from either channel edits the same toggle and canceling creation leaves no group",()=>{
+  let project=createProject(state);
+  const model=createEditorModel({getProject:()=>project,editProject:f=>{project=f(project)},store:{getState:()=>state},recorder:{stop(){},isRecording:()=>false}});
+  const [a,b]=[...state.channels.keys()];
+  model.openLink(a); model.close();assert.equal(project.linkGroups.length,0);
+  model.openLink(a); model.createGroup(); model.addOperation({kind:"channel.mute",channel:b,value:true});
+  const id=model.getState().button.id;
+  model.openLink(b); assert.equal(model.getState().button.id,id);
+  assert.deepEqual(model.getState().button.members,[a,b]);
+  assert.equal(model.getState().button.off[0].value,false);
+  assert.throws(()=>model.addOperation({kind:"channel.recording",channel:b,value:true}));
+});

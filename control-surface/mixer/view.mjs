@@ -1,7 +1,6 @@
 import {
   mixerItems,
   formatSendLevel,
-  linkGroups,
   hasLinkedPeer,
   recordingGroup,
   tapMarker,
@@ -52,6 +51,7 @@ export function mountMixer(
     beginHistoryGesture,
     takeManual = () => {},
     onError = () => {},
+    onOpenLink = () => {},
     onEditSpacer = () => {},
     onOutsidePress = () => {},
     holdingClickTarget = () => false,
@@ -1674,17 +1674,18 @@ export function mountMixer(
       const link = iconButton(
         "link",
         t("{name} link", { name: c.name }),
-        (e) => menu("LinkSettings", c, e.currentTarget),
+        () => onOpenLink(c.id),
         {
           class: "icon-button channel-link",
           onContextmenu: (e) => {
             e.preventDefault();
             e.stopPropagation();
-            menu("Link", c, e.currentTarget);
+            onOpenLink(c.id);
           },
         },
       );
-      const groups = linkGroups(c);
+      const groupIndex = p.linkGroups?.findIndex(g => g.members.includes(c.id)) ?? -1;
+      const groups = groupIndex >= 0 ? [String(groupIndex+1)] : [];
       if (groups.length) {
         link.classList.add("linked");
         link.replaceChildren(

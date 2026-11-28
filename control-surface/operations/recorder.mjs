@@ -1,4 +1,4 @@
-import { getOperationDefinitions, diffRecordable } from "./catalog.mjs";
+import { getOperationDefinitions, diffRecordable, operationKey, readOperationValue } from "./catalog.mjs";
 import { authorOperation } from "./pairing.mjs";
 const structure = (state) =>
   JSON.stringify(
@@ -47,6 +47,10 @@ export function createRecorder({
     ) {
       onWarning("Recording stopped: audcore state or project changed");
       stop("state");
+      return;
+    }
+    if (session.capture) {
+      if (!getProject().linkGroups.some(group => group.id === session.buttonId)) stop("group removed");
       return;
     }
     if (structure(before) !== structure(after))
@@ -114,9 +118,26 @@ export function createRecorder({
     if (project !== getProject()) commitProject(project);
   });
   return {
+    async captureDirect(operation, run) {
+      const current = session;
+      if (!current?.capture || operation.kind === "channel.recording") return run();
+      const op = {...operation,id:"capture"};
+      const before = readOperationValue(op,store.getState());
+      const result = await run();
+      if (current !== session) return result;
+      const value = readOperationValue(op,store.getState());
+      if (value !== before) {
+        const key = operationKey(op);
+        if (!current.baselines.has(key)) current.baselines.set(key,before);
+        const {id, ...target} = op;
+        current.capture({...target,value},current.baselines.get(key));
+      }
+      return result;
+    },
+    isCapturingLink: () => !!session?.capture,
     beginGesture(ownsChange) {
       const current = session;
-      if (!current) return;
+      if (!current || current.capture) return;
       const group = (current.gesture = { ownsChange, updates: new Map() });
       const discard = () => {
         if (current.gesture === group) current.gesture = undefined;
@@ -134,11 +155,11 @@ export function createRecorder({
         discard,
       };
     },
-    start({ buttonId, list }) {
+    start({ buttonId, list, collection = "buttons", capture }) {
       stop("restart");
       const state = store.getState(),
         project = getProject(),
-        button = project.buttons.find((b) => b.id === buttonId);
+        button = project[collection]?.find((b) => b.id === buttonId);
       if (
         !state.ready ||
         !button ||
@@ -147,6 +168,7 @@ export function createRecorder({
       )
         throw Error("Cannot record into this list");
       session = {
+        capture,
         buttonId,
         list,
         epoch: state.epoch,

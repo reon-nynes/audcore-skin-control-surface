@@ -508,6 +508,7 @@ if (!host) {
           onError: showError,
           onOutsidePress: holdClickTarget,
           holdingClickTarget: () => !!outsidePress,
+          onOpenLink: id => editorModel.openLink(id),
           onEditSpacer: (id, anchor) => shellView?.openSpacer(id, anchor),
           getGeneration: () => surfaceGeneration,
         });

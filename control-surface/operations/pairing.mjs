@@ -42,22 +42,22 @@ export function authorButton(button, list, operation, before, state) {
 }
 export function authorOperation(
   project,
-  { buttonId, list, operation, before, state },
+  { collection = "buttons", buttonId, list, operation, before, state },
 ) {
   return {
     ...project,
-    buttons: project.buttons.map((b) =>
+    [collection]: project[collection].map((b) =>
       b.id === buttonId ? authorButton(b, list, operation, before, state) : b,
     ),
   };
 }
 export function editOperation(
   project,
-  { buttonId, list, operationId, value, before },
+  { collection = "buttons", buttonId, list, operationId, value, before },
 ) {
   return {
     ...project,
-    buttons: project.buttons.map((b) => {
+    [collection]: project[collection].map((b) => {
       if (b.id !== buttonId) return b;
       const operation = b[list].find((op) => op.id === operationId);
       return operation
@@ -71,10 +71,10 @@ export function editOperation(
     }),
   };
 }
-export function removeOperation(project, { buttonId, list, operationId }) {
+export function removeOperation(project, { collection = "buttons", buttonId, list, operationId }) {
   return {
     ...project,
-    buttons: project.buttons.map((b) => {
+    [collection]: project[collection].map((b) => {
       if (b.id !== buttonId) return b;
       const removed = b[list].find((op) => op.id === operationId);
       if (!removed) return b;

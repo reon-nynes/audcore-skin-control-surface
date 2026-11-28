@@ -1,3 +1,4 @@
+import { renderLinkSetup } from "./link-setup.mjs";
 import { buttonIcons } from "../ui/button-icons.mjs";
 import { supportsRamp, curves } from "../operations/timing.mjs";
 import { t, getLanguage } from "../ui/i18n.mjs";
@@ -76,6 +77,10 @@ export function mountEditor(
     input.onchange = commit;
     return input;
   }
+  function slotLabel(channel, effect) {
+    const slot = model.effectSlot?.(channel.id,effect.instance) ?? (channel.nativeFxSlots?.indexOf(effect.instance) ?? -1) + 1;
+    return effect.name + (slot > 0 ? " · " + t("Slot {n}",{n:slot}) : "");
+  }
   function buildPicker(container) {
     let draftKind = catalog[0].kind,
       channelId = [...store.getState().channels.keys()][0],
@@ -84,7 +89,7 @@ export function mountEditor(
     function picker() {
       container.replaceChildren();
       const state = store.getState(),
-        defs = catalog,
+        defs = model.getState().link ? catalog.filter(d=>d.kind !== "channel.recording") : catalog,
         def = defs.find((d) => d.kind === draftKind);
       container.append(
         field(
@@ -131,7 +136,7 @@ export function mountEditor(
             t("Effect"),
             select(
               t("Effect"),
-              (c?.effects || []).map((e) => [e.instance, e.name]),
+              (c?.effects || []).map((e) => [e.instance, model.getState().link ? slotLabel(c,e) : e.name]),
               effectId,
               (v) => {
                 effectId = v;
@@ -222,7 +227,7 @@ export function mountEditor(
   }
   function render() {
     if (dragging || draggedRow) return;
-    const { button, list, recording, pages } = model.getState();
+    const { button, list, recording, pages, link, draft, merge } = model.getState();
     const active = document.activeElement;
     if (
       button &&
@@ -239,7 +244,8 @@ export function mountEditor(
       list,
       recording,
       pages,
-      getLanguage(),
+      getLanguage(), link, draft, merge,
+      link && [...store.getState().channels.values()].map(c=>[c.id,c.name,c.effects.map(e=>[e.instance,slotLabel(c,e)])]),
       button?.[list]?.map((op) => {
         try {
           resolveOperation(op, store.getState());
@@ -283,8 +289,8 @@ export function mountEditor(
     root.style.top = `${top}px`;
     root.style.maxHeight = `${Math.max(0, rect.height - top - 4)}px`;
     const header = el("header", { class: "editor-header" }, [
-      el("strong", { text: t("Button") }),
-      iconButton("close", t("Close button editor"), () => model.close()),
+      el("strong", { text: t(link ? "Link setup" : "Button") }),
+      iconButton("close", t(link ? "Close link setup" : "Close button editor"), () => model.close()),
     ]);
     header.onpointerdown = (e) => {
       if (e.button !== 0 || e.target.closest("button")) return;
@@ -327,6 +333,10 @@ export function mountEditor(
       header.addEventListener("pointercancel", end, { once: true });
     };
     const content = el("div", { class: "editor-content" });
+    if (link) {
+      renderLinkSetup(content,model,store.getState(),select,safe);
+      if (draft || merge) { root.append(header,content); return; }
+    } else {
     const text = el("textarea", {
       rows: 1,
       value: button.text,
@@ -433,6 +443,7 @@ export function mountEditor(
         }),
       ),
     );
+    }
     if (button.type === "toggle") {
       const check = el("input", {
         type: "checkbox",
@@ -490,7 +501,8 @@ export function mountEditor(
         [
           el("span", {
             class: "operation-label",
-            text: describeOperation(op, store.getState()),
+            text: describeOperation(op, store.getState()) + (link && op.instance && !missing ?
+              " · " + t("Slot {n}",{n:model.effectSlot(op.channel,op.instance)}) : ""),
             title: describeOperation(op, store.getState()),
           }),
         ],
@@ -634,8 +646,8 @@ export function mountEditor(
       el("footer", { class: "editor-footer" }, [
         el("button", {
           class: "danger-text",
-          text: t("Delete button"),
-          onClick: () => onDelete(button.id),
+          text: t(link ? "Delete link group" : "Delete button"),
+          onClick: () => link ? model.deleteGroup() : onDelete(button.id),
         }),
         el("button", { text: t("Done"), onClick: () => model.close() }),
       ]),

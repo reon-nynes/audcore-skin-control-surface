@@ -1,5 +1,11 @@
 // Host language owns interface copy. User names, button text and assets stay verbatim.
 const messages = {
+  "Link setup":["链接设置","リンク設定"], "Close link setup":["关闭链接设置","リンク設定を閉じる"],
+  "Create link group":["创建链接组","リンクグループを作成"], "Delete link group":["删除链接组","リンクグループを削除"],
+  "Remove member":["移除成员","メンバーを外す"], "Add member":["添加成员","メンバーを追加"],
+  "Align sides":["对齐状态","状態の対応"], "Same sides":["相同状态","同じ状態"], "Swap sides":["交换状态","反対の状態"],
+  "Current group":["当前组","現在のグループ"], "Incoming group":["加入的组","追加グループ"], "Merge groups":["合并链接组","グループを結合"],
+  "Slot {n}":["槽位 {n}","スロット {n}"],
   "Native mixer links":["原生混音链接","ネイティブミキサーのリンク"],
   "Remove all mixer links in Audcore’s native interface to use this skin. You can keep recording groups.":["请在 Audcore 原生界面中移除所有混音链接后再使用此皮肤。录音组可以保留。","Audcore の標準画面ですべてのミキサーリンクを解除してください。録音グループはそのまま使用できます。"],
   "Button emoji":["按钮表情","ボタンの絵文字"], "Button color":["按钮颜色","ボタンの色"],

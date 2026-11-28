@@ -135,3 +135,14 @@ test("native-only output send changes are reported and excluded from macros", ()
   assert.equal(s.project().buttons[0].on.length, 0);
   assert.ok(s.warnings.length);
 });
+test("Link Setup captures only the intended direct target and ignores native REC and unrelated edits",async()=>{
+  const s=setup(), group={...s.b,id:"group",members:[]};s.project().linkGroups.push(group);
+  let channel;
+  s.change(c=>{channel=c.id; c.muted=false;});
+  const captured=[];
+  s.recorder.start({collection:"linkGroups",buttonId:"group",list:"on",capture:(op,before)=>captured.push([op.kind,op.value,before])});
+  s.change(c=>{c.recording=true;});
+  const op={id:"mixer",kind:"channel.mute",channel,value:true};
+  await s.recorder.captureDirect(op,async()=>s.change(c=>{c.muted=true;c.solo=true;}));
+  assert.deepEqual(captured,[["channel.mute",true,false]]);
+});
