@@ -41,11 +41,22 @@ with sync_playwright() as pw:
     midi.click()
     port=page.get_by_label("QA fader",exact=True)
     port.check()
+    expect(page.get_by_text("Listening",exact=True)).to_be_visible()
     learn=page.get_by_role("button",name="MIDI Learn",exact=True)
     stop=page.get_by_role("button",name="Stop Learning")
     mute=page.locator(".mute-button").first
     fader=page.locator(".channel-fader").first
     original=mute.get_attribute("aria-pressed")
+    learn.click()
+    held={"pointerId":19,"pointerType":"touch","isPrimary":True,"button":0}
+    def held_event(kind):
+        page.evaluate("""([kind,init])=>document.querySelector('.mute-button').dispatchEvent(
+          new PointerEvent(kind,{...init,bubbles:true,cancelable:true}))""",[kind,held])
+    held_event("pointerdown")
+    stop.press("Enter")
+    held_event("pointerup")
+    held_event("click")
+    expect(mute).to_have_attribute("aria-pressed",original)
     learn.click()
     page.evaluate("previewHost.calls.length=0")
     fader.click()
@@ -74,7 +85,20 @@ with sync_playwright() as pw:
     page.evaluate("sendMidi(7,127)")
     expect(mute).to_have_attribute("aria-pressed","true")
     page.get_by_label("Mappings",exact=True).select_option(index=0)
+    decision=page.get_by_label("Decision point (%)",exact=True)
+    decision.fill("80")
+    decision.press("Tab")
+    page.evaluate("sendMidi(7,96)")
+    expect(mute).to_have_attribute("aria-pressed","false")
+    page.evaluate("sendMidi(7,103)")
+    expect(mute).to_have_attribute("aria-pressed","true")
     gain_row=page.locator("fieldset.midi-target").first
+    page.evaluate("previewHost.setChannelControls({gainLimit:true})")
+    expect(gain_row.get_by_label("End",exact=True)).to_have_attribute("max","0")
+    gain_row.get_by_label("Start",exact=True).fill("-12.345")
+    gain_row.get_by_label("Start",exact=True).press("Tab")
+    expect(gain_row.get_by_label("Start",exact=True)).to_have_value("-12.3")
+    page.evaluate("previewHost.setChannelControls({gainLimit:false})")
     gain_row.get_by_label("Start",exact=True).fill("0")
     gain_row.get_by_label("Start",exact=True).press("Tab")
     gain_row.get_by_label("End",exact=True).fill("-30")

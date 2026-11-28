@@ -1,7 +1,12 @@
 import { el } from "../ui/dom.mjs";
 import { t, getLanguage } from "../ui/i18n.mjs";
 import { describeOperation } from "../operations/catalog.mjs";
-import { defaultRange, sourceKey, targetKey } from "./mappings.mjs";
+import {
+  defaultRange,
+  effectiveRange,
+  sourceKey,
+  targetKey,
+} from "./mappings.mjs";
 
 export function mountMidiView({
   getProject,
@@ -92,7 +97,9 @@ export function mountMidiView({
     }));
   }
   function targetRow(key, target) {
-    const { ref, range } = target,
+    const { ref } = target,
+      bounds = defaultRange(ref, getState()),
+      range = effectiveRange(target.range, bounds),
       id = targetKey(ref);
     const row = el("fieldset", { class: "midi-target" }, [
       el("legend", { text: label(ref) }),
@@ -106,7 +113,6 @@ export function mountMidiView({
         ? []
         : [["decision", "Decision point (%)"]]),
     ]) {
-      const bounds = defaultRange(ref);
       const input = el("input", {
         type: "number",
         step: "any",
@@ -122,11 +128,14 @@ export function mountMidiView({
           return;
         }
         try {
+          const nextRange = effectiveRange(
+            { ...range, [field]: value },
+            bounds,
+          );
+          input.value = nextRange[field];
           editTargets(key, (targets) =>
             targets.map((v) =>
-              targetKey(v.ref) === id
-                ? { ...v, range: { ...v.range, [field]: value } }
-                : v,
+              targetKey(v.ref) === id ? { ...v, range: nextRange } : v,
             ),
           );
         } catch (e) {
@@ -169,6 +178,7 @@ export function mountMidiView({
     const names = active?.targets.map(({ ref }) => [
       label(ref),
       available(ref),
+      defaultRange(ref, getState()),
     ]);
     const stamp = JSON.stringify([
       getLanguage(),
@@ -335,7 +345,16 @@ export function mountMidiView({
     learn.back();
     render();
   };
+  const consumedPointers = new Set();
   function capture(event) {
+    if (event.type === "pointerdown") consumedPointers.delete(event.pointerId);
+    else if (consumedPointers.has(event.pointerId)) {
+      if (event.type === "click" || event.type === "pointercancel")
+        consumedPointers.delete(event.pointerId);
+      event.preventDefault();
+      event.stopImmediatePropagation();
+      return;
+    }
     if (learn.snapshot().mode !== "learning" || blocked()) return;
     const node = event.target.closest?.("[data-midi-kind]");
     if (
@@ -357,6 +376,7 @@ export function mountMidiView({
       return;
     event.preventDefault();
     event.stopImmediatePropagation();
+    if (event.type === "pointerdown") consumedPointers.add(event.pointerId);
     if (!["pointerdown", "click", "keydown"].includes(event.type)) return;
     let kind = node.dataset.midiKind;
     const channel = node.closest(".channel-strip")?.dataset.channel;
@@ -403,6 +423,7 @@ export function mountMidiView({
   for (const type of [
     "pointerdown",
     "pointerup",
+    "pointercancel",
     "click",
     "dblclick",
     "contextmenu",

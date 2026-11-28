@@ -5,6 +5,7 @@ export function createMidiPlayback({
   writeTarget,
   pressButton,
   isAvailable,
+  rangeFor = (target) => target.range,
   onError,
 }) {
   const ports = new Map(),
@@ -15,31 +16,46 @@ export function createMidiPlayback({
     if (!mapping) return;
     let port = ports.get(source.portId);
     if (!port) ports.set(source.portId, (port = new Map()));
-    let edges = port.get(key);
-    if (!edges) port.set(key, (edges = new Set()));
+    let bindings = port.get(key);
+    if (!bindings) port.set(key, (bindings = new Map()));
     const work = [];
-    for (const { ref, range } of mapping.targets) {
+    for (const target of mapping.targets) {
+      const { ref } = target,
+        range = rangeFor(target);
       const id = targetKey(ref),
         mapped = mapValue(range, value);
       if (!isAvailable(ref)) {
-        edges.delete(id);
+        bindings.delete(id);
         continue;
       }
+      let binding = bindings.get(id);
+      if (!binding) {
+        binding = { range: target.range, active: false };
+        bindings.set(id, binding);
+      }
+      const owned = () =>
+        ports.get(source.portId) === port &&
+        bindings.get(id) === binding &&
+        isAvailable(ref);
       if (range.type === "action") {
         if (!mapped) {
-          edges.delete(id);
+          binding.active = false;
           continue;
         }
-        if (edges.has(id)) continue;
-        edges.add(id);
+        if (binding.active) continue;
+        binding.active = true;
+        // Presses enter the executor in receipt order. Its scheduler owns overlapping macros.
+        work.push(
+          Promise.resolve()
+            .then(() => owned() && pressButton(ref.buttonId, owned))
+            .catch(onError),
+        );
+        continue;
       }
-      const owned = () => ports.get(source.portId) === port && isAvailable(ref);
       const next = (queues.get(id) || Promise.resolve())
         .then(() => {
           if (!owned()) return;
-          return range.type === "action"
-            ? pressButton(ref.buttonId, owned)
-            : writeTarget(ref, mapped, owned);
+          return writeTarget(ref, mapped, owned);
         })
         .catch(onError);
       queues.set(id, next);
@@ -53,6 +69,27 @@ export function createMidiPlayback({
   }
   return {
     receive,
+    refreshMappings() {
+      const mappings = new Map(
+        getMappings().map((m) => [sourceKey(m.source), m.targets]),
+      );
+      for (const port of ports.values())
+        for (const [source, bindings] of port) {
+          const current = new Map(
+            (mappings.get(source) || []).map((t) => [
+              targetKey(t.ref),
+              t.range,
+            ]),
+          );
+          for (const [id, binding] of bindings) {
+            if (
+              JSON.stringify(current.get(id)) !== JSON.stringify(binding.range)
+            )
+              bindings.delete(id);
+          }
+          if (!bindings.size) port.delete(source);
+        }
+    },
     forgetPort: (id) => ports.delete(id),
     reset() {
       ports.clear();

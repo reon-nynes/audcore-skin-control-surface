@@ -1,7 +1,13 @@
 import { createMidiInputs } from "./inputs.mjs";
 import { createMidiLearn } from "./learn.mjs";
 import { createMidiPlayback } from "./playback.mjs";
-import { operationFor, targetAvailable, sourceKey } from "./mappings.mjs";
+import {
+  operationFor,
+  targetAvailable,
+  sourceKey,
+  defaultRange,
+  effectiveRange,
+} from "./mappings.mjs";
 import { mountMidiView } from "./view.mjs";
 
 export function mountMidi({
@@ -20,6 +26,8 @@ export function mountMidi({
   const playback = createMidiPlayback({
     getMappings: () => getProject().midiMappings,
     isAvailable: (ref) => !blocked() && available(ref),
+    rangeFor: ({ ref, range }) =>
+      effectiveRange(range, defaultRange(ref, getState())),
     pressButton: (id) => executor.press(id),
     writeTarget: (ref, value, owned) =>
       actionHistory.runEdit((edit) => {
@@ -30,11 +38,7 @@ export function mountMidi({
       }),
     onError,
   });
-  function update(change) {
-    editProject(change);
-    playback.reset();
-  }
-  const learn = createMidiLearn({ getProject, getState, editProject: update });
+  const learn = createMidiLearn({ getProject, getState, editProject });
   const inputs = createMidiInputs({
     requestAccess: (options) => navigator.requestMIDIAccess(options),
     preferences: localStorage,
@@ -60,7 +64,7 @@ export function mountMidi({
   view = mountMidiView({
     getProject,
     getState,
-    editProject: update,
+    editProject,
     learn,
     inputs,
     getPorts: () => ports,
@@ -72,6 +76,7 @@ export function mountMidi({
   if (inputs.hasEnabled()) inputs.connect();
   return {
     ...view,
+    refreshMappings: playback.refreshMappings,
     reset() {
       playback.reset();
       learn.discard();

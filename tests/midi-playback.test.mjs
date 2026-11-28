@@ -8,6 +8,23 @@ const target = (kind, type) => ({
 });
 const mute = target("channel.mute", "switch"),
   key = target("surface.button", "action");
+test("a second learned press reaches the executor while the first timed macro is running", async () => {
+  const { promise, resolve } = Promise.withResolvers();
+  const presses = [];
+  const { send } = setup([key], {
+    pressButton: (id) => {
+      presses.push(id);
+      return promise;
+    },
+  });
+  const first = send("a", 127),
+    second = send("b", 127);
+  await new Promise((r) => setTimeout(r, 0));
+  const beforeFinish = presses.length;
+  resolve();
+  await Promise.all([first, second]);
+  assert.equal(beforeFinish, 2);
+});
 function setup(targets, options = {}) {
   const writes = [],
     presses = [];
@@ -29,6 +46,23 @@ function setup(targets, options = {}) {
     send: (id, value) => p.receive({ source: source(id), value }),
   };
 }
+test("an unrelated mapping edit preserves held buttons; deleting a binding cancels its queued write", async () => {
+  let mappings = [
+    { source: source("a"), targets: [key] },
+    { source: source("b"), targets: [mute] },
+  ];
+  const { p, send, presses, writes } = setup([], {
+    getMappings: () => mappings,
+  });
+  await send("a", 127);
+  const pending = send("b", 127);
+  mappings = [structuredClone(mappings[0])];
+  p.refreshMappings();
+  await pending;
+  await send("a", 127);
+  assert.deepEqual(presses, ["key"]);
+  assert.deepEqual(writes, []);
+});
 test("interleaved sources keep all switch writes in arrival order; triggers are independent", async () => {
   const actual = [];
   const { send, presses } = setup([mute, key], {

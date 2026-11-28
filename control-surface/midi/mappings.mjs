@@ -39,6 +39,24 @@ export function defaultRange(ref, state) {
   }
   return { type: "continuous", min: d.min, max, step };
 }
+export function effectiveRange(range, bounds) {
+  if (range.type !== "continuous") return range;
+  const snap = (value) => {
+    if (value <= bounds.min) return bounds.min;
+    if (value >= bounds.max) return bounds.max;
+    const steps = Math.round((value - bounds.min) / bounds.step);
+    return Math.min(
+      bounds.max,
+      Number((bounds.min + steps * bounds.step).toPrecision(12)),
+    );
+  };
+  return {
+    ...range,
+    min: snap(range.min),
+    max: snap(range.max),
+    step: bounds.step,
+  };
+}
 export function mapValue(range, value) {
   if (range.type !== "continuous") {
     const fraction =

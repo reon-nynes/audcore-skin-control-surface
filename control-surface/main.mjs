@@ -303,7 +303,9 @@ if (!host) {
       throw Error("Waiting for project storage");
     if (next === project) return;
     updateProject(next, (p) => p);
+    const mappingsChanged = JSON.stringify(project?.midiMappings) !== JSON.stringify(next.midiMappings);
     project = prepareEmbeddedProject(next);
+    if (mappingsChanged) midi?.refreshMappings();
     persist();
     schedule();
   };
