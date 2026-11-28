@@ -21,3 +21,17 @@ test("legacy projects acquire empty groups and group rows round trip with stable
     {...p,linkGroups:[{...g,on:[{...mute("A",true),kind:"channel.recording"}]}]}
   ]) assert.throws(()=>validateProject(invalid));
 });
+test("inverse merge preserves timing, members and last side and rejects stale proposals",()=>{
+  const p=project(), ab=links.createLinkGroup("A"), cd=links.createLinkGroup("C");
+  ab.members.push("B"); cd.members.push("D"); cd.off.push({...mute("C",false),delayMs:210}); cd.on.push(mute("C",true));
+  p.linkGroups=[ab,cd];
+  const proposal=links.planMemberAdd(p,ab.id,"C",{side:"on",operation:mute("C",false)});
+  assert.equal(proposal.orientation,"swap");
+  const next=links.applyMemberAdd(p,proposal,{});
+  assert.deepEqual(links.groupForChannel(next,"D").on,cd.off);
+  assert.deepEqual(next.linkGroups[0].members,["A","B","C","D"]);
+  assert.equal(p.linkGroups.length,2);
+  assert.throws(()=>links.applyMemberAdd(next,proposal,{}));
+  assert.deepEqual(links.removeMember(next,ab.id,"C").linkGroups[0].on,[]);
+  assert.equal(links.deleteGroup(next,ab.id).linkGroups.length,0);
+});
