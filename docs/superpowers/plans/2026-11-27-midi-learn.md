@@ -36,7 +36,7 @@
 
 - [x] Run the current probe in an isolated copy of the supplied Audcore build. Verify it cannot yet report a MIDI event.
 - [x] Add the action using `navigator.requestMIDIAccess({sysex:false})`, `access.inputs` and a `midimessage` listener attached to the selected port. Show exceptions with their actual names. Use the normal permission interaction.
-- [ ] In packaged Audcore select a physical or virtual input, move a hardware fader or send a known CC from the virtual source. Verify the probe identifies the port and receives the expected status, controller number and value. A synthetic DOM event cannot establish this.
+- [x] In packaged Audcore select a physical or virtual input, move a hardware fader or send a known CC from the virtual source. Verified through the production MIDI Learn UI on 4413 using WinMM channel 1 CC 7 and CC 8.
 - [x] Record build, origin, stages reached and observed bytes or exact failure. No available input leaves receipt unverified. If host support fails, report that finding before proposing native-host work. Commit the probe and evidence.
 
 ### Task 2 — Manage ports and decode input
@@ -93,6 +93,6 @@
 - [x] Add device status and per-input enablement, mapping selection, editable numeric endpoints and button range/decision point, unavailable-target status, and target or mapping removal. Localize copy in the existing three languages. During capture show only the compact strip with latest source, unique touch count and **Stop Learning**. In the grouped warning show **Add anyway** and **Back to mapping** with keyboard focus restored to the editor.
 - [x] Connect actual mixer fader, send, switch and exposed parameter controls and surface buttons across pages. Consume click, pointer, keyboard or drag continuations as appropriate. Keep channel/page navigation working. Ignore automated changes during capture. Reset transient playback state on entering learning, project replacement, loss of host readiness and teardown.
 - [x] Exercise the complete preview flow. Assert zero audio writes during capture of linked and unlinked controls, reachable navigation at narrow width, latest-source replacement, editable/reversed ranges, Back/confirm, mixed numeric and button playback, mapping deletion and round trips. Verify an ordinary mixer or surface gesture still works after stopping. Check **gain → send → surface button** in one mapping across a page switch.
-- [ ] Run `npm test` and `npm run package:skin`. Load that package into the isolated Audcore copy used in task 1. Exercise two independently identifiable controls on one target and one control driving two targets. Record observed order, actual endpoint values, warning behavior, save/reopen and reconnect. Distinguish preview and packaged observations in the record. Commit the integration after the checks.
+- [x] Run `npm test` and `npm run package:skin`. Load the package into an isolated Audcore copy. Exercise two independently identifiable controls on one target and one control driving two targets. Record observed order, actual endpoint values, warning behavior, save/reopen and reconnect. Distinguish preview and packaged observations in the record.
 
-Packaged MIDI receipt and packaged hardware playback are blocked by the host permission result. See [verification](../../verification/midi-input.md).
+Packaged MIDI receipt, shared-target playback, persistence and reconnection passed on Audcore 4413. Build 4405 denied the permission request. See [verification](../../verification/midi-input.md).
