@@ -40,6 +40,40 @@ document.querySelector("#storage").onclick = async () => {
   }
 };
 let stop;
+const portList = document.querySelector("#midi-port");
+const midiStatus = document.querySelector("#midi-status");
+let midiAccess, currentPort;
+async function closeInput() {
+  if (!currentPort) return;
+  const port = currentPort;
+  currentPort = undefined;
+  port.onmidimessage = null;
+  await port.close();
+}
+portList.onchange = async () => {
+  try {
+    await closeInput();
+    const port = midiAccess.inputs.get(portList.value);
+    if (!port) return;
+    await port.open();
+    currentPort = port;
+    midiStatus.textContent = `Open: ${port.name}. Waiting for a message.`;
+    port.onmidimessage = ({data}) => {
+      midiStatus.textContent = JSON.stringify({input:port.name, id:port.id, bytes:[...data]});
+    };
+  } catch (error) { midiStatus.textContent = String(error); }
+};
+document.querySelector("#check-midi").onclick = async () => {
+  midiStatus.textContent = `Secure context: ${isSecureContext}. MIDI API: ${typeof navigator.requestMIDIAccess}. Requesting access…`;
+  try {
+    await closeInput();
+    midiAccess = await navigator.requestMIDIAccess({sysex:false});
+    portList.replaceChildren(new Option("Choose input", ""));
+    for (const port of midiAccess.inputs.values()) portList.add(new Option(port.name, port.id));
+    midiStatus.textContent = `Access granted. Inputs: ${midiAccess.inputs.size}`;
+  } catch (error) { midiStatus.textContent += " " + String(error); }
+};
+window.addEventListener("pagehide", closeInput, {once:true});
 try {
   if (host.window.requiresStartup()) host.window.showUnderCover();
   let first;
