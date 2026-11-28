@@ -750,7 +750,7 @@ export function mountMixer(
       liveEdit
         ?.write(
           (edit) => s.replayable === false ? edit.sendValue(target,"level",db) : captureDirect({
-            kind:"send.level", channel:c.id, sendDiscriminator:s.discriminator, sendTarget:s.targetChannelId
+            kind:"send.level", channel:c.id, sendDiscriminator:s.discriminator, sendTarget:s.targetChannelId, value:db
           },()=>edit.sendValue(target,"level",db)),
           `send:${c.id}:${s.discriminator}`,
         )
@@ -1901,6 +1901,7 @@ export function mountMixer(
       frameHasLoudness = false;
       scheduleMeters();
     },
+    dispatchMixerOperation:send,
     getSelectedChannelId,
     clearSelection: () => selectTrack(null),
     dispose() {

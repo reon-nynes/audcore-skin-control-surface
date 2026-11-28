@@ -29,6 +29,7 @@ export function mountShell(
   root,
   {
     fileActions, getPage, selectPage, isEditing = () => false,
+    dispatchMixerOperation,
     getSelectedChannelId = () => null,
     projectCommands,
     getProject,
@@ -201,6 +202,10 @@ export function mountShell(
               checked: !c.hidden,
               onChange: (e) => {
                 const hidden = !e.target.checked;
+                if (dispatchMixerOperation) {
+                  safe(() => dispatchMixerOperation({kind:"channel.hidden",channel:c.id,value:hidden}));
+                  return;
+                }
                 safe(() =>
                   actionHistory.runEdit
                     ? actionHistory.runEdit((edit) =>

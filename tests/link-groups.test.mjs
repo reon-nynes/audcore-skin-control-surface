@@ -61,3 +61,28 @@ test("paint runs On On Off On as three ordered group activations and retains ord
   }
   assert.deepEqual(log,["on","direct","off","on"]);
 });
+test("duplicate transport rows require an explicit choice and preserve the incoming timing",()=>{
+  const p=project(), a=links.createLinkGroup("A"), b=links.createLinkGroup("B");
+  const op={id:"same",kind:"transport.playing",value:true};
+  a.on=[op]; b.on=[{...op,delayMs:200}]; p.linkGroups=[a,b];
+  const proposal=links.planMemberAdd(p,a.id,"B");
+  assert.throws(()=>links.applyMemberAdd(p,proposal));
+  const [conflict]=links.mergeConflicts(proposal,"same");
+  assert.throws(()=>links.applyMemberAdd(p,proposal,{orientation:"same"}));
+  const merged=links.applyMemberAdd(p,proposal,{orientation:"same",rows:{[conflict.key]:"incoming"}});
+  assert.equal(merged.linkGroups[0].on.length,1);
+  assert.equal(merged.linkGroups[0].on[0].delayMs,200);
+  validateProject(merged);
+});
+
+test("two-position phase and same-strip effect UUIDs match independently of slot order",()=>{
+ const group=links.createLinkGroup("A");
+ const fx=(instance,value)=>({id:crypto.randomUUID(),kind:"effect.bypass",channel:"A",instance,value});
+ const phase=value=>({...mute("A",false),kind:"channel.phase",value});
+ group.on=[fx("left",true),fx("right",false),phase(180)];group.off=[fx("left",false),fx("right",true),phase(0)];
+ assert.equal(links.matchLinkSide(group,phase(180),"phase"),"on");
+ assert.equal(links.matchLinkSide(group,phase(180),"continuous"),undefined);
+ assert.equal(links.matchLinkSide(group,fx("left",true),"switch"),"on");
+ assert.equal(links.matchLinkSide(group,fx("right",true),"switch"),"off");
+ assert.equal(links.matchLinkSide(group,fx("replacement",true),"switch"),undefined);
+});

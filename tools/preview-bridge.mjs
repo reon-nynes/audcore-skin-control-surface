@@ -6,6 +6,14 @@ export async function bootPreview() {
     listener,
     meterListener,
     meterOptions = null;
+  // Existing native projects can be previewed with ?nativeLinks. Start routine mixer QA unlinked.
+  if (!new URLSearchParams(location.search).has("nativeLinks")) {
+    raw.graph.link_groups = {};
+    for (const channel of [...raw.channels,...(raw.graph.chains ?? [])]) {
+      channel.mute_group = null;
+      channel.link_group = null;
+    }
+  }
   const calls = [],
     notifications = new Set();
   let past = [],

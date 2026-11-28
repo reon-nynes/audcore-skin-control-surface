@@ -563,6 +563,7 @@ if (!host) {
           (shellView = mountShell(document.querySelector("#toolbar"), {
             fileActions: files, getPage, selectPage, isEditing: () => editing,
             getSelectedChannelId: mixer.getSelectedChannelId,
+            dispatchMixerOperation:mixer.dispatchMixerOperation,
             projectCommands: commands,
             getProject,
             editProject,
