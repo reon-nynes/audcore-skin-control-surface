@@ -12,6 +12,7 @@ import { createActionHistory } from "./operations/history.mjs";
 import { createRecorder } from "./operations/recorder.mjs";
 import { getOperationDefinitions } from "./operations/catalog.mjs";
 import { reconcileMixer } from "./mixer/model.mjs";
+import {createMixerDispatcher} from "./mixer/link-dispatch.mjs";
 import { mountMixer } from "./mixer/view.mjs";
 import { mountShortcutHelp } from "./mixer/shortcut-help.mjs";
 import { mountPanel } from "./panel/view.mjs";
@@ -508,6 +509,9 @@ if (!host) {
           onError: showError,
           onOutsidePress: holdClickTarget,
           holdingClickTarget: () => !!outsidePress,
+          dispatchLink: createMixerDispatcher({getProject, activate: executor.activateLink,
+            capturing: recorder.isCapturingLink}),
+          captureDirect: recorder.captureDirect,
           onOpenLink: id => editorModel.openLink(id),
           onEditSpacer: (id, anchor) => shellView?.openSpacer(id, anchor),
           getGeneration: () => surfaceGeneration,

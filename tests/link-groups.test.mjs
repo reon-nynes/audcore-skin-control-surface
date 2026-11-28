@@ -48,3 +48,16 @@ test("only paired direct switches select a side",()=>{
   assert.equal(links.matchLinkSide(g,mute("A",false),"continuous"),undefined);
   g.off=[];assert.equal(links.matchLinkSide(g,mute("A",false),"switch"),undefined);
 });
+test("paint runs On On Off On as three ordered group activations and retains ordinary edits", async()=>{
+  const {createMixerDispatcher}=await import("../control-surface/mixer/link-dispatch.mjs");
+  const p=project(),g=links.createLinkGroup("A");p.linkGroups.push(g);
+  g.on=[mute("A",true)];g.off=[mute("A",false)];
+  const log=[];
+  const dispatch=createMixerDispatcher({getProject:()=>p,activate:(id,side)=>log.push(side),capturing:()=>false});
+  const stroke=new Map();
+  for(const [channel,value] of [["A",true],["A",true],["B",true],["A",false],["A",true]]) {
+    const result=dispatch(mute(channel,value),"switch",stroke);
+    if (!result) log.push("direct"); else await result.run();
+  }
+  assert.deepEqual(log,["on","direct","off","on"]);
+});

@@ -51,6 +51,8 @@ export function mountMixer(
     beginHistoryGesture,
     takeManual = () => {},
     onError = () => {},
+    dispatchLink = () => undefined,
+    captureDirect = (_op, run) => run(),
     onOpenLink = () => {},
     onEditSpacer = () => {},
     onOutsidePress = () => {},
@@ -225,8 +227,10 @@ export function mountMixer(
     }
   };
   const send = (op) => {
+    const group = dispatchLink(op,op.kind === "channel.phase" ? "phase" : "switch");
+    if (group) return safe(group.run);
     takeManual(op);
-    return safe(() => runHistoryEdit(edit => edit.operation({...op,id:"mixer"})));
+    return safe(() => captureDirect(op,() => runHistoryEdit(edit => edit.operation({...op,id:"mixer"}))));
   };
   const blockLinkedEdit = (event, channelId, field, effectId) => {
     if (!event.ctrlKey || !hasLinkedPeer(store.getState(), channelId, field, effectId)) return false;
@@ -331,20 +335,31 @@ export function mountMixer(
     apply,
     { offline = false, toggleOffline } = {},
   ) {
-    bypassDots.set(node, { ...target, apply, offline });
+    const operation = bypassed => target.send
+      ? {kind:"send.enabled",channel:target.channel,sendDiscriminator:target.discriminator,sendTarget:target.destination,value:!bypassed}
+      : {kind:"effect.bypass",channel:target.channel,instance:target.instance,value:bypassed};
+    const direct = (value,edit) => target.replayable === false ? apply(value,edit) :
+      captureDirect(operation(value),()=>apply(value,edit));
+    const route = (value,stroke) => target.replayable === false ? undefined : dispatchLink(operation(value),"switch",stroke);
+    bypassDots.set(node, { ...target, apply:direct, route, offline });
     node.onclick = (event) => {
       if (event.altKey && !target.send) {
         event.preventDefault();
         event.stopPropagation();
         if (toggleOffline)
-          safe(() => runHistoryEdit((edit) => toggleOffline(edit)));
+          safe(() => {
+            const op = {kind:"effect.offline",channel:target.channel,instance:target.instance,value:!offline};
+            const group = dispatchLink(op,"switch");
+            return group ? group.run() : captureDirect(op,()=>runHistoryEdit(edit=>toggleOffline(edit)));
+          });
         return;
       }
       if (offline) return;
       // Mouse clicks are handled on pointerdown/up. Keep keyboard and touch activation.
       if (!event.detail || ["touch", "pen"].includes(event.pointerType)) {
         if (!target.send && blockLinkedEdit(event, target.channel, "slots", target.instance)) return;
-        safe(() => runHistoryEdit((edit) => apply(!current, edit)));
+        const group = route(!current);
+        safe(() => group ? group.run() : runHistoryEdit(edit=>direct(!current,edit)));
       }
     };
     node.onpointerdown = (event) => {
@@ -410,15 +425,29 @@ export function mountMixer(
           render();
           return;
         }
-        safe(() =>
-          runHistoryEdit(async (edit) => {
-            for (const entry of seen.values()) {
-              if (!valid() || getGeneration() !== generation) return;
-              edit.check();
-              await entry.apply(value, edit);
-            }
-          }),
-        ).finally(() => {
+        safe(() => {
+          const stroke = new Map(), jobs = [];
+          let directBatch = [];
+          const flush = () => {
+            if (!directBatch.length) return;
+            const batch = directBatch;
+            directBatch = [];
+            jobs.push(runHistoryEdit(async edit => {
+              for (const entry of batch) {
+                if (!valid() || getGeneration() !== generation) return;
+                edit.check();
+                await entry.apply(value,edit);
+              }
+            }));
+          };
+          for (const entry of seen.values()) {
+            const group = entry.route(value,stroke);
+            if (group) { flush(); jobs.push(group.run()); }
+            else directBatch.push(entry);
+          }
+          flush();
+          return Promise.all(jobs);
+        }).finally(() => {
           // Let the host-state frame redraw instead of replacing the dots
           // immediately under the pointer and then replacing them again.
           paint = undefined;
@@ -720,7 +749,9 @@ export function mountMixer(
       takeManual({kind:"send.level",channel:c.id,sendDiscriminator:s.discriminator,sendTarget:s.targetChannelId});
       liveEdit
         ?.write(
-          (edit) => edit.sendValue(target, "level", db),
+          (edit) => s.replayable === false ? edit.sendValue(target,"level",db) : captureDirect({
+            kind:"send.level", channel:c.id, sendDiscriminator:s.discriminator, sendTarget:s.targetChannelId
+          },()=>edit.sendValue(target,"level",db)),
           `send:${c.id}:${s.discriminator}`,
         )
         ?.catch(() => {});
@@ -1329,7 +1360,7 @@ export function mountMixer(
         );
         bindBypass(
           enable,
-          { channel: c.id, id: `send:${s.discriminator}`, send: true },
+          { channel: c.id, id: `send:${s.discriminator}`, send: true, discriminator:s.discriminator, destination:s.targetChannelId, replayable:s.replayable },
           !s.enabled,
           (bypassed, edit) => {
             const current = store
@@ -1546,7 +1577,7 @@ export function mountMixer(
         takeManual(op);
         if (liveEdit)
           liveEdit
-            .write((edit) => edit.operation(op), `gain:${c.id}`)
+            .write((edit) => captureDirect(op,()=>edit.operation(op)), `gain:${c.id}`)
             ?.catch(() => {});
         else send(op);
       };
