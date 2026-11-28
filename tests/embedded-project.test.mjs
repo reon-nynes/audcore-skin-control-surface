@@ -233,3 +233,12 @@ test("a rebound document is not writable before its namespace has loaded", async
   await persistence.flush();
   persistence.dispose();
 });
+
+test("missing MIDI targets remain in embedded projects", async () => {
+  const store = embedded.createEmbeddedStore(nativeMemory());
+  const project = createProject({channels:new Map()});
+  project.midiMappings = [{source:{portId:"p",channel:1,family:"cc",number:7},
+    targets:[{ref:{kind:"surface.button",buttonId:"missing"},range:{type:"action",min:0,max:100,decision:50}}]}];
+  await store.save(project);
+  assert.deepEqual((await store.load()).midiMappings,project.midiMappings);
+});

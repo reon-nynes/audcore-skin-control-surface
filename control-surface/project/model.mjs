@@ -32,6 +32,7 @@ export function createProject(
     },
     buttons: [],
     linkGroups: [],
+    midiMappings: [],
     assets: {},
   };
 }

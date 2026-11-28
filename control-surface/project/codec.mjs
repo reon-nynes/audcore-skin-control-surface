@@ -1,4 +1,5 @@
 import {operationKey} from "../operations/identity.mjs";
+import {validateMappings} from "../midi/mappings.mjs";
 import {packButtons} from "../panel/layout.mjs";
 import { migratePages, buttonsOnPage } from "./pages.mjs";
 import { buttonIcons } from "../ui/button-icons.mjs";
@@ -80,6 +81,7 @@ export function validateOperation(op) {
     ), "Invalid operation origin");
 }
 export function validateProject(p) {
+  if (p?.midiMappings !== undefined) validateMappings(p.midiMappings,LIMITS.operations,validateOperation);
   require(p?.format === "audctl" &&
     [1, 2].includes(p.version), "Unsupported .audctl format or version");
   require(key(p.id) && text(p.name, 256), "Invalid project name or identity");
@@ -263,7 +265,8 @@ export function validateProject(p) {
 export function normalizeProject(p) {
   validateProject(p);
   const project = p.version === 1 ? validateProject(migratePages(p)) : p;
-  return project.linkGroups === undefined ? {...project, linkGroups: []} : project;
+  if (project.linkGroups !== undefined && project.midiMappings !== undefined) return project;
+  return {linkGroups:[], midiMappings:[], ...project};
 }
 export function parseProject(text) {
   require(typeof text === "string" &&
