@@ -419,6 +419,7 @@ if (!host) {
         });
         await actionHistory.restorePersisted();
         executor = createExecutor({
+          blocked: linksBlocked,
           adapter,
           store,
           getProject,
@@ -509,6 +510,7 @@ if (!host) {
           onError: showError,
           onOutsidePress: holdClickTarget,
           holdingClickTarget: () => !!outsidePress,
+          blocked: linksBlocked,
           dispatchLink: createMixerDispatcher({getProject, activate: executor.activateLink,
             capturing: recorder.isCapturingLink}),
           captureDirect: recorder.captureDirect,
@@ -600,7 +602,10 @@ if (!host) {
         await resources.add(
           store.subscribe(({ before, after, reason, error, hostEvent }) => {
             if (hasNativeMixerLinks(after) && !hasNativeMixerLinks(before)) {
+              surfaceGeneration++;
+              actionHistory.invalidatePending();
               executor.cancel("Native mixer links");
+              mixer.cancelGestures();
               editorModel.close();
             }
             const loudness = after.raw?.meterOptions?.loudness === true;

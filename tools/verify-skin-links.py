@@ -99,10 +99,21 @@ with sync_playwright() as playwright:
     expect(editor.locator(".operation-row")).to_have_count(count+1)
     editor.get_by_role("button",name="Stop recording").click()
     done()
+    # Hold a paint stroke while native mixer links appear. The release must not write a bypass.
+    dot=strip(a).locator(".effect-dot:not(.send-enable)").first
+    page.wait_for_timeout(200)
+    dot.evaluate('el=>el.scrollIntoView({block:"center",inline:"nearest"})')
+    hit=dot.bounding_box()
+    page.mouse.move(hit["x"]+hit["width"]/2,hit["y"]+hit["height"]/2)
+    calls_before=page.evaluate("previewHost.calls.filter(c=>c.method==='effect.setBypass').length")
+    page.mouse.down()
     # An incompatible hidden assignment blocks shortcuts until the next clean host snapshot.
     page.evaluate("""id=>{const channels=previewHost.getState().channels;const c=channels.find(x=>x.chain_uuid===id);
       c.hidden=true;c.mute_group='G';previewHost.patch({channels})}""",d)
     expect(warning).to_be_visible()
+    page.mouse.up()
+    page.wait_for_timeout(150)
+    assert page.evaluate("previewHost.calls.filter(c=>c.method==='effect.setBypass').length")==calls_before, "paint wrote after native link lock"
     page.evaluate("""id=>{const channels=previewHost.getState().channels;const c=channels.find(x=>x.chain_uuid===id);
       c.mute_group=null;c.recording_group='R';previewHost.patch({channels})}""",d)
     expect(warning).to_be_hidden()

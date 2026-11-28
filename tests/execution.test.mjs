@@ -131,3 +131,21 @@ test("reapplying an explicit group side executes rows without advancing the surf
   assert.equal(s.project().buttons[0].state,true);
   assert.equal(s.project().linkGroups[0].state,false);
 });
+test("cancel fences a host write waiting inside a history edit",async()=>{
+ const s=setup("toggle");
+ const p=s.project();p.linkGroups=[{...s.b,id:"group"}];
+ let release,entered;const pending=new Promise(r=>entered=r);let calls=0;
+ const ex=createExecutor({adapter:{capabilities:{}},store:{getState:()=>s.host,subscribe:()=>()=>{}},getProject:()=>p,commitProject(){},
+   actionHistory:{runEdit:run=>run({operation:async(op,owned)=>{entered();await new Promise(r=>release=r);if(owned())calls++;},project(){}})}});
+ const playing=ex.activateLink("group","on");await pending;ex.cancel("Native mixer links");release();
+ await assert.rejects(playing);assert.equal(calls,0);ex.dispose();
+});
+test("an older immediate activation cannot replace a newer timed latch",async()=>{
+ const s=setup("toggle"), group={...s.b,id:"group",off:s.b.off.map(row=>({...row,delayMs:25}))};
+ s.project().linkGroups.push(group);
+ let started,release;const entered=new Promise(resolve=>{started=resolve;});
+ s.execute(async op=>{if(op.value){started();await new Promise(resolve=>release=resolve);}});
+ const first=s.executor.activateLink(group.id,"on");await entered;
+ const second=s.executor.activateLink(group.id,"off");release();await Promise.all([first,second]);
+ assert.equal(s.project().linkGroups[0].state,false);
+});

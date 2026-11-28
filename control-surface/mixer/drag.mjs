@@ -418,6 +418,7 @@ export function createMixerDrag(
         node.setPointerCapture(pointerId);
       };
     },
+    cancel: () => cancel?.(),
     dispose() {
       cancel?.();
       cue.remove();

@@ -142,3 +142,12 @@ test("link setup from either channel edits the same toggle and canceling creatio
   assert.equal(model.getState().button.off[0].value,false);
   assert.throws(()=>model.addOperation({kind:"channel.recording",channel:b,value:true}));
 });
+test("absorbing an inverse group through its generated action preserves the generated partner",()=>{
+ let p=createProject(state);const model=createEditorModel({getProject:()=>p,editProject:f=>p=f(p),store:{getState:()=>state},recorder:{stop(){},isRecording:()=>false}});
+ const [a,b]=[...state.channels.keys()];
+ model.openLink(b);model.createGroup();model.addOperation({kind:"channel.mute",channel:b,value:true});
+ model.openLink(a);model.createGroup();model.addOperation({kind:"channel.mute",channel:b,value:false});
+ assert.equal(model.getState().button.on[0].origin,"generated");
+ model.selectList("off");model.editOperation(model.getState().button.off[0].id,false);
+ assert.equal(model.getState().button.on[0].value,true);
+});

@@ -51,6 +51,7 @@ export function mountMixer(
     beginHistoryGesture,
     takeManual = () => {},
     onError = () => {},
+    blocked = () => false,
     dispatchLink = () => undefined,
     captureDirect = (_op, run) => run(),
     onOpenLink = () => {},
@@ -227,6 +228,7 @@ export function mountMixer(
     }
   };
   const send = (op) => {
+    if (blocked()) return;
     const group = dispatchLink(op,op.kind === "channel.phase" ? "phase" : "switch");
     if (group) return safe(group.run);
     takeManual(op);
@@ -343,6 +345,7 @@ export function mountMixer(
     const route = (value,stroke) => target.replayable === false ? undefined : dispatchLink(operation(value),"switch",stroke);
     bypassDots.set(node, { ...target, apply:direct, route, offline });
     node.onclick = (event) => {
+      if (blocked()) return;
       if (event.altKey && !target.send) {
         event.preventDefault();
         event.stopPropagation();
@@ -364,7 +367,7 @@ export function mountMixer(
     };
     node.onpointerdown = (event) => {
       if (
-        event.pointerType !== "mouse" ||
+        blocked() || event.pointerType !== "mouse" ||
         event.button !== 0 ||
         event.altKey ||
         node.disabled ||
@@ -420,7 +423,7 @@ export function mountMixer(
       };
       const finish = (commit) => {
         listeners.abort();
-        if (!commit || !valid() || getGeneration() !== generation) {
+        if (!commit || blocked() || !valid() || getGeneration() !== generation) {
           paint = undefined;
           render();
           return;
@@ -1900,6 +1903,11 @@ export function mountMixer(
     invalidateLoudness() {
       frameHasLoudness = false;
       scheduleMeters();
+    },
+    cancelGestures() {
+      cancelSendEntry?.();
+      drag.cancel();
+      hide();
     },
     dispatchMixerOperation:send,
     getSelectedChannelId,

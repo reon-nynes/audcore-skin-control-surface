@@ -54,6 +54,10 @@ export function createEditorModel({
     const targetList = list, id = buttonId;
     const finish = choices => apply(p => {
       const next = applyMemberAdd(p,proposal,choices);
+      if (operation && proposal.incoming && proposal.incoming.id !== id) {
+        const absorbed = groupForChannel(next,channel)[targetList].find(row => operationKey(row) === operationKey(operation));
+        if (absorbed?.value === operation.value) return next;
+      }
       return operation ? authorOperation(next,{collection:"linkGroups", buttonId:id, list:targetList, operation,before,state:store.getState()}) : next;
     });
     if (proposal.incoming && proposal.incoming.id !== buttonId &&

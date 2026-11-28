@@ -16,6 +16,7 @@ export function createExecutor({
   actionHistory,
   now = () => performance.now(),
   wakeAfter,
+  blocked = () => false,
   onPlaybackChange = () => {},
   onError = () => {},
 }) {
@@ -23,6 +24,8 @@ export function createExecutor({
     generation = 0,
     cancelReason = "Canceled",
     disposed = false;
+  let activationSequence = 0;
+  const lastAccepted = new Map();
   const expected = new Map();
   const timed = new Set();
   const sameValue = (a, b) => Object.is(a, b) ||
@@ -36,7 +39,7 @@ export function createExecutor({
     const flight = { value: effective.value };
     expected.set(key, flight);
     try {
-      let guard = owned;
+      let guard = () => generation === ticket && !blocked() && owned();
       while (guard()) {
         const next = { ...effective, value: flight.value };
         if (edit) await edit.operation(next, guard, () => flight.manual !== undefined);
@@ -47,7 +50,7 @@ export function createExecutor({
         // An already dispatched write landed after a native manual move.
         flight.value = flight.manual;
         flight.manual = undefined;
-        guard = () => generation === ticket && store.getState().ready;
+        guard = () => generation === ticket && !blocked() && store.getState().ready;
       }
     } finally {
       if (expected.get(key) === flight) expected.delete(key);
@@ -66,6 +69,7 @@ export function createExecutor({
   });
   const cancel = (reason) => {
     generation++;
+    lastAccepted.clear();
     expected.clear();
     cancelReason = reason || "Canceled";
     scheduler.cancelAll(cancelReason);
@@ -84,6 +88,12 @@ export function createExecutor({
     }
   });
   function play(collection, buttonId, side) {
+      const sequence = ++activationSequence;
+      const accept = () => {
+        if (side !== undefined && (lastAccepted.get(buttonId) ?? 0) < sequence)
+          lastAccepted.set(buttonId,sequence);
+      };
+      const shouldLatch = () => side === undefined || lastAccepted.get(buttonId) === sequence;
       const desired = current => side === undefined ? !current.state : side === "on";
       const findOwner = project => project[collection]?.find(b => b.id === buttonId);
       const latch = (project, state) => ({
@@ -98,7 +108,7 @@ export function createExecutor({
         ticket = generation;
       const check = () => {
         if (
-          disposed ||
+          disposed || blocked() ||
           ticket !== generation ||
           getProject().id !== projectId ||
           store.getState().epoch !== epoch ||
@@ -128,8 +138,9 @@ export function createExecutor({
             resolveOperation(op, state);
             if (!supportsRamp(op, state)) op.durationMs = 0;
           }
+          accept();
           if (!scheduler.active) actionHistory?.startPlayback?.(scheduler.session);
-          if (button.type === "toggle") {
+          if (button.type === "toggle" && shouldLatch()) {
             const next = latch(project, desired(button));
             commitProject(next);
             actionHistory?.recordPlaybackProject(
@@ -185,6 +196,7 @@ export function createExecutor({
               throw Error(`Operation unavailable in this host: ${op.kind}`);
             resolveOperation(op, store.getState());
           }
+          accept();
           if (!edit) {
             await adapter.beginEdit?.();
             opened = true;
@@ -197,7 +209,7 @@ export function createExecutor({
             applied++;
           }
           check();
-          if (button.type === "toggle") {
+          if (button.type === "toggle" && shouldLatch()) {
             if (edit) edit.project(p => latch(p,nextState));
             else commitProject(latch(getProject(),nextState));
           }
