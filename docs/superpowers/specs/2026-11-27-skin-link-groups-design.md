@@ -1,6 +1,6 @@
 # Skin-owned mixer link groups
 
-Design for review, November 27, 2026
+Approved November 27, 2026. [Implementation plan](../plans/2026-11-27-skin-link-groups.md)
 
 ## Operator intent
 
