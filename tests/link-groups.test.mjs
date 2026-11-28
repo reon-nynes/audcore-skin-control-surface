@@ -42,3 +42,9 @@ test("native compatibility ignores recording groups and checks hidden mixer assi
   for(const field of ["link_group","mute_group"]) assert.equal(hasNativeMixerLinks(state({}, {[field]:"A1"})),true);
   assert.equal(hasNativeMixerLinks(state({A:{}},{})),true);
 });
+test("only paired direct switches select a side",()=>{
+  const g=links.createLinkGroup("A"); g.on=[mute("A",false)]; g.off=[mute("A",true)];
+  assert.equal(links.matchLinkSide(g,mute("A",true),"switch"),"off");
+  assert.equal(links.matchLinkSide(g,mute("A",false),"continuous"),undefined);
+  g.off=[];assert.equal(links.matchLinkSide(g,mute("A",false),"switch"),undefined);
+});

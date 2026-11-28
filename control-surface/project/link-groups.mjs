@@ -101,3 +101,16 @@ export function applyMemberAdd(project, proposal, choices = {}) {
   }
   return replaceGroup(deleteGroup(project,incoming.id),merged);
 }
+
+export function matchLinkSide(group, op, gestureKind) {
+  if (!group || !op.channel || op.kind === "channel.recording") return;
+  const phase = gestureKind === "phase" && op.kind === "channel.phase";
+  if (!phase && (gestureKind !== "switch" || typeof op.value !== "boolean")) return;
+  const target = operationKey(op);
+  const on = group.on.find(row => operationKey(row) === target);
+  const off = group.off.find(row => operationKey(row) === target);
+  if (!on || !off || on.value === off.value) return;
+  if (phase && ![on.value,off.value].every(value => value === 0 || value === 180)) return;
+  if (op.value === on.value) return "on";
+  if (op.value === off.value) return "off";
+}

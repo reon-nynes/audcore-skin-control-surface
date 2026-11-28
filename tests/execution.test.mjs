@@ -119,3 +119,15 @@ test("epoch changes cancel queued presses and prevent latch after an in-flight c
   assert.ok(results.every((r) => r.status === "rejected"));
   assert.equal(s.project().buttons[0].state, false);
 });
+test("reapplying an explicit group side executes rows without advancing the surface toggle",async()=>{
+  const s=setup("toggle");
+  const group={...s.b,id:"link",members:[s.c.id],state:true};
+  s.project().linkGroups.push(group);
+  await s.executor.activateLink(group.id,"on");
+  await s.executor.activateLink(group.id,"on");
+  await s.executor.press(s.b.id);
+  assert.deepEqual(s.calls.map(([value])=>value),[true,true,true]);
+  await s.executor.activateLink(group.id,"off");
+  assert.equal(s.project().buttons[0].state,true);
+  assert.equal(s.project().linkGroups[0].state,false);
+});

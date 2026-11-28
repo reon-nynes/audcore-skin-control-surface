@@ -83,11 +83,15 @@ export function createExecutor({
       }
     }
   });
-  return {
-    press(buttonId) {
+  function play(collection, buttonId, side) {
+      const desired = current => side === undefined ? !current.state : side === "on";
+      const findOwner = project => project[collection]?.find(b => b.id === buttonId);
+      const latch = (project, state) => ({
+        ...project, [collection]: project[collection].map(b => b.id === buttonId ? {...b,state} : b),
+      });
       const project = getProject(),
         button = structuredClone(
-          project.buttons.find((b) => b.id === buttonId),
+          findOwner(project),
         );
       const projectId = project.id,
         epoch = store.getState().epoch,
@@ -98,15 +102,16 @@ export function createExecutor({
           ticket !== generation ||
           getProject().id !== projectId ||
           store.getState().epoch !== epoch ||
-          !store.getState().ready
+          !store.getState().ready ||
+          (side !== undefined && !findOwner(getProject()))
         )
           throw Error(cancelReason);
       };
       const ops =
         button?.type === "toggle"
-          ? button.state
-            ? button.off
-            : button.on
+          ? desired(button)
+            ? button.on
+            : button.off
           : button?.actions;
       if (
         ops &&
@@ -125,12 +130,7 @@ export function createExecutor({
           }
           if (!scheduler.active) actionHistory?.startPlayback?.(scheduler.session);
           if (button.type === "toggle") {
-            const next = {
-              ...project,
-              buttons: project.buttons.map((b) =>
-                b.id === buttonId ? { ...b, state: !button.state } : b,
-              ),
-            };
+            const next = latch(project, desired(button));
             commitProject(next);
             actionHistory?.recordPlaybackProject(
               scheduler.session,
@@ -166,9 +166,9 @@ export function createExecutor({
         try {
           check();
           if (!button) throw Error("Button is missing");
-          const current = getProject().buttons.find((b) => b.id === buttonId);
+          const current = findOwner(getProject());
           if (!current) throw Error("Button is missing");
-          const nextState = !current.state;
+          const nextState = desired(current);
           const ops =
             button.type === "toggle"
               ? nextState
@@ -198,14 +198,8 @@ export function createExecutor({
           }
           check();
           if (button.type === "toggle") {
-            const latch = (project) => ({
-              ...project,
-              buttons: project.buttons.map((b) =>
-                b.id === buttonId ? { ...b, state: nextState } : b,
-              ),
-            });
-            if (edit) edit.project(latch);
-            else commitProject(latch(getProject()));
+            if (edit) edit.project(p => latch(p,nextState));
+            else commitProject(latch(getProject(),nextState));
           }
           return { applied, total };
         } catch (cause) {
@@ -235,6 +229,12 @@ export function createExecutor({
         : tail.catch(() => {}).then(() => run());
       tail = result;
       return result;
+  }
+  return {
+    press: id => play("buttons", id),
+    activateLink(id, side) {
+      if (!["on","off"].includes(side)) return Promise.reject(Error("Invalid link side"));
+      return play("linkGroups",id,side);
     },
     cancel,
     takeManual: (op) => scheduler.takeManual(operationKey(op)),
