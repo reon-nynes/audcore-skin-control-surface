@@ -22,7 +22,7 @@ export function renderLinkSetup(container, model, state, select, safe) {
     const available = [...state.channels.values()].filter(c=>!button.members.includes(c.id));
     if (available.length) {
       let channel = available[0].id;
-      container.append(el("div",{class:"field-row"},[
+      container.append(el("div",{class:"link-member-add"},[
         select(t("Channel"),available.map(c=>[c.id,c.name]),channel,id=>{channel=id;}),
         action("Add member",()=>model.addMember(channel))
       ]));
@@ -30,7 +30,7 @@ export function renderLinkSetup(container, model, state, select, safe) {
     return;
   }
   let orientation = merge.orientation ?? "same";
-  const choices = el("div");
+  const choices = el("div",{class:"link-merge-conflicts"});
   const rows = {};
   const conflicts = () => {
     choices.replaceChildren();
@@ -42,8 +42,14 @@ export function renderLinkSetup(container, model, state, select, safe) {
         select(label,[["current",t("Current group")+" · "+describe(conflict.current)],["incoming",t("Incoming group")+" · "+describe(conflict.incoming)]],"current",v=>{rows[conflict.key]=v;})));
     }
   };
-  container.append(el("p",{text:t("Merge groups")+" · "+merge.incoming.members.map(title).join(", ")}),
-    select(t("Align sides"),[["same",t("Same sides")],["swap",t("Swap sides")]],orientation,value=>{orientation=value;conflicts();}),choices,
-    action("Merge groups",()=>model.resolveMerge({orientation,rows})),action("Cancel",()=>model.resolveMerge(null)));
+  container.append(el("div",{class:"link-merge"},[
+    el("p",{class:"link-merge-summary",text:t("Merge groups")+" · "+merge.incoming.members.map(title).join(", ")}),
+    field(t("Align sides"),select(t("Align sides"),[["same",t("Same sides")],["swap",t("Swap sides")]],orientation,value=>{orientation=value;conflicts();})),
+    choices,
+    el("div",{class:"link-merge-actions"},[
+      action("Cancel",()=>model.resolveMerge(null)),
+      action("Merge groups",()=>model.resolveMerge({orientation,rows}))
+    ])
+  ]));
   conflicts();
 }

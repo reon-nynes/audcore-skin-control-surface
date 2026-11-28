@@ -543,7 +543,39 @@ button[aria-pressed="true"].selected {
   color: var(--warning);
 }
 
-#native-link-warning { color:var(--text); background:var(--panel,#303238); max-width:26rem; border:1px solid var(--border,#777); border-radius:8px; padding:1.3rem; }
-#native-link-warning::backdrop { background:rgb(0 0 0 / 55%); }
-#native-link-warning h2 { margin:0; font-size:1.15rem; }
+.popover-body .field-row > button {
+  flex: 1;
+}
+#native-link-warning {
+  width: min(360px, calc(100vw - 24px));
+  padding: 12px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid var(--border);
+  border-radius: 4px;
+  box-shadow: 0 8px 24px #0008;
+  font-size: 13px;
+  line-height: 1.4;
+}
+#native-link-warning::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+:root[data-theme="light"] #native-link-warning::backdrop {
+  background: rgb(0 0 0 / 32%);
+}
+#native-link-warning h2 {
+  margin: 0 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--text);
+}
+#native-link-warning p {
+  margin: 0 0 12px;
+  font-size: 12px;
+  color: var(--text);
+}
+#native-link-warning button {
+  display: block;
+  margin-left: auto;
+}
 

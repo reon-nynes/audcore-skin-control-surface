@@ -96,6 +96,8 @@
 }
 .panel-canvas {
   position: relative;
+  width: 100%;
+  height: 100%;
   min-width: 0;
   min-height: 0;
 }
@@ -103,6 +105,8 @@
   position: absolute;
   left: 0;
   top: 0;
+  width: 100%;
+  height: 100%;
   display: grid;
   gap: 6px;
   padding: 10px;
@@ -114,6 +118,7 @@
   position: relative;
   min-width: 0;
   min-height: 0;
+  overflow: hidden;
 }
 .button-grid.editing {
   background-image:
@@ -248,7 +253,9 @@
   top: 0;
 }
 .empty-add {
-  min-height: 60px;
+  min-height: 0;
+  max-height: 100%;
+  overflow: hidden;
   color: var(--muted);
   border: 1px dashed var(--border);
   background: none;
@@ -263,16 +270,39 @@
     justify-content: flex-start;
   }
 }
-
-.page-nav { display:flex; align-items:center; justify-content:center; gap:6px; height:24px; flex:none; min-width:0; }
-.page-nav button { height:21px; min-width:24px; padding:0 5px; line-height:1; }
-.page-nav span { font-size:11px; color:var(--muted); overflow:hidden; text-overflow:ellipsis; white-space:nowrap; }
-.panel-canvas,.button-grid { width:100%; height:100%; }
-.key-wrap { overflow:hidden; }
-.key-emoji { font-size:calc(20px * var(--button-content-scale,1)); line-height:1.2; }
-.empty-add { min-height:0; max-height:100%; overflow:hidden; }
-.surface-key:focus-visible { outline-offset:-3px; }
-
+.page-nav {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 6px;
+  border-bottom: 1px solid var(--border);
+  flex: none;
+  min-width: 0;
+}
+.page-nav button {
+  min-height: 0;
+  height: 22px;
+  min-width: 24px;
+  padding: 0 5px;
+  line-height: 1;
+}
+.page-nav span {
+  font-size: 11px;
+  color: var(--muted);
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.key-emoji {
+  font-size: calc(20px * var(--button-content-scale, 1));
+  line-height: 1.2;
+}
+.surface-key:focus-visible {
+  outline-offset: -3px;
+  box-shadow: inset 0 0 0 1px var(--surface);
+}
 .key-state {
   position: absolute;
   right: 7px;
@@ -287,6 +317,7 @@
   height: 7px;
   border-radius: 50%;
   background: var(--muted);
+  box-shadow: 0 0 0 1px var(--surface);
 }
 .key-state.on {
   color: var(--accent);
