@@ -35,3 +35,10 @@ test("inverse merge preserves timing, members and last side and rejects stale pr
   assert.deepEqual(links.removeMember(next,ab.id,"C").linkGroups[0].on,[]);
   assert.equal(links.deleteGroup(next,ab.id).linkGroups.length,0);
 });
+test("native compatibility ignores recording groups and checks hidden mixer assignments",async()=>{
+  const {hasNativeMixerLinks}=await import("../control-surface/host/adapter.mjs");
+  const state=(group,identity)=>({ready:true,raw:{graph:{link_groups:group,link_slots:{1:2}}},channels:new Map([["A",{hidden:true,identity}]])});
+  assert.equal(hasNativeMixerLinks(state({}, {recording_group:"R"})),false);
+  for(const field of ["link_group","mute_group"]) assert.equal(hasNativeMixerLinks(state({}, {[field]:"A1"})),true);
+  assert.equal(hasNativeMixerLinks(state({A:{}},{})),true);
+});

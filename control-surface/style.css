@@ -542,3 +542,8 @@ button[aria-pressed="true"].selected {
   border-color: var(--warning);
   color: var(--warning);
 }
+
+#native-link-warning { color:var(--text); background:var(--panel,#303238); max-width:26rem; border:1px solid var(--border,#777); border-radius:8px; padding:1.3rem; }
+#native-link-warning::backdrop { background:rgb(0 0 0 / 55%); }
+#native-link-warning h2 { margin:0; font-size:1.15rem; }
+

@@ -1,5 +1,5 @@
 import {addPage,firstFreeCell} from "./project/pages.mjs";
-import { createHostAdapter } from "./host/adapter.mjs";
+import { createHostAdapter, hasNativeMixerLinks } from "./host/adapter.mjs";
 import { createHostStore } from "./host/store.mjs";
 import { startSurface, createResourceScope } from "./host/startup.mjs";
 import {
@@ -64,6 +64,10 @@ if (!host) {
   const adapter = createHostAdapter(host),
     store = createHostStore(adapter, { onError: showError });
   adapter.currentState = () => store.getState();
+  const nativeWarning = document.querySelector("#native-link-warning");
+  const linksBlocked = () => hasNativeMixerLinks(store.getState());
+  nativeWarning.oncancel = event => event.preventDefault();
+  nativeWarning.querySelector("button").onclick = () => adapter.bridge.settings.open().catch(showError);
   let shellView,
     noticeView,
     documentPersistence,
@@ -140,7 +144,14 @@ if (!host) {
     document
       .querySelector("#app")
       .style.setProperty("--ui-scale", String(uiScale(scale)));
-    const locked = documentLoading || storageBlocked || !!commands?.busy;
+    const incompatible = linksBlocked();
+    if (incompatible) {
+      nativeWarning.querySelector("h2").textContent = t("Native mixer links");
+      nativeWarning.querySelector("p").textContent = t("Remove all mixer links in Audcore’s native interface to use this skin. You can keep recording groups.");
+      nativeWarning.querySelector("button").textContent = t("Audcore settings");
+      if (!nativeWarning.open) nativeWarning.showModal();
+    } else if (nativeWarning.open) nativeWarning.close();
+    const locked = incompatible || documentLoading || storageBlocked || !!commands?.busy;
     for (const id of ["panel", "editor", "mixer"])
       document.getElementById(id).inert = locked;
     for (const popup of document.querySelectorAll(".shell-popover"))
@@ -572,6 +583,7 @@ if (!host) {
         );
         await resources.add(
           mountShortcuts(document, {
+            blocked: linksBlocked,
             commands,
             adapter,
             actionHistory,
@@ -581,6 +593,10 @@ if (!host) {
         let meterSubscribed = false;
         await resources.add(
           store.subscribe(({ before, after, reason, error, hostEvent }) => {
+            if (hasNativeMixerLinks(after) && !hasNativeMixerLinks(before)) {
+              executor.cancel("Native mixer links");
+              editorModel.close();
+            }
             const loudness = after.raw?.meterOptions?.loudness === true;
             if (after.ready && loudness !== (before.raw?.meterOptions?.loudness === true)) {
               mixer.invalidateLoudness();

@@ -772,3 +772,9 @@ export function createHostAdapter(bridge) {
     },
   };
 }
+
+export function hasNativeMixerLinks(state) {
+  if (!state?.ready) return false;
+  if (Object.keys(state.raw?.graph?.link_groups ?? {}).length) return true;
+  return [...state.channels.values()].some(({identity}) => identity?.mute_group || identity?.link_group);
+}

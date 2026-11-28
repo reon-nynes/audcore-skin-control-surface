@@ -1,9 +1,9 @@
 export function mountShortcuts(
   root,
-  { commands, adapter, actionHistory = adapter.bridge.history, onError },
+  { commands, adapter, blocked = () => false, actionHistory = adapter.bridge.history, onError },
 ) {
   const keydown = (e) => {
-    if (e.isComposing || e.defaultPrevented || e.altKey) return;
+    if (blocked() || e.isComposing || e.defaultPrevented || e.altKey) return;
     const key = e.key.toLowerCase(),
       mod = e.ctrlKey || e.metaKey,
       typing =

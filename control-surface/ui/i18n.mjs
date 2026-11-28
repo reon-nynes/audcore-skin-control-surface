@@ -1,5 +1,7 @@
 // Host language owns interface copy. User names, button text and assets stay verbatim.
 const messages = {
+  "Native mixer links":["原生混音链接","ネイティブミキサーのリンク"],
+  "Remove all mixer links in Audcore’s native interface to use this skin. You can keep recording groups.":["请在 Audcore 原生界面中移除所有混音链接后再使用此皮肤。录音组可以保留。","Audcore の標準画面ですべてのミキサーリンクを解除してください。録音グループはそのまま使用できます。"],
   "Button emoji":["按钮表情","ボタンの絵文字"], "Button color":["按钮颜色","ボタンの色"],
   "Button options":["按钮选项","ボタンの設定"], "Reset color":["重置颜色","色をリセット"], "Saved icon":["已保存图标","保存済みアイコン"],
   "Pages":["页面","ページ"], "Page":["页面","ページ"], "Page {name}":["第 {name} 页","ページ {name}"],
