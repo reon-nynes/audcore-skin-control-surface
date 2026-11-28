@@ -31,6 +31,7 @@ export function createProject(
       floating: { x: 24, y: 24, width: 360, height: 400 },
     },
     buttons: [],
+    linkGroups: [],
     assets: {},
   };
 }

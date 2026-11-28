@@ -1,3 +1,4 @@
+import {operationKey} from "../operations/identity.mjs";
 import {packButtons} from "../panel/layout.mjs";
 import { migratePages, buttonsOnPage } from "./pages.mjs";
 import { buttonIcons } from "../ui/button-icons.mjs";
@@ -225,12 +226,44 @@ export function validateProject(p) {
         packButtons(buttons,panel.columns).rowCount<=panel.rows, "Buttons exceed page bounds");
     }
   }
+  const members = new Set();
+  const groupIds = new Set();
+  if (p.linkGroups !== undefined) {
+    require(Array.isArray(p.linkGroups), "Invalid link groups");
+    for (const group of p.linkGroups) {
+      require(key(group?.id) && !groupIds.has(group.id), "Invalid link group identity");
+      groupIds.add(group.id);
+      require(group.type === "toggle" && typeof group.state === "boolean" &&
+        typeof group.autoGenerateOpposite === "boolean", "Invalid link group state");
+      require(Array.isArray(group.members) && group.members.length, "Missing group members");
+      for (const member of group.members) {
+        require(key(member) && !members.has(member), "Invalid or overlapping group member");
+        members.add(member);
+      }
+      const rowIds = new Set();
+      for (const rows of [group.on,group.off]) {
+        require(Array.isArray(rows), "Missing link action list");
+        const targets = new Set();
+        for (const row of rows) {
+          validateOperation(row);
+          const target = operationKey(row);
+          require(!rowIds.has(row.id) && !targets.has(target), "Duplicate link action");
+          require(row.kind !== "channel.recording" &&
+            (row.kind === "transport.playing" || group.members.includes(row.channel)), "Invalid link target");
+          rowIds.add(row.id);
+          targets.add(target);
+          count++;
+        }
+      }
+    }
+  }
   require(count <= LIMITS.operations, "Too many operations");
   return p;
 }
 export function normalizeProject(p) {
   validateProject(p);
-  return p.version === 1 ? validateProject(migratePages(p)) : p;
+  const project = p.version === 1 ? validateProject(migratePages(p)) : p;
+  return project.linkGroups === undefined ? {...project, linkGroups: []} : project;
 }
 export function parseProject(text) {
   require(typeof text === "string" &&

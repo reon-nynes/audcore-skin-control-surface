@@ -43,7 +43,9 @@ function projectHistorySignature(project) {
   for (const [key, value] of Object.entries(project.mixer || {})) {
     if (!IGNORED_MIXER_FIELDS.has(key)) mixer[key] = value;
   }
-  return JSON.stringify(canonicalize({ ...project, panel, mixer }));
+  const snapshot = { ...project, panel, mixer };
+  if (!snapshot.linkGroups?.length) delete snapshot.linkGroups;
+  return JSON.stringify(canonicalize(snapshot));
 }
 
 function peerMatchesValue(peer, value) {

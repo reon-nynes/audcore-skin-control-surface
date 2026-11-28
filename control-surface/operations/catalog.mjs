@@ -1,3 +1,4 @@
+import {operationKey} from "./identity.mjs";
 import { validateOperation } from "../project/codec.mjs";
 import { t } from "../ui/i18n.mjs";
 const definitions = [
@@ -36,16 +37,7 @@ export function getOperationDefinitions(capabilities = {}) {
       (d.kind !== "effect.offline" || capabilities.effectOffline !== false),
   );
 }
-export function operationKey(op) {
-  return JSON.stringify([
-    op.kind,
-    op.channel ?? null,
-    op.instance ?? null,
-    op.sendTarget ?? null,
-    op.sendDiscriminator ?? null,
-    op.parameter ?? null,
-  ]);
-}
+export {operationKey} from "./identity.mjs";
 export function resolveOperation(op, state) {
   validateOperation(op);
   if (!state.ready) throw Error("Waiting for audcore state");
