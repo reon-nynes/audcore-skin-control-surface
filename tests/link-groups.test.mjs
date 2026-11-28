@@ -39,8 +39,8 @@ test("native compatibility ignores recording groups and checks hidden mixer assi
   const {hasNativeMixerLinks}=await import("../control-surface/host/adapter.mjs");
   const state=(group,identity)=>({ready:true,raw:{graph:{link_groups:group,link_slots:{1:2}}},channels:new Map([["A",{hidden:true,identity}]])});
   assert.equal(hasNativeMixerLinks(state({}, {recording_group:"R"})),false);
+  assert.equal(hasNativeMixerLinks(state({A2:{mute:true,gain:true,fx:true,slots:true,solo:true}}, {recording_group:"R"})),false);
   for(const field of ["link_group","mute_group"]) assert.equal(hasNativeMixerLinks(state({}, {[field]:"A1"})),true);
-  assert.equal(hasNativeMixerLinks(state({A:{}},{})),true);
 });
 test("only paired direct switches select a side",()=>{
   const g=links.createLinkGroup("A"); g.on=[mute("A",false)]; g.off=[mute("A",true)];

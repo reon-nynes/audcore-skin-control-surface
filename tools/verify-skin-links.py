@@ -17,7 +17,7 @@ with sync_playwright() as playwright:
     page.evaluate("""() => {
       const s=previewHost.getState();
       for(const c of s.channels){c.mute_group=null;c.link_group=null;c.recording_group='R';}
-      previewHost.patch({channels:s.channels,graph:{...s.graph,link_groups:{}}});
+      previewHost.patch({channels:s.channels,graph:{...s.graph,link_groups:{A2:{mute:true,gain:true,fx:true,slots:true,solo:true}}}});
     }""")
     expect(warning).to_be_hidden()
     page.goto(url)
