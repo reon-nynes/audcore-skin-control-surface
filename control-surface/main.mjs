@@ -20,6 +20,7 @@ import { createEditorModel } from "./editor/model.mjs";
 import { mountEditor } from "./editor/view.mjs";
 import { createNoticeState, mountNotices } from "./ui/notices.mjs";
 import { mountShell } from "./ui/shell.mjs";
+import {mountMidi} from "./midi/controller.mjs";
 import { createFileActions } from "./ui/files.mjs";
 import { el, iconButton, loadIcons } from "./ui/dom.mjs";
 import { setLanguage, getLanguage, t } from "./ui/i18n.mjs";
@@ -69,7 +70,7 @@ if (!host) {
   const linksBlocked = () => hasNativeMixerLinks(store.getState());
   nativeWarning.oncancel = event => event.preventDefault();
   nativeWarning.querySelector("button").onclick = () => adapter.bridge.settings.open().catch(showError);
-  let shellView,
+  let shellView, midi,
     noticeView,
     documentPersistence,
     commands,
@@ -180,6 +181,7 @@ if (!host) {
     }
   };
   const beginDocumentTransition = () => {
+    midi?.reset();
     documentLoading = true;
     activePageId = undefined;
     surfaceGeneration++;
@@ -207,6 +209,7 @@ if (!host) {
     schedule();
   };
   const loadNativeSurface = async () => {
+    midi?.reset();
     const binding = loadBinding;
     documentLoading = true;
     storageBlocked = false;
@@ -366,6 +369,7 @@ if (!host) {
               drainingHistory = false;
             }
             if (kind !== "save") {
+              midi?.reset();
               surfaceGeneration++;
               recorder?.stop();
               editorModel?.close();
@@ -460,6 +464,7 @@ if (!host) {
             updateProject(reconcileMixer(next, store.getState()), (p) => p),
           );
           surfaceGeneration++;
+          midi?.reset();
           editorModel.close();
           editing = false;
           executor.cancel("Surface replaced");
@@ -499,6 +504,9 @@ if (!host) {
           onError: showError,
         });
         views.push(noticeView);
+        midi = mountMidi({getProject,editProject,store,actionHistory,executor,onError:showError,
+          blocked:()=>closed || !store.getState().ready || linksBlocked() || documentLoading || storageBlocked || commands.busy});
+        views.push(midi);
         const mixer = mountMixer(document.querySelector("#mixer"), {
           store,
           getProject,
@@ -563,6 +571,7 @@ if (!host) {
         );
         views.push(
           (shellView = mountShell(document.querySelector("#toolbar"), {
+            onMidi: midi.open,
             fileActions: files, getPage, selectPage, isEditing: () => editing,
             getSelectedChannelId: mixer.getSelectedChannelId,
             dispatchMixerOperation:mixer.dispatchMixerOperation,
@@ -601,6 +610,7 @@ if (!host) {
         let meterSubscribed = false;
         await resources.add(
           store.subscribe(({ before, after, reason, error, hostEvent }) => {
+            if (!after.ready || (hasNativeMixerLinks(after) && !hasNativeMixerLinks(before))) midi.reset();
             if (hasNativeMixerLinks(after) && !hasNativeMixerLinks(before)) {
               surfaceGeneration++;
               actionHistory.invalidatePending();

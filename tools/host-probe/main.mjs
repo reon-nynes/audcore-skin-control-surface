@@ -60,6 +60,7 @@ portList.onchange = async () => {
     midiStatus.textContent = `Open: ${port.name}. Waiting for a message.`;
     port.onmidimessage = ({data}) => {
       midiStatus.textContent = JSON.stringify({input:port.name, id:port.id, bytes:[...data]});
+      port.onmidimessage = null;
     };
   } catch (error) { midiStatus.textContent = String(error); }
 };

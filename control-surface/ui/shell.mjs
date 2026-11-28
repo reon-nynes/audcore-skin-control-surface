@@ -29,7 +29,7 @@ export function mountShell(
   root,
   {
     fileActions, getPage, selectPage, isEditing = () => false,
-    dispatchMixerOperation,
+    dispatchMixerOperation, onMidi,
     getSelectedChannelId = () => null,
     projectCommands,
     getProject,
@@ -495,6 +495,8 @@ export function mountShell(
         },
         { "data-track-list": "" },
       ),
+      el("button", {class:"midi-toolbar",text:"MIDI","aria-label":"MIDI",
+        onClick:()=>{closeLayout(); onMidi?.();}}),
     ]);
     const readout = el(
       "div",

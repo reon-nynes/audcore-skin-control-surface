@@ -357,6 +357,7 @@ export function mountPanel(
         class: `surface-key${b.type === "toggle" && b.state ? " is-on" : ""}${b.display === "icon" && (b.emojiId || (b.icon && p.assets[b.icon])) ? " icon-only" : ""}`,
         title: b.text || t("Button"),
         "aria-label": b.text || t("Button"),
+        "data-midi-kind":"surface.button",
         "aria-pressed": b.type === "toggle" ? b.state : undefined,
         onClick: () => {
           if (isEditing()) onEditButton(b.id);

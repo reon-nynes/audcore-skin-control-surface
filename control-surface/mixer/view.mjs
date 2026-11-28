@@ -1080,6 +1080,7 @@ export function mountMixer(
             }),
             canToggleOffline = !!adapter.capabilities?.effectOffline,
             dot = el("button", {
+              "data-midi-kind":"effect.bypass",
               class: `effect-dot${effect.bypass ? " bypassed" : ""}`,
               title: t("{name} bypass", { name: effect.name }),
               "aria-label": t("{name} bypass", { name: effect.name }),
@@ -1127,6 +1128,7 @@ export function mountMixer(
             },
           );
           const name = el("button", {
+            "data-midi-kind":"effect.parameters",
             class: "effect-name",
             text: effect.name,
             title: delayWarn
@@ -1350,6 +1352,7 @@ export function mountMixer(
           "button",
           {
             class: `effect-dot send-enable${isSidechain ? " sidechain-send" : ""}${s.enabled ? "" : " bypassed"}`,
+            "data-midi-kind":s.replayable !== false ? "send.enabled" : undefined,
             title: t("{name} enabled", { name }),
             "aria-label": t("{name} enabled", { name }),
             "aria-pressed": s.enabled,
@@ -1413,6 +1416,7 @@ export function mountMixer(
           "button",
           {
             class: "send-level",
+            "data-midi-kind":s.replayable !== false ? "send.level" : undefined,
             title: t("Send level (dB)"),
             "aria-label": t("{name} send level (dB)", { name }),
           },
@@ -1502,6 +1506,7 @@ export function mountMixer(
       const fader = el("input", {
         type: "range",
         class: "channel-fader",
+        "data-midi-kind":"channel.gain",
         min: -60,
         max: controlsConfig.faderMaxDb,
         step: 0.1,
@@ -1660,6 +1665,7 @@ export function mountMixer(
               }),
             {
               class: `icon-button fx-bypass-button${!c.fxBypass ? " active" : ""}`,
+              "data-midi-kind":"channel.fxBypass",
               "aria-pressed": !c.fxBypass,
             },
           ),
@@ -1675,6 +1681,7 @@ export function mountMixer(
               send({ kind: "channel.solo", channel: c.id, value: !c.solo }),
             {
               class: `icon-button solo-button${c.solo ? " active" : ""}${c.soloSafe ? " solo-safe" : ""}`,
+              "data-midi-kind":"channel.solo",
               "aria-pressed": c.solo,
               onContextmenu: (e) => {
                 e.preventDefault();
@@ -1700,6 +1707,7 @@ export function mountMixer(
               }),
             {
               class: `icon-button phase-button${inverted ? " active" : ""}`,
+              "data-midi-kind":"channel.phase",
               "aria-pressed": inverted,
             },
           ),
@@ -1756,6 +1764,7 @@ export function mountMixer(
           "button",
           {
             class: `record-button${c.recording ? " active" : ""}${c.recordingStopping ? " stopping" : ""}`,
+            "data-midi-kind":"channel.recording",
             title: t("{name} recording", { name: c.name }),
             "aria-label": t("{name} recording", { name: c.name }),
             "aria-pressed": c.recording,
@@ -1803,6 +1812,7 @@ export function mountMixer(
             send({ kind: "channel.mute", channel: c.id, value: !c.muted }),
           {
             class: `mute-button${c.muted ? " muted" : ""}`,
+            "data-midi-kind":"channel.mute",
             "aria-pressed": c.muted,
           },
         ),
