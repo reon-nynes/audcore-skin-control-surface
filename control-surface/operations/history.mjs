@@ -17,7 +17,14 @@ const sameValue = (a, b) =>
     ? Math.abs(a - b) < 1e-4
     : a === b;
 
-const IGNORED_PANEL_FIELDS = new Set(["floating", "dockWidth", "mode", "visible"]);
+const IGNORED_PANEL_FIELDS = new Set([
+  "floating",
+  "dockWidth",
+  "mode",
+  "visible",
+  "activePageId",
+  "windows",
+]);
 const IGNORED_MIXER_FIELDS = new Set(["fxRatio", "lowerHeight"]);
 const HISTORY_STORAGE_KEY = "control-surface.history.v1";
 
@@ -796,6 +803,7 @@ export function createActionHistory({
     pendingDraftBefore,
     capturedGroup,
     persistDirty = false,
+    persistTimer = null,
     persistPromise = null;
 
   const writePersisted = async () => {
@@ -826,17 +834,28 @@ export function createActionHistory({
     }
   };
 
+  const startPersist = () => {
+    clearTimeout(persistTimer);
+    persistTimer = null;
+    if (!storage || disposed || !persistDirty || persistPromise) return;
+    persistPromise = Promise.resolve()
+      .then(writePersisted)
+      .finally(() => {
+        persistPromise = null;
+        if (persistDirty && !disposed) schedulePersist();
+      });
+  };
+
   const schedulePersist = () => {
     if (!storage || disposed) return;
     persistDirty = true;
-    if (!persistPromise) {
-      persistPromise = Promise.resolve()
-        .then(writePersisted)
-        .finally(() => {
-          persistPromise = null;
-          if (persistDirty && !disposed) schedulePersist();
-        });
+    if (persistPromise) return;
+    if (playbackActive()) {
+      if (!persistTimer)
+        persistTimer = setTimeout(startPersist, 120);
+      return;
     }
+    startPersist();
   };
 
   const getStatus = () => ({
@@ -1769,6 +1788,84 @@ export function createActionHistory({
     return true;
   }
 
+  const runUntracked = (work) =>
+    enqueue(async (check) => {
+      const beforeFp = fingerprint(store.getState());
+      const transaction = (active = {
+        untracked: true,
+        intervening: [],
+        project: { fields: [], channels: [], panel: [], mixer: [] },
+        pendingPeers: new Map(),
+      });
+      const edit = {
+        async operation(op, owned = () => true, takenOver) {
+          check();
+          const before = store.getState();
+          const effectiveOp = clampOperationValue(op, before);
+          const prior = readOperationValue(effectiveOp, before);
+          if (sameValue(prior, effectiveOp.value)) return;
+          const expectation = operationExpectation(
+            effectiveOp,
+            undefined,
+            transaction.pendingPeers,
+            !!takenOver,
+          );
+          expectation.takenOver = takenOver;
+          if (disabled) {
+            if (!owned()) throw Error("Playback control was superseded");
+            return adapter.execute(
+              effectiveOp,
+              resolveOperation(effectiveOp, store.getState()),
+            );
+          }
+          await observe(
+            expectation,
+            () => {
+              if (!owned()) throw Error("Playback control was superseded");
+              return adapter.execute(
+                effectiveOp,
+                resolveOperation(effectiveOp, store.getState()),
+              );
+            },
+            transaction,
+            check,
+          );
+        },
+      };
+      try {
+        return await work(edit);
+      } finally {
+        active = undefined;
+        const afterFp = fingerprint(store.getState());
+        if (beforeFp !== afterFp && !disabled) {
+          let changed = false;
+          const redoNative = groups
+            .slice(cursor)
+            .findIndex((g) => g.actions.some((a) => a.kind === "native"));
+          if (redoNative >= 0) {
+            groups.splice(cursor + redoNative);
+            changed = true;
+          }
+          let lastUndoNative = -1;
+          for (let i = cursor - 1; i >= 0; i--) {
+            if (groups[i].actions.some((a) => a.kind === "native")) {
+              lastUndoNative = i;
+              break;
+            }
+          }
+          if (lastUndoNative >= 0) {
+            groups.splice(0, lastUndoNative + 1);
+            cursor -= lastUndoNative + 1;
+            changed = true;
+          }
+          if (changed) {
+            schedulePersist();
+            notify();
+          }
+        }
+      }
+    });
+
   return {
     getStatus,
     invalidatePending,
@@ -1777,13 +1874,15 @@ export function createActionHistory({
     async idle() {
       gesture?.finish();
       await tail.catch(() => {});
+      if (persistDirty) startPersist();
       if (persistPromise) await persistPromise;
     },
     recordProject(before, after) {
       if (replaying) return;
       const skin = projectChange(before, after);
       if (!skin) return;
-      if (active?.playback)
+      if (active?.untracked) append({ actions: [{ kind: "skin", ...skin }] });
+      else if (active?.playback)
         active.intervening.push({ action: { kind: "skin", ...skin } });
       else if (active) mergeProject(active.project, skin);
       else append({ actions: [{ kind: "skin", ...skin }] });
@@ -1791,7 +1890,7 @@ export function createActionHistory({
     recordDerived(before, after) {
       const delta = projectChange(before, after);
       if (!delta) return;
-      if (active) {
+      if (active && !active.untracked) {
         mergeProject(active.project, delta);
       } else if (capturedGroup) {
         let skin = capturedGroup.actions.find((a) => a.kind === "skin");
@@ -1816,6 +1915,10 @@ export function createActionHistory({
     runPlaybackEdit(playback, work) {
       gesture?.finish();
       return transact(work, playback);
+    },
+    runUntracked(work) {
+      gesture?.finish();
+      return runUntracked(work);
     },
     runEdit(work) {
       gesture?.finish();
@@ -1843,6 +1946,8 @@ export function createActionHistory({
     },
     clear: () => bindDocument({}),
     dispose() {
+      clearTimeout(persistTimer);
+      persistTimer = null;
       if (persistDirty && storage) writePersisted();
       disposed = true;
       invalidatePending();

@@ -70,7 +70,10 @@ if (!host) {
   const linksBlocked = () => hasNativeMixerLinks(store.getState());
   nativeWarning.oncancel = event => event.preventDefault();
   nativeWarning.querySelector("button").onclick = () => adapter.bridge.settings.open().catch(showError);
-  let shellView, midi,
+  let shellView,
+    midi,
+    editorView,
+    linkEditorView,
     noticeView,
     documentPersistence,
     commands,
@@ -83,6 +86,7 @@ if (!host) {
     lastSnapshotRevision;
   let project,
     activePageId,
+    restoringUi = false,
     editing = false,
     transientMode = null,
     frame,
@@ -91,6 +95,7 @@ if (!host) {
     actionHistory,
     recorder,
     editorModel,
+    linkEditorModel,
     surfaceGeneration = 0;
   const views = [],
     recoveries = [],
@@ -116,10 +121,74 @@ if (!host) {
   }
   const getProject = () => project;
   const getPage = () => project.pages.find(p => p.id === activePageId) ?? project.pages[0];
-  const selectPage = id => {
+  const savePanelUi = (patch) => {
+    if (
+      documentLoading ||
+      storageBlocked ||
+      restoringUi ||
+      commands?.busy ||
+      !project
+    )
+      return;
+    const nextPanel = { ...project.panel, ...patch };
+    if (JSON.stringify(nextPanel) === JSON.stringify(project.panel)) return;
+    try {
+      commitProject({ ...project, panel: nextPanel });
+    } catch {
+      /* ignore transient storage-lock races on UI geometry saves */
+    }
+  };
+  const saveWindowState = (name, patch) => {
+    const prev = project?.panel?.windows?.[name] || {};
+    const merged = { ...prev, ...patch };
+    if (JSON.stringify(prev) === JSON.stringify(merged)) return;
+    savePanelUi({
+      windows: { ...(project.panel.windows || {}), [name]: merged },
+    });
+  };
+  const restoreSavedUiState = () => {
+    if (!project) return;
+    restoringUi = true;
+    try {
+      const savedPage = project.panel?.activePageId;
+      activePageId = project.pages.some((p) => p.id === savedPage)
+        ? savedPage
+        : project.pages[0]?.id;
+      editorView?.syncWindowState();
+      linkEditorView?.syncWindowState();
+      midi?.syncWindowState();
+      if (!linksBlocked()) {
+        const wins = project.panel?.windows;
+        if (
+          wins?.editor?.open &&
+          wins.editor.buttonId &&
+          project.buttons.some((b) => b.id === wins.editor.buttonId)
+        ) {
+          editorModel?.open(wins.editor.buttonId);
+        }
+        if (
+          wins?.link?.open &&
+          wins.link.channelId &&
+          store.getState().channels.has(wins.link.channelId)
+        ) {
+          linkEditorModel?.openLink(
+            wins.link.channelId,
+            wins.link.groupId ?? undefined,
+          );
+        }
+        if (wins?.midi?.open) {
+          midi?.open({ silent: true });
+        }
+      }
+    } finally {
+      restoringUi = false;
+    }
+  };
+  const selectPage = (id) => {
     if (id !== getPage().id) {
       activePageId = id;
       for (const view of views) view.pageChanged?.();
+      savePanelUi({ activePageId: id });
     }
     editorModel?.close();
     schedule();
@@ -140,6 +209,7 @@ if (!host) {
       ["mixer", "Mixer"],
       ["panel", "Scenario buttons"],
       ["editor", "Button editor"],
+      ["link-editor", "Link setup"],
     ])
       document.getElementById(id).setAttribute("aria-label", t(label));
     const scale = store.getState().raw?.appearance?.scale;
@@ -154,7 +224,7 @@ if (!host) {
       if (!nativeWarning.open) nativeWarning.showModal();
     } else if (nativeWarning.open) nativeWarning.close();
     const locked = incompatible || documentLoading || storageBlocked || !!commands?.busy;
-    for (const id of ["panel", "editor", "mixer"])
+    for (const id of ["panel", "editor", "link-editor", "mixer"])
       document.getElementById(id).inert = locked;
     for (const popup of document.querySelectorAll(".shell-popover"))
       popup.inert = locked;
@@ -187,6 +257,7 @@ if (!host) {
     surfaceGeneration++;
     recorder?.stop();
     editorModel?.close();
+    linkEditorModel?.close();
     executor?.cancel("Native project changed");
     actionHistory?.invalidatePending();
     const draft = documentPersistence.rebind();
@@ -202,7 +273,7 @@ if (!host) {
       recoveries.length = Math.min(5, recoveries.length);
     }
     workspace.classList.add("waiting");
-    for (const id of ["panel", "editor", "mixer"])
+    for (const id of ["panel", "editor", "link-editor", "mixer"])
       document.getElementById(id).inert = true;
     for (const popup of document.querySelectorAll(".shell-popover"))
       popup.inert = true;
@@ -216,6 +287,7 @@ if (!host) {
     const generation = ++surfaceGeneration;
     recorder?.stop();
     editorModel?.close();
+    linkEditorModel?.close();
     executor?.cancel("Native project changed");
     editing = false;
     schedule();
@@ -250,6 +322,7 @@ if (!host) {
           actionHistory?.bindDocument(binding);
           loadBinding = undefined;
         }
+        if (!storageBlocked) restoreSavedUiState();
         schedule();
       }
     }
@@ -375,6 +448,7 @@ if (!host) {
               surfaceGeneration++;
               recorder?.stop();
               editorModel?.close();
+              linkEditorModel?.close();
               executor?.cancel("Native project action");
             }
           },
@@ -383,7 +457,7 @@ if (!host) {
           },
           onBusy: (value) => {
             if (value) {
-              for (const id of ["panel", "editor", "mixer"])
+              for (const id of ["panel", "editor", "link-editor", "mixer"])
                 document.getElementById(id).inert = true;
               for (const popup of document.querySelectorAll(".shell-popover"))
                 popup.inert = true;
@@ -424,6 +498,7 @@ if (!host) {
             commitProject(reconcileMixer(next, store.getState())),
         });
         await actionHistory.restorePersisted();
+        let mixer;
         executor = createExecutor({
           blocked: linksBlocked,
           adapter,
@@ -432,6 +507,7 @@ if (!host) {
           commitProject,
           actionHistory,
           onPlaybackChange: schedule,
+          onPreview: (op) => mixer?.previewContinuous?.(op, op.value),
           onError: showError,
         });
         recorder = createRecorder({
@@ -450,7 +526,36 @@ if (!host) {
           editProject,
           store,
           recorder,
-          onChange: schedule,
+          onChange: () => {
+            const st = editorModel.getState();
+            saveWindowState("editor", {
+              open: Boolean(st.button),
+              buttonId: st.button?.id ?? null,
+            });
+            schedule();
+          },
+          onRecordingChange: (enabled) => {
+            transientMode =
+              enabled && project.panel.mode === "fullscreen"
+                ? "floating"
+                : null;
+            schedule();
+          },
+        });
+        linkEditorModel = createEditorModel({
+          getProject,
+          editProject,
+          store,
+          recorder,
+          onChange: () => {
+            const st = linkEditorModel.getState();
+            saveWindowState("link", {
+              open: Boolean(st.link && st.button),
+              channelId: st.linkChannelId ?? null,
+              groupId: (!st.draft && st.button?.id) || null,
+            });
+            schedule();
+          },
           onRecordingChange: (enabled) => {
             transientMode =
               enabled && project.panel.mode === "fullscreen"
@@ -466,8 +571,14 @@ if (!host) {
             updateProject(reconcileMixer(next, store.getState()), (p) => p),
           );
           surfaceGeneration++;
-          midi?.reset();
-          editorModel.close();
+          restoringUi = true;
+          try {
+            midi?.reset();
+            editorModel.close();
+            linkEditorModel.close();
+          } finally {
+            restoringUi = false;
+          }
           editing = false;
           executor.cancel("Surface replaced");
           actionHistory.invalidatePending();
@@ -480,36 +591,72 @@ if (!host) {
           documentPersistence.allowReplacement();
           commitProject(replacement);
           actionHistory.recordProject(previous, project);
+          restoreSavedUiState();
         };
         const files = createFileActions({
           getProject,
           replaceProject,
           getGeneration: () => surfaceGeneration,
         });
-        const onAddButton = () => {
-          const button = createButton("toggle", getPage().id);
-          let cell = firstFreeCell(project,button.pageId,button);
+        const onAddButton = (targetCell = null) => {
+          const currentPage = getPage();
+          const button = createButton("toggle", currentPage.id);
+          let cell =
+            targetCell &&
+            Number.isInteger(targetCell.row) &&
+            Number.isInteger(targetCell.column)
+              ? { row: targetCell.row, column: targetCell.column }
+              : firstFreeCell(project, button.pageId, button);
           let destination = project;
           if (!cell) {
-            destination = addPage(project);
+            destination = addPage(project, currentPage);
             button.pageId = destination.pages.at(-1).id;
-            cell = {row:0,column:0};
+            cell = { row: 0, column: 0 };
           }
-          Object.assign(button,cell);
-          editProject(() => ({ ...destination, buttons: [...destination.buttons, button] }));
+          Object.assign(button, cell);
+          editProject(() => ({
+            ...destination,
+            buttons: [...destination.buttons, button],
+          }));
           activePageId = button.pageId;
+          savePanelUi({ activePageId: button.pageId });
           editing = true;
           editorModel.open(button.id);
+          editorView?.bringToFront();
+        };
+        const onDeleteButton = (id) => {
+          if (editorModel.getState().buttonId === id) editorModel.close();
+          editProject((p) => ({
+            ...p,
+            buttons: p.buttons.filter((b) => b.id !== id),
+          }));
         };
         noticeView = mountNotices(document.querySelector("#notices"), {
           adapter,
           onError: showError,
         });
         views.push(noticeView);
-        midi = mountMidi({getProject,editProject,store,actionHistory,executor,onError:showError,
-          blocked:()=>closed || !store.getState().ready || linksBlocked() || documentLoading || storageBlocked || commands.busy});
+        midi = mountMidi({
+          getProject,
+          editProject,
+          store,
+          actionHistory,
+          executor,
+          onError: showError,
+          onContinuousPreview: (ref, value) =>
+            mixer?.previewContinuous?.(ref, value),
+          getWindowState: () => project?.panel?.windows?.midi ?? null,
+          onWindowChange: (patch) => saveWindowState("midi", patch),
+          blocked: () =>
+            closed ||
+            !store.getState().ready ||
+            linksBlocked() ||
+            documentLoading ||
+            storageBlocked ||
+            commands.busy,
+        });
         views.push(midi);
-        const mixer = mountMixer(document.querySelector("#mixer"), {
+        mixer = mountMixer(document.querySelector("#mixer"), {
           store,
           getProject,
           editProject,
@@ -524,7 +671,10 @@ if (!host) {
           dispatchLink: createMixerDispatcher({getProject, activate: executor.activateLink,
             capturing: recorder.isCapturingLink}),
           captureDirect: recorder.captureDirect,
-          onOpenLink: id => editorModel.openLink(id),
+          onOpenLink: (id) => {
+            linkEditorModel.openLink(id);
+            linkEditorView?.bringToFront();
+          },
           onEditSpacer: (id, anchor) => shellView?.openSpacer(id, anchor),
           getGeneration: () => surfaceGeneration,
         });
@@ -544,9 +694,16 @@ if (!host) {
             editProject,
             executor,
             adapter,
-            onEditButton: (id) => editorModel.open(id),
-            onAddButton, getPage, selectPage,
+            onEditButton: (id) => {
+              editorModel.open(id);
+              editorView?.bringToFront();
+            },
+            onAddButton,
+            onDeleteButton,
+            getPage,
+            selectPage,
             onLayout: () => shellView?.toggleLayout(),
+            getRecoveries: () => recoveries,
             onGeometryChange: () => shellView?.repositionPopover(),
             onError: showError,
             isEditing: () => editing && !recorder.isRecording(),
@@ -555,22 +712,27 @@ if (!host) {
             getGeneration: () => surfaceGeneration,
           }),
         );
-        views.push(
-          mountEditor(document.querySelector("#editor"), {
-            model: editorModel,
-            store,
-            catalog: getOperationDefinitions(adapter.capabilities),
-            onError: showError,
-            onMoved: selectPage,
-            onDelete: (id) => {
-              editorModel.close();
-              editProject((p) => ({
-                ...p,
-                buttons: p.buttons.filter((b) => b.id !== id),
-              }));
-            },
-          }),
-        );
+        editorView = mountEditor(document.querySelector("#editor"), {
+          model: editorModel,
+          store,
+          catalog: getOperationDefinitions(adapter.capabilities),
+          onError: showError,
+          onMoved: selectPage,
+          onDelete: onDeleteButton,
+          getWindowState: () => project?.panel?.windows?.editor ?? null,
+          onWindowChange: (patch) => saveWindowState("editor", patch),
+        });
+        views.push(editorView);
+        linkEditorView = mountEditor(document.querySelector("#link-editor"), {
+          model: linkEditorModel,
+          store,
+          catalog: getOperationDefinitions(adapter.capabilities),
+          onError: showError,
+          defaultOffset: { x: 80, y: 36 },
+          getWindowState: () => project?.panel?.windows?.link ?? null,
+          onWindowChange: (patch) => saveWindowState("link", patch),
+        });
+        views.push(linkEditorView);
         views.push(
           (shellView = mountShell(document.querySelector("#toolbar"), {
             onMidi: midi.open,
@@ -598,6 +760,7 @@ if (!host) {
           mountShortcutHelp(
             document.querySelector("#mixer"),
             document.querySelector("#shortcut-help"),
+            document.querySelector("#app"),
           ),
         );
         await resources.add(
@@ -619,6 +782,7 @@ if (!host) {
               executor.cancel("Native mixer links");
               mixer.cancelGestures();
               editorModel.close();
+              linkEditorModel.close();
             }
             const loudness = after.raw?.meterOptions?.loudness === true;
             if (after.ready && loudness !== (before.raw?.meterOptions?.loudness === true)) {
@@ -662,7 +826,10 @@ if (!host) {
                 checkAgain = true;
               } else if (boundary) {
                 syncEmbeddedDocument().catch(showError);
-              } else if (!checking && !documentLoading) reconcileCurrent(before);
+              } else if (!checking && !documentLoading) {
+                if (!(hostEvent?.type === "channel" && hostEvent.field === "gainDb"))
+                  reconcileCurrent(before);
+              }
             }
             schedule();
           }),
@@ -681,6 +848,7 @@ if (!host) {
         );
         meterSubscribed = true;
         await iconsReady;
+        if (!storageBlocked) restoreSavedUiState();
         persist();
         render();
         await document.fonts.ready;

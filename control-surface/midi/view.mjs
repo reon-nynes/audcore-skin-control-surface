@@ -1,12 +1,34 @@
-import { el } from "../ui/dom.mjs";
+import { el, icon, iconButton, surfaceScale } from "../ui/dom.mjs";
+import {
+  closeActiveDropdown,
+  createDropdown,
+  hasOpenDropdown,
+} from "../ui/dropdown.mjs";
 import { t, getLanguage } from "../ui/i18n.mjs";
-import { describeOperation } from "../operations/catalog.mjs";
+import { formatMidiNote } from "./inputs.mjs";
+import {
+  describeOperation,
+  getOperationDefinitions,
+  resolveOperation,
+} from "../operations/catalog.mjs";
 import {
   defaultRange,
   effectiveRange,
+  mapValue,
+  operationFor,
   sourceKey,
   targetKey,
 } from "./mappings.mjs";
+import {
+  bringFloatingToFront,
+  formatMaxTwoDecimals,
+  makeFloatingCornerResizers,
+} from "../editor/view.mjs";
+
+const MIN_MIDI_WIDTH = 620;
+const DEFAULT_MIDI_WIDTH = 740;
+const MIN_MIDI_HEIGHT = 300;
+const DEFAULT_MIDI_HEIGHT = 480;
 
 export function mountMidiView({
   getProject,
@@ -15,9 +37,14 @@ export function mountMidiView({
   learn,
   inputs,
   getPorts,
+  getLearnPortId = () => "",
+  setLearnPortId = () => {},
+  getLiveValue = () => undefined,
   available,
   onError,
   onLearn,
+  getWindowState = () => null,
+  onWindowChange = () => {},
   blocked,
 }) {
   const root = el("aside", {
@@ -33,13 +60,73 @@ export function mountMidiView({
   document.body.append(dialog);
   let opened = false,
     selected = "",
+    manualDraft = null,
     choices = [],
     signature,
-    lastMode;
+    lastMode,
+    position = { x: 24, y: 56 },
+    size = { width: DEFAULT_MIDI_WIDTH, height: DEFAULT_MIDI_HEIGHT },
+    dragging = false,
+    resizing = false,
+    adderKind = "channel.gain",
+    adderButtonId,
+    adderChannelId,
+    adderEffectId,
+    adderSendId,
+    adderParamId,
+    liveBadgeNode = null,
+    liveBadgeSource = null;
+
+  function applyLiveBadge(node, source, value) {
+    if (!node || !source) return;
+    if (source.family === "note") {
+      const pressed = typeof value === "number" && value > 0;
+      node.classList.add("is-note");
+      node.classList.toggle("pressed", pressed);
+      node.classList.toggle("active", pressed);
+      node.textContent = formatMidiNote(source.number) || "—";
+    } else {
+      node.classList.remove("is-note", "pressed");
+      node.classList.toggle("active", value !== undefined);
+      node.textContent = value !== undefined ? String(value) : "—";
+    }
+  }
+
+  function updateLiveMonitor() {
+    if (!opened || !liveBadgeNode || !liveBadgeSource) return;
+    applyLiveBadge(liveBadgeNode, liveBadgeSource, getLiveValue(liveBadgeSource));
+  }
+
+  const syncWindowState = () => {
+    const saved = getWindowState?.();
+    position = {
+      x: Number.isFinite(saved?.x) ? saved.x : 24,
+      y: Number.isFinite(saved?.y) ? saved.y : 56,
+    };
+    size = {
+      width: Number.isFinite(saved?.width) ? saved.width : DEFAULT_MIDI_WIDTH,
+      height: Number.isFinite(saved?.height) ? saved.height : DEFAULT_MIDI_HEIGHT,
+    };
+  };
+  const emitWindowState = () => {
+    onWindowChange({
+      x: Math.round(position.x),
+      y: Math.round(position.y),
+      width: Math.round(size.width),
+      height: Math.round(size.height),
+      open: opened,
+    });
+  };
+  syncWindowState();
+
   const listeners = new AbortController();
-  const button = (label, action) =>
+  const bringFront = () => bringFloatingToFront(root);
+  root.addEventListener("pointerdown", bringFront, true);
+
+  const button = (label, action, className) =>
     el("button", {
       type: "button",
+      class: className,
       text: t(label),
       onClick: () => {
         try {
@@ -51,6 +138,24 @@ export function mountMidiView({
         }
       },
     });
+
+  const iconAction = (glyph, label, action, className = "icon-button") =>
+    iconButton(
+      glyph,
+      t(label),
+      (e) => {
+        e.stopPropagation();
+        try {
+          action();
+          render();
+        } catch (error) {
+          onError(error);
+          render(true);
+        }
+      },
+      { class: className },
+    );
+
   function sourceName(s) {
     const ports = getPorts().inputs;
     const port = ports.find((p) => p.id === s.portId);
@@ -59,33 +164,107 @@ export function mountMidiView({
     const name = duplicateName
       ? port.name + " (" + port.id + ")"
       : port?.name || s.portId;
-    return t("{port} · Ch {channel} · {control} {number}", {
+    const base = t("{port} · Ch {channel} · {control} {number}", {
       port: name,
       channel: s.channel,
       control: s.family === "cc" ? "CC" : t("Note"),
       number: s.number,
     });
+    return s.family === "note"
+      ? `${base} (${t(s.trigger === "off" ? "Note Off" : "Note On")})`
+      : base;
   }
+
   const label = (ref) =>
     ref.kind === "surface.button"
       ? getProject().buttons.find((b) => b.id === ref.buttonId)?.text ||
         ref.buttonId
       : describeOperation(ref, getState());
-  const close = () => {
+
+  function buildTargetLabel(ref, className = "midi-target-name") {
+    const fullText = label(ref);
+    if (ref.kind === "surface.button") {
+      const btnText =
+        getProject().buttons.find((b) => b.id === ref.buttonId)?.text ||
+        ref.buttonId;
+      return el("span", { class: className, title: fullText }, [
+        el("span", { class: "action-track-pill midi-track-pill is-surface-btn" }, [
+          icon("surface"),
+          el("span", { class: "action-track-name", text: btnText }),
+        ]),
+      ]);
+    }
+    const state = getState();
+    const defs = getOperationDefinitions();
+    const def = defs.find((d) => d.kind === ref.kind);
+    const ch = ref.channel ? state.channels.get(ref.channel) : null;
+    const fx = ch?.effects.find((e) => e.instance === ref.instance);
+    const send = ch?.sends.find(
+      (s) => s.discriminator === ref.sendDiscriminator,
+    );
+    const dest = send && state.channels.get(send.targetChannelId);
+    const paramParts = [
+      fx?.name || (ref.instance ? t("Missing effect") : null),
+      ref.kind === "effect.primary"
+        ? fx?.primaries.find((p) => p.id === ref.parameter)?.name ||
+          t("Parameter {id}", { id: ref.parameter })
+        : null,
+      send ? dest?.name || send.targetChannelId : null,
+      def ? t(def.label) : ref.kind,
+    ].filter(Boolean);
+    const trackName = ch?.name || t("Missing channel");
+    const pill = el("span", { class: "action-track-pill midi-track-pill" }, [
+      ch?.icon
+        ? el("span", {
+            class: "action-track-icon",
+            text: ch.icon,
+            "aria-hidden": "true",
+          })
+        : null,
+      el("span", { class: "action-track-name", text: trackName }),
+    ]);
+    if (ch?.displayColor) {
+      pill.style.setProperty("--track-color", ch.displayColor);
+    }
+    return el("span", { class: className, title: fullText }, [
+      pill,
+      el("span", {
+        class: "action-param-text",
+        text: paramParts.join(" · "),
+      }),
+    ]);
+  }
+
+  const close = ({ silent = false } = {}) => {
+    const wasOpen = opened;
     opened = false;
     selected = "";
+    manualDraft = null;
     choices = [];
+    closeActiveDropdown();
+    onLearn(false);
     learn.discard();
     root.hidden = true;
     if (dialog.open) dialog.close();
     signature = undefined;
+    if (wasOpen && !silent) emitWindowState();
   };
+
   function stop() {
+    const before = learn.snapshot();
     learn.stop();
+    const after = learn.snapshot();
     choices = [];
-    const s = learn.snapshot().source;
-    if (s) selected = sourceKey(s);
+    const saved = after.mode === "idle" && after.source ? after.source : null;
+    if (after.mode !== "warning") {
+      onLearn(false, saved || (before.targets.length ? before.source : null));
+    }
+    if (saved) {
+      selected = sourceKey(saved);
+      manualDraft = null;
+    }
   }
+
   function editTargets(key, change) {
     editProject((p) => ({
       ...p,
@@ -96,76 +275,583 @@ export function mountMidiView({
       }),
     }));
   }
+
+  function updateMappingSource(oldKey, nextSource) {
+    const nextKey = sourceKey(nextSource);
+    if (manualDraft) {
+      manualDraft = { ...manualDraft, source: nextSource };
+      render(true);
+      return;
+    }
+    if (nextKey === oldKey) return;
+    const existing = getProject().midiMappings;
+    if (existing.some((m) => sourceKey(m.source) === nextKey)) {
+      onError(t("Source already mapped"));
+      render(true);
+      return;
+    }
+    editProject((p) => ({
+      ...p,
+      midiMappings: p.midiMappings.map((m) =>
+        sourceKey(m.source) === oldKey ? { ...m, source: nextSource } : m,
+      ),
+    }));
+    selected = nextKey;
+    render(true);
+  }
+
+  function startManualMapping() {
+    const ports = getPorts().inputs;
+    const defaultPort =
+      ports.find((p) => p.enabled)?.id || ports[0]?.id || "midi-1";
+    const existingKeys = new Set(
+      getProject().midiMappings.map((m) => sourceKey(m.source)),
+    );
+    let number = 0;
+    while (
+      number < 127 &&
+      existingKeys.has(
+        sourceKey({ portId: defaultPort, channel: 1, family: "cc", number }),
+      )
+    )
+      number++;
+    manualDraft = {
+      source: { portId: defaultPort, channel: 1, family: "cc", number },
+    };
+    selected = "__manual_draft__";
+    render(true);
+  }
+
+  function applyBox() {
+    const parent = root.parentElement;
+    if (!parent) return;
+    const vw = parent.clientWidth,
+      vh = parent.clientHeight;
+    const minW = Math.min(MIN_MIDI_WIDTH, Math.max(240, vw - 12));
+    const width = Math.max(minW, Math.min(size.width, vw - 12));
+    const x = Math.max(6, Math.min(position.x, vw - width - 6));
+    const y = Math.max(6, Math.min(position.y, vh - 100));
+    const maxH = Math.max(160, vh - y - 8);
+    root.style.left = `${x}px`;
+    root.style.top = `${y}px`;
+    root.style.width = `${width}px`;
+    root.style.maxHeight = `${maxH}px`;
+    if (size.height !== null) {
+      root.style.height = `${Math.max(Math.min(MIN_MIDI_HEIGHT, maxH), Math.min(size.height, maxH))}px`;
+    } else {
+      root.style.height = "";
+    }
+  }
+
+  function clearBox() {
+    root.style.left = "";
+    root.style.top = "";
+    root.style.width = "";
+    root.style.height = "";
+    root.style.maxHeight = "";
+  }
+
+  function makeResizeHandles() {
+    return makeFloatingCornerResizers(root, {
+      getBounds: () =>
+        root.parentElement
+          ? {
+              width: root.parentElement.clientWidth,
+              height: root.parentElement.clientHeight,
+            }
+          : null,
+      getMin: (parent) => ({
+        minW: Math.min(MIN_MIDI_WIDTH, Math.max(240, parent.width - 12)),
+        minH: Math.min(MIN_MIDI_HEIGHT, Math.max(160, parent.height - 14)),
+      }),
+      onFocus: bringFront,
+      onStart: () => {
+        resizing = true;
+      },
+      onResize: ({ x, y, width, height }) => {
+        position = { x, y };
+        size = { width, height };
+        applyBox();
+      },
+      onEnd: () => {
+        resizing = false;
+        emitWindowState();
+      },
+      margin: 6,
+    });
+  }
+
+  function buildSourceBar(source, oldKey, ports) {
+    const portOptions = ports.inputs.map((p) => [p.id, p.name]);
+    if (!portOptions.some(([id]) => id === source.portId)) {
+      portOptions.unshift([source.portId, source.portId]);
+    }
+    const portSel = createDropdown({
+      label: t("Device"),
+      title: t("Device"),
+      className: "midi-src-port",
+      options: portOptions,
+      value: source.portId,
+      onChange: (v) => updateMappingSource(oldKey, { ...source, portId: v }),
+    });
+
+    const chSel = createDropdown({
+      label: t("MIDI channel"),
+      title: t("MIDI channel"),
+      className: "midi-src-ch",
+      options: Array.from({ length: 16 }, (_, i) => [
+        String(i + 1),
+        `Ch ${i + 1}`,
+      ]),
+      value: String(source.channel),
+      onChange: (v) =>
+        updateMappingSource(oldKey, { ...source, channel: Number(v) }),
+    });
+
+    const famSel = createDropdown({
+      label: t("Type"),
+      title: t("Type"),
+      className: "midi-src-fam",
+      options: [
+        ["cc", "CC"],
+        ["note", t("Note")],
+      ],
+      value: source.family,
+      onChange: (family) => {
+        const next = { ...source, family };
+        if (family !== "note") delete next.trigger;
+        updateMappingSource(oldKey, next);
+      },
+    });
+
+    const numInput = el("input", {
+      class: "midi-src-num",
+      type: "number",
+      min: 0,
+      max: 127,
+      step: 1,
+      value: source.number,
+      title: t("Number"),
+      "aria-label": t("Number"),
+    });
+    numInput.onchange = () => {
+      const n = Math.round(numInput.valueAsNumber);
+      if (!Number.isInteger(n) || n < 0 || n > 127) {
+        numInput.value = String(source.number);
+        return;
+      }
+      numInput.value = String(n);
+      updateMappingSource(oldKey, { ...source, number: n });
+    };
+
+    let trigSel = null;
+    if (source.family === "note") {
+      trigSel = createDropdown({
+        label: t("Note trigger"),
+        title: t("Note trigger"),
+        className: "midi-src-trig",
+        options: [
+          ["on", t("Note On")],
+          ["off", t("Note Off")],
+        ],
+        value: source.trigger === "off" ? "off" : "on",
+        onChange: (v) => {
+          const next = { ...source };
+          if (v === "off") next.trigger = "off";
+          else delete next.trigger;
+          updateMappingSource(oldKey, next);
+        },
+      });
+    }
+
+    const liveBadge = el("span", {
+      class: "midi-live-value",
+      "aria-live": "polite",
+    });
+    liveBadgeNode = liveBadge;
+    liveBadgeSource = source;
+    applyLiveBadge(liveBadge, source, getLiveValue(source));
+
+    return el("div", { class: "midi-source-bar" }, [
+      el("span", { class: "midi-source-label", text: t("Source") }),
+      portSel,
+      chSel,
+      famSel,
+      numInput,
+      trigSel,
+      liveBadge,
+    ]);
+  }
+
   function targetRow(key, target) {
     const { ref } = target,
       bounds = defaultRange(ref, getState()),
       range = effectiveRange(target.range, bounds),
-      id = targetKey(ref);
-    const row = el("fieldset", { class: "midi-target" }, [
-      el("legend", { text: label(ref) }),
-    ]);
-    if (!available(ref))
-      row.append(el("span", { class: "midi-state", text: t("Unavailable") }));
-    for (const [field, name] of [
-      ["min", "Start"],
-      ["max", "End"],
-      ...(range.type === "continuous"
-        ? []
-        : [["decision", "Decision point (%)"]]),
-    ]) {
-      const input = el("input", {
+      id = targetKey(ref),
+      targetName = label(ref);
+
+    const fields = el("div", { class: "midi-target-fields" });
+    if (range.type === "continuous") {
+      // Linear mapping endpoints: Start can be higher than End for reversed control.
+      for (const [field, name] of [
+        ["min", "Start"],
+        ["max", "End"],
+      ]) {
+        const ariaLabel = t(name);
+        const input = el("input", {
+          type: "number",
+          step: "any",
+          min: bounds.min,
+          max: bounds.max,
+          value: formatMaxTwoDecimals(range[field]),
+          "aria-label": ariaLabel,
+          title: ariaLabel,
+        });
+        input.onchange = () => {
+          const raw = input.valueAsNumber;
+          if (!input.value || !input.checkValidity() || !Number.isFinite(raw)) {
+            input.value = String(formatMaxTwoDecimals(range[field]));
+            return;
+          }
+          const value = formatMaxTwoDecimals(raw);
+          try {
+            const nextRange = effectiveRange(
+              { ...range, [field]: value },
+              bounds,
+            );
+            input.value = String(formatMaxTwoDecimals(nextRange[field]));
+            editTargets(key, (targets) =>
+              targets.map((v) =>
+                targetKey(v.ref) === id ? { ...v, range: nextRange } : v,
+              ),
+            );
+          } catch (e) {
+            onError(e);
+            input.value = String(formatMaxTwoDecimals(range[field]));
+          }
+          render();
+        };
+        fields.append(
+          el("label", { class: "midi-range-field", title: ariaLabel }, [
+            el("span", { text: ariaLabel }),
+            input,
+          ]),
+        );
+      }
+    } else {
+      // Switch / Action targets: just Decision point (%) + Reversed checkbox (no Start%/End%).
+      const isReversed = range.min > range.max;
+      const thresholdPct = formatMaxTwoDecimals(
+        Math.max(
+          0,
+          Math.min(
+            100,
+            range.min + (range.decision / 100) * (range.max - range.min),
+          ),
+        ),
+      );
+      const applySwitch = (nextThreshold, nextReversed) => {
+        const clamped = formatMaxTwoDecimals(
+          Math.max(0, Math.min(100, nextThreshold)),
+        );
+        const nextRange = {
+          ...range,
+          min: nextReversed ? 100 : 0,
+          max: nextReversed ? 0 : 100,
+          decision: nextReversed ? formatMaxTwoDecimals(100 - clamped) : clamped,
+        };
+        editTargets(key, (targets) =>
+          targets.map((v) =>
+            targetKey(v.ref) === id ? { ...v, range: nextRange } : v,
+          ),
+        );
+      };
+      const threshLabel = t("Decision point (%)");
+      const threshInput = el("input", {
         type: "number",
         step: "any",
-        min: field === "decision" ? 0 : bounds.min,
-        max: field === "decision" ? 100 : bounds.max,
-        value: range[field],
-        "aria-label": t(name),
+        min: 0,
+        max: 100,
+        value: thresholdPct,
+        "aria-label": threshLabel,
+        title: threshLabel,
       });
-      input.onchange = () => {
-        const value = input.valueAsNumber;
-        if (!input.value || !input.checkValidity() || !Number.isFinite(value)) {
-          input.value = range[field];
+      threshInput.onchange = () => {
+        const raw = threshInput.valueAsNumber;
+        if (
+          !threshInput.value ||
+          !threshInput.checkValidity() ||
+          !Number.isFinite(raw)
+        ) {
+          threshInput.value = String(thresholdPct);
           return;
         }
         try {
-          const nextRange = effectiveRange(
-            { ...range, [field]: value },
-            bounds,
-          );
-          input.value = nextRange[field];
-          editTargets(key, (targets) =>
-            targets.map((v) =>
-              targetKey(v.ref) === id ? { ...v, range: nextRange } : v,
-            ),
-          );
+          applySwitch(raw, isReversed);
         } catch (e) {
           onError(e);
-          input.value = range[field];
+          threshInput.value = String(thresholdPct);
         }
         render();
       };
-      row.append(
-        el("label", {}, [
-          t(
-            range.type !== "continuous" && field !== "decision"
-              ? name + " (%)"
-              : name,
-          ),
-          input,
+      const revCheck = el("input", {
+        type: "checkbox",
+        checked: isReversed,
+        "aria-label": t("Reversed"),
+        onChange: (e) => {
+          try {
+            applySwitch(thresholdPct, e.target.checked);
+          } catch (err) {
+            onError(err);
+          }
+          render();
+        },
+      });
+      fields.append(
+        el("label", { class: "midi-range-field", title: threshLabel }, [
+          el("span", { text: t("Threshold (%)") }),
+          threshInput,
+        ]),
+        el("label", { class: "check-field midi-reversed-field" }, [
+          revCheck,
+          el("span", { text: t("Reversed") }),
         ]),
       );
     }
-    row.append(
-      button("Remove target", () =>
-        editTargets(key, (targets) =>
-          targets.filter((v) => targetKey(v.ref) !== id),
-        ),
+
+    return el("div", { class: "midi-target" }, [
+      buildTargetLabel(ref),
+      !available(ref)
+        ? el("span", { class: "midi-state", text: t("Unavailable") })
+        : null,
+      fields,
+      iconAction(
+        "trash",
+        "Remove target",
+        () =>
+          editTargets(key, (targets) =>
+            targets.filter((v) => targetKey(v.ref) !== id),
+          ),
+        "icon-button danger-icon-btn row-trash-btn",
       ),
-    );
-    return row;
+    ]);
   }
+
+  const SURFACE_TARGET = "__surface__";
+
+  function buildTargetAdder(container, activeSource, existingTargets) {
+    const draw = () => {
+      container.replaceChildren();
+      const state = getState(),
+        project = getProject();
+      const midiDefs = getOperationDefinitions().filter(
+        (d) => d.type !== "string" && d.scope !== "transport",
+      );
+      const channels = [...state.channels.values()];
+      if (
+        adderChannelId !== SURFACE_TARGET &&
+        !state.channels.has(adderChannelId)
+      ) {
+        adderChannelId =
+          adderKind === "surface.button"
+            ? SURFACE_TARGET
+            : (channels[0]?.id ?? SURFACE_TARGET);
+      }
+
+      const makeSel = (ariaLabel, opts, val, onChange, cls) =>
+        createDropdown({
+          label: ariaLabel,
+          title: ariaLabel,
+          className: cls,
+          options: opts,
+          value: val ?? "",
+          onChange: (v) => {
+            onChange(v);
+            draw();
+          },
+        });
+
+      const sourceOptions = [
+        ...channels.map((c) => [c.id, c.icon ? `${c.icon} ${c.name}` : c.name]),
+        [SURFACE_TARGET, t("Control surface button")],
+      ];
+      container.append(
+        makeSel(
+          t("Channel"),
+          sourceOptions,
+          adderChannelId,
+          (v) => {
+            adderChannelId = v;
+            adderEffectId = undefined;
+            adderSendId = undefined;
+            adderParamId = undefined;
+            if (v === SURFACE_TARGET) adderKind = "surface.button";
+            else if (!midiDefs.some((d) => d.kind === adderKind))
+              adderKind = midiDefs[0]?.kind;
+          },
+          "adder-select adder-ch",
+        ),
+      );
+
+      let ref = null;
+      if (adderChannelId === SURFACE_TARGET) {
+        const buttons = project.buttons;
+        if (!buttons.some((b) => b.id === adderButtonId))
+          adderButtonId = buttons[0]?.id;
+        container.append(
+          makeSel(
+            t("Button"),
+            buttons.map((b) => [b.id, b.text || t("Button")]),
+            adderButtonId,
+            (v) => {
+              adderButtonId = v;
+            },
+            "adder-select adder-op",
+          ),
+        );
+        if (adderButtonId)
+          ref = { kind: "surface.button", buttonId: adderButtonId };
+      } else {
+        if (!midiDefs.some((d) => d.kind === adderKind))
+          adderKind = midiDefs[0]?.kind;
+        const def = midiDefs.find((d) => d.kind === adderKind);
+        container.append(
+          makeSel(
+            t("Operation"),
+            midiDefs.map((d) => [d.kind, t(d.label)]),
+            adderKind,
+            (v) => {
+              adderKind = v;
+            },
+            "adder-select adder-op",
+          ),
+        );
+        const c = state.channels.get(adderChannelId);
+        if (c && def) {
+          ref = { kind: adderKind, channel: adderChannelId };
+          if (def.scope === "effect") {
+            if (!c.effects.some((e) => e.instance === adderEffectId))
+              adderEffectId = c.effects[0]?.instance;
+            container.append(
+              makeSel(
+                t("Effect"),
+                c.effects.map((e) => [e.instance, e.name]),
+                adderEffectId,
+                (v) => {
+                  adderEffectId = v;
+                  adderParamId = undefined;
+                },
+                "adder-select adder-sub",
+              ),
+            );
+            if (adderEffectId) ref.instance = adderEffectId;
+            else ref = null;
+            if (ref && adderKind === "effect.primary") {
+              const params =
+                c.effects.find((e) => e.instance === adderEffectId)?.primaries ||
+                [];
+              if (!params.some((p) => p.id === adderParamId))
+                adderParamId = params[0]?.id;
+              container.append(
+                makeSel(
+                  t("Parameter"),
+                  params.map((p) => [p.id, p.name]),
+                  adderParamId,
+                  (v) => {
+                    adderParamId = v;
+                  },
+                  "adder-select adder-sub",
+                ),
+              );
+              if (adderParamId) ref.parameter = adderParamId;
+              else ref = null;
+            }
+          } else if (def.scope === "send") {
+            const sends = c.sends.filter((s) => s.replayable !== false);
+            if (!sends.some((s) => s.discriminator === adderSendId))
+              adderSendId = sends[0]?.discriminator;
+            const send = sends.find((s) => s.discriminator === adderSendId);
+            container.append(
+              makeSel(
+                t("Send"),
+                sends.map((s) => [
+                  s.discriminator,
+                  state.channels.get(s.targetChannelId)?.name ||
+                    s.label ||
+                    s.targetChannelId,
+                ]),
+                adderSendId,
+                (v) => {
+                  adderSendId = v;
+                },
+                "adder-select adder-sub",
+              ),
+            );
+            if (send) {
+              ref.sendDiscriminator = send.discriminator;
+              ref.sendTarget = send.targetChannelId;
+            } else ref = null;
+          }
+        }
+      }
+
+      let valid = false;
+      let range;
+      if (ref) {
+        try {
+          range = defaultRange(ref, state);
+          if (ref.kind !== "surface.button") {
+            resolveOperation(operationFor(ref, mapValue(range, 0)), state);
+          }
+          const tk = targetKey(ref);
+          valid = !existingTargets.some((item) => targetKey(item.ref) === tk);
+        } catch {
+          valid = false;
+        }
+      }
+
+      container.append(
+        iconAction(
+          "plus",
+          "Add target",
+          () => {
+            if (!valid || !ref) return;
+            const entry = { ref, range };
+            const sk = sourceKey(activeSource);
+            if (manualDraft) {
+              const cur = getProject().midiMappings;
+              if (cur.some((m) => sourceKey(m.source) === sk)) {
+                editTargets(sk, (targets) =>
+                  targets.some((v) => targetKey(v.ref) === targetKey(ref))
+                    ? targets
+                    : [...targets, entry],
+                );
+              } else {
+                editProject((p) => ({
+                  ...p,
+                  midiMappings: [
+                    ...p.midiMappings,
+                    { source: activeSource, targets: [entry] },
+                  ],
+                }));
+              }
+              manualDraft = null;
+              selected = sk;
+            } else {
+              editTargets(sk, (targets) => [...targets, entry]);
+            }
+          },
+          "icon-button add-op-btn settings-primary",
+        ),
+      );
+      container.lastChild.disabled = !valid;
+    };
+    draw();
+  }
+
   function render(force = false) {
-    if (!opened) return;
+    if (!opened || dragging || resizing || (!force && hasOpenDropdown(root)))
+      return;
     const draft = learn.snapshot(),
       ports = getPorts(),
       project = getProject();
@@ -173,8 +859,9 @@ export function mountMidiView({
       warning = draft.mode === "warning",
       review = draft.mode === "review";
     const mappings = project.midiMappings;
-    const active =
-      mappings.find((m) => sourceKey(m.source) === selected) || mappings[0];
+    const active = manualDraft
+      ? null
+      : mappings.find((m) => sourceKey(m.source) === selected) || mappings[0];
     const names = active?.targets.map(({ ref }) => [
       label(ref),
       available(ref),
@@ -184,59 +871,240 @@ export function mountMidiView({
       getLanguage(),
       draft,
       ports,
+      getLearnPortId(),
       choices,
       learning ? null : mappings,
       selected,
+      manualDraft,
       names,
+      [...getState().channels.values()].map((c) => [
+        c.id,
+        c.name,
+        c.icon,
+        c.displayColor,
+      ]),
+      project.buttons.map((b) => [b.id, b.text]),
       blocked(),
     ]);
     if (!force && stamp === signature) return;
     signature = stamp;
     const returnFocus = lastMode === "warning" && !warning;
     lastMode = draft.mode;
-    const scroll = root.scrollTop;
+    const targetsScroll = root.querySelector(".midi-targets-list")?.scrollTop || 0;
+    const sidebarScroll = root.querySelector(".split-sidebar-list")?.scrollTop || 0;
+    liveBadgeNode = null;
+    liveBadgeSource = null;
     root.replaceChildren();
     root.hidden = false;
     root.inert = blocked();
     root.classList.toggle("learning", learning);
     if (!warning && dialog.open) dialog.close();
     if (learning) {
-      root.append(
-        el("strong", { text: t("MIDI Learn") }),
-        el("span", {
-          text: draft.source
-            ? sourceName(draft.source)
-            : t("Move a MIDI control"),
-        }),
-        el("span", { text: t("{n} targets", { n: draft.targets.length }) }),
+      clearBox();
+      const learnPortId = getLearnPortId();
+      const connectedPorts = ports.inputs.filter((p) => p.state !== "disconnected");
+      let listenName = t("All MIDI Devices");
+      let listenState = "";
+      let dotClass = "disconnected";
+      if (learnPortId) {
+        const port = ports.inputs.find((p) => p.id === learnPortId);
+        listenName = port?.name || learnPortId;
+        dotClass = port?.error
+          ? "error"
+          : port?.open
+            ? "open"
+            : "disconnected";
+        listenState =
+          port?.error ||
+          (!port || port.state === "disconnected"
+            ? t("Disconnected")
+            : port.open
+              ? t("Listening")
+              : "");
+      } else {
+        const anyOpen = connectedPorts.some((p) => p.open);
+        dotClass =
+          ports.status === "error"
+            ? "error"
+            : anyOpen
+              ? "open"
+              : "disconnected";
+        listenState =
+          ports.status === "error"
+            ? t("MIDI access failed")
+            : ports.status === "requesting"
+              ? t("Requesting MIDI access…")
+              : anyOpen
+                ? t("Listening")
+                : connectedPorts.length
+                  ? ""
+                  : t("No MIDI inputs");
+      }
+      const listeningPill = el(
+        "span",
+        {
+          class: "midi-input-item midi-learn-listening-pill",
+          title: listenState ? `${listenName} · ${listenState}` : listenName,
+        },
+        [
+          el("span", {
+            class: `midi-dot ${dotClass}`,
+            "aria-hidden": "true",
+          }),
+          el("span", { class: "midi-input-name", text: listenName }),
+          listenState ? el("small", { text: listenState }) : null,
+        ],
       );
-      for (const ref of choices)
-        root.append(
-          button(label(ref), () => {
-            learn.touch(ref);
-            choices = [];
+      const sourceBadge = el(
+        "span",
+        {
+          class: `midi-learn-pill${draft.source ? " captured" : ""}`,
+        },
+        [
+          el("span", { class: "midi-learn-pill-k", text: t("Source") }),
+          el("span", {
+            class: "midi-learn-pill-v",
+            text: draft.source
+              ? sourceName(draft.source)
+              : t("Move a MIDI control"),
+          }),
+        ],
+      );
+      const targetsWrap = el("div", { class: "midi-learn-targets" });
+      if (draft.targets.length) {
+        for (const { ref } of draft.targets) {
+          targetsWrap.append(
+            el("span", { class: "midi-learn-target-chip" }, [
+              el("span", { text: label(ref), title: label(ref) }),
+              iconAction(
+                "close",
+                "Remove target",
+                () => learn.removeTarget(ref),
+                "icon-button midi-learn-chip-remove",
+              ),
+            ]),
+          );
+        }
+      } else if (!choices.length) {
+        targetsWrap.append(
+          el("span", {
+            class: "midi-learn-pill",
+            text: t("Touch a mixer or surface control"),
           }),
         );
-      root.append(button("Stop Learning", stop));
+      }
+      for (const ref of choices) {
+        targetsWrap.append(
+          button(
+            label(ref),
+            () => {
+              learn.touch(ref);
+              choices = [];
+            },
+            "midi-learn-choice",
+          ),
+        );
+      }
+      const actions = el("div", { class: "midi-learn-bar-actions" }, [
+        button("Cancel", () => {
+          choices = [];
+          onLearn(false);
+          learn.discard();
+        }),
+        button("Stop Learning", stop, "settings-primary"),
+      ]);
+      root.append(
+        el("span", { class: "midi-learn-heading" }, [
+          el("span", { class: "midi-learn-live-dot", "aria-hidden": "true" }),
+          el("strong", { text: t("MIDI Learn") }),
+        ]),
+        listeningPill,
+        sourceBadge,
+        el("span", { class: "midi-learn-sep", text: "→", "aria-hidden": "true" }),
+        targetsWrap,
+        actions,
+      );
       return;
     }
-    const heading = el("header", {}, [
+
+    applyBox();
+    const heading = el("header", { class: "midi-header" }, [
       el("strong", { text: t("MIDI setup") }),
-      button("Close", close),
+      iconButton("close", t("Close settings"), close),
     ]);
-    root.append(heading);
+    heading.onpointerdown = (e) => {
+      if (e.button !== 0 || e.target.closest("button")) return;
+      e.preventDefault();
+      bringFront();
+      dragging = true;
+      const scale = surfaceScale(root),
+        start = {
+          x: e.clientX,
+          y: e.clientY,
+          left: root.offsetLeft,
+          top: root.offsetTop,
+        };
+      heading.setPointerCapture(e.pointerId);
+      const move = (ev) => {
+        const parent = root.parentElement;
+        if (!parent) return;
+        position = {
+          x: Math.max(
+            6,
+            Math.min(
+              parent.clientWidth - root.offsetWidth - 6,
+              start.left + (ev.clientX - start.x) / scale,
+            ),
+          ),
+          y: Math.max(
+            6,
+            Math.min(
+              parent.clientHeight - 100,
+              start.top + (ev.clientY - start.y) / scale,
+            ),
+          ),
+        };
+        applyBox();
+      };
+      const end = () => {
+        dragging = false;
+        heading.removeEventListener("pointermove", move);
+        emitWindowState();
+      };
+      heading.addEventListener("pointermove", move);
+      heading.addEventListener("pointerup", end, { once: true });
+      heading.addEventListener("pointercancel", end, { once: true });
+    };
+
     if (review || warning) {
-      root.append(el("h3", { text: sourceName(draft.source) }));
+      const body = el("div", { class: "midi-body" });
+      const targets = el("section", { class: "midi-section" }, [
+        el("h3", { text: sourceName(draft.source) }),
+      ]);
+      body.append(targets);
       for (const { ref } of draft.targets)
-        root.append(
-          el("div", { class: "midi-line" }, [
-            label(ref),
-            button("Remove target", () => learn.removeTarget(ref)),
+        targets.append(
+          el("div", { class: "midi-line midi-review-row" }, [
+            buildTargetLabel(ref),
+            iconAction(
+              "trash",
+              "Remove target",
+              () => learn.removeTarget(ref),
+              "icon-button danger-icon-btn row-trash-btn",
+            ),
           ]),
         );
       root.append(
-        button("Save mapping", stop),
-        button("Discard", () => learn.discard()),
+        heading,
+        body,
+        el("footer", { class: "midi-actions" }, [
+          button("Discard", () => {
+            onLearn(false);
+            learn.discard();
+          }),
+          button("Save mapping", stop, "settings-primary"),
+        ]),
+        ...makeResizeHandles(),
       );
       if (warning) {
         dialog.replaceChildren(
@@ -258,99 +1126,275 @@ export function mountMidiView({
             }),
           );
         dialog.append(
-          button("Back to mapping", () => learn.back()),
-          button("Add anyway", () => learn.confirm()),
+          el("footer", { class: "midi-actions" }, [
+            button("Back to mapping", () => learn.back()),
+            button(
+              "Add anyway",
+              () => {
+                const src = learn.snapshot().source;
+                learn.confirm();
+                const after = learn.snapshot();
+                if (after.mode === "idle") {
+                  onLearn(false, after.source || src);
+                  if (after.source) {
+                    selected = sourceKey(after.source);
+                    manualDraft = null;
+                  }
+                }
+              },
+              "settings-primary",
+            ),
+          ]),
         );
         if (!dialog.open) dialog.showModal();
       }
-    } else {
-      root.append(el("h3", { text: t("MIDI inputs") }));
-      if (ports.status === "error")
-        root.append(
-          el("p", {
-            role: "status",
-            text: t("MIDI access failed") + " · " + ports.error,
-          }),
-          button("Retry", () => inputs.connect()),
-        );
-      if (ports.status === "requesting")
-        root.append(el("p", { text: t("Requesting MIDI access…") }));
-      if (ports.status === "ready" && !ports.inputs.length)
-        root.append(el("p", { text: t("No MIDI inputs") }));
-      for (const port of ports.inputs) {
-        const input = el("input", {
-          type: "checkbox",
-          checked: port.enabled,
-          "aria-label": port.name,
-          onChange: (e) => inputs.setEnabled(port.id, e.target.checked),
-        });
-        const state =
-          port.error ||
-          (port.state === "disconnected"
-            ? t("Disconnected")
-            : port.open
-              ? t("Listening")
-              : "");
-        root.append(
-          el("label", { class: "midi-line" }, [
-            input,
-            port.name,
-            el("small", { text: state }),
-          ]),
-        );
-      }
-      root.append(
-        el("div", { class: "midi-line" }, [
-          el("h3", { text: t("Mappings") }),
-          button("MIDI Learn", () => {
-            onLearn();
-            learn.start();
-          }),
-        ]),
-      );
-      if (draft.message)
-        root.append(el("p", { role: "status", text: t(draft.message) }));
-      if (active) {
-        const list = el("select", {
-          "aria-label": t("Mappings"),
-          onChange: (e) => {
-            selected = e.target.value;
-            render();
-          },
-        });
-        for (const m of mappings) {
-          const port = ports.inputs.find((p) => p.id === m.source.portId);
-          const suffix = port?.open ? "" : " · " + t("Unavailable");
-          list.add(
-            new Option(sourceName(m.source) + suffix, sourceKey(m.source)),
-          );
-        }
-        const key = sourceKey(active.source);
-        list.value = key;
-        root.append(list);
-        for (const target of active.targets)
-          root.append(targetRow(key, target));
-        root.append(button("Delete mapping", () => editTargets(key, () => [])));
-      }
+      return;
     }
-    root.scrollTop = scroll;
+
+    // Single compact top row: [MIDI inputs] [All MIDI Devices / specific device dropdown] ... [Start MIDI Learn]
+    const devicesBar = el("div", { class: "midi-inputs-bar" });
+    const devicesTop = el("div", { class: "midi-inputs-top" }, [
+      el("span", { class: "midi-inputs-title", text: t("MIDI inputs") }),
+    ]);
+    if (ports.status === "error") {
+      devicesTop.append(
+        el("span", {
+          role: "status",
+          class: "midi-hint",
+          text: t("MIDI access failed") + " · " + ports.error,
+        }),
+        button("Retry", () => inputs.connect()),
+      );
+    } else if (ports.status === "requesting") {
+      devicesTop.append(
+        el("span", { class: "midi-hint", text: t("Requesting MIDI access…") }),
+      );
+    } else if (ports.status === "ready") {
+      const connectedPorts = ports.inputs.filter(
+        (p) => p.state !== "disconnected",
+      );
+      const currentLearnPort = connectedPorts.some(
+        (p) => p.id === getLearnPortId(),
+      )
+        ? getLearnPortId()
+        : "";
+      if (currentLearnPort !== getLearnPortId()) {
+        setLearnPortId(currentLearnPort);
+      }
+      const deviceSelect = createDropdown({
+        label: t("Select MIDI input"),
+        title: t("Select MIDI input"),
+        className: "midi-input-select",
+        options: [
+          ["", t("All MIDI Devices")],
+          ...connectedPorts.map((p) => [p.id, p.name]),
+        ],
+        value: currentLearnPort,
+        onChange: (v) => {
+          setLearnPortId(v);
+          render(true);
+        },
+      });
+      devicesTop.append(deviceSelect);
+    }
+
+    // Distinct Start MIDI Learn button right-aligned next to the MIDI input dropdown
+    const learnBtn = el(
+      "button",
+      {
+        type: "button",
+        class: "midi-learn-btn",
+        onClick: () => {
+          closeActiveDropdown();
+          manualDraft = null;
+          learn.start();
+          onLearn(true);
+          render(true);
+        },
+      },
+      [
+        el("span", { class: "midi-learn-dot", "aria-hidden": "true" }),
+        el("span", { text: t("Start MIDI Learn") }),
+      ],
+    );
+    devicesTop.append(learnBtn);
+    devicesBar.append(devicesTop);
+
+    // Master-detail split for Mappings
+    const split = el("div", { class: "split-layout midi-split" });
+    const sidebar = el("div", { class: "split-sidebar midi-sidebar" });
+    const sidebarHead = el("div", { class: "split-sidebar-head" }, [
+      el("h3", { text: t("Mappings") }),
+      iconAction(
+        "plus",
+        "Add mapping",
+        startManualMapping,
+        "icon-button add-op-btn settings-primary",
+      ),
+    ]);
+    const sidebarList = el("div", {
+      class: "split-sidebar-list",
+      role: "listbox",
+      "aria-label": t("Mappings"),
+    });
+    if (!mappings.length && !manualDraft) {
+      sidebarList.append(
+        el("div", { class: "split-empty", text: t("No mappings yet") }),
+      );
+    }
+    for (const [index, m] of mappings.entries()) {
+      const key = sourceKey(m.source);
+      const isSelected = !manualDraft && active && sourceKey(active.source) === key;
+      const port = ports.inputs.find((p) => p.id === m.source.portId);
+      const sub =
+        sourceName(m.source) + (port?.open ? "" : " · " + t("Unavailable"));
+      sidebarList.append(
+        el(
+          "div",
+          {
+            class: `split-item${isSelected ? " selected" : ""}`,
+            role: "option",
+            tabIndex: 0,
+            "aria-selected": isSelected,
+            onClick: (e) => {
+              if (e.target.closest("button")) return;
+              manualDraft = null;
+              selected = key;
+              render();
+            },
+            onKeydown: (e) => {
+              if (e.key === "Enter" || e.key === " ") {
+                e.preventDefault();
+                manualDraft = null;
+                selected = key;
+                render();
+              }
+            },
+          },
+          [
+            el("div", { class: "split-item-main" }, [
+              el("span", {
+                class: "split-item-title",
+                text: t("Mapping {n}", { n: index + 1 }),
+              }),
+              el("span", {
+                class: "split-item-sub",
+                text: sub,
+                title: sub,
+              }),
+            ]),
+            iconAction(
+              "trash",
+              "Delete mapping",
+              () => editTargets(key, () => []),
+              "icon-button danger-icon-btn row-trash-btn",
+            ),
+          ],
+        ),
+      );
+    }
+    if (manualDraft) {
+      sidebarList.append(
+        el(
+          "div",
+          {
+            class: "split-item selected",
+            role: "option",
+            "aria-selected": true,
+          },
+          [
+            el("div", { class: "split-item-main" }, [
+              el("span", {
+                class: "split-item-title",
+                text: t("Mapping {n}", { n: mappings.length + 1 }),
+              }),
+              el("span", {
+                class: "split-item-sub",
+                text: sourceName(manualDraft.source),
+              }),
+            ]),
+            iconAction(
+              "trash",
+              "Discard",
+              () => {
+                manualDraft = null;
+                selected = "";
+              },
+              "icon-button danger-icon-btn row-trash-btn",
+            ),
+          ],
+        ),
+      );
+    }
+    sidebar.append(sidebarHead, sidebarList);
+
+    // Right detail pane
+    const detail = el("div", { class: "split-detail midi-detail" });
+    if (draft.message) {
+      detail.append(
+        el("p", {
+          role: "status",
+          class: "midi-status-msg",
+          text: t(draft.message),
+        }),
+      );
+    }
+    const shownSource = manualDraft?.source || active?.source;
+    const shownTargets = manualDraft ? [] : active?.targets || [];
+    if (shownSource) {
+      const key = sourceKey(shownSource);
+      detail.append(buildSourceBar(shownSource, key, ports));
+      const targetsList = el("div", { class: "midi-targets-list" });
+      if (!shownTargets.length) {
+        targetsList.append(
+          el("div", {
+            class: "midi-targets-empty",
+            text: t("Touch a mixer or surface control"),
+          }),
+        );
+      } else {
+        for (const target of shownTargets)
+          targetsList.append(targetRow(key, target));
+      }
+      detail.append(targetsList);
+      const adder = el("div", { class: "midi-target-adder" });
+      buildTargetAdder(adder, shownSource, shownTargets);
+      detail.append(adder);
+    } else if (!draft.message) {
+      detail.append(
+        el("div", { class: "midi-detail-empty", text: t("No mappings yet") }),
+      );
+    }
+
+    split.append(sidebar, detail);
+    root.append(heading, devicesBar, split, ...makeResizeHandles());
+
+    const tl = root.querySelector(".midi-targets-list");
+    if (tl) tl.scrollTop = targetsScroll;
+    sidebarList.scrollTop = sidebarScroll;
     if (returnFocus)
       (
         root.querySelector("select") ||
         root.querySelector("button:last-of-type")
       )?.focus();
   }
+
   dialog.oncancel = (e) => {
     e.preventDefault();
     learn.back();
     render();
   };
+
   const consumedPointers = new Set();
   function capture(event) {
     if (event.type === "pointerdown") consumedPointers.delete(event.pointerId);
     else if (consumedPointers.has(event.pointerId)) {
-      if (event.type === "click" || event.type === "pointercancel")
+      if (event.type === "click" || event.type === "pointercancel") {
         consumedPointers.delete(event.pointerId);
+      } else if (event.type === "pointerup") {
+        const pid = event.pointerId;
+        setTimeout(() => consumedPointers.delete(pid), 0);
+      }
       event.preventDefault();
       event.stopImmediatePropagation();
       return;
@@ -420,6 +1464,7 @@ export function mountMidiView({
     learn.touch(ref);
     render();
   }
+
   for (const type of [
     "pointerdown",
     "pointerup",
@@ -437,22 +1482,28 @@ export function mountMidiView({
       passive: false,
       signal: listeners.signal,
     });
+
   return {
-    open() {
+    open({ silent = false } = {}) {
       if (blocked()) return;
       if (opened) {
-        if (learn.snapshot().mode === "idle") close();
+        if (learn.snapshot().mode === "idle") close({ silent });
         return;
       }
       opened = true;
+      bringFront();
       render(true);
       inputs.connect();
+      if (!silent) emitWindowState();
     },
+    syncWindowState,
+    updateLiveMonitor,
     render,
     close,
     dispose() {
+      root.removeEventListener("pointerdown", bringFront, true);
       listeners.abort();
-      close();
+      close({ silent: true });
       dialog.remove();
       root.remove();
     },

@@ -46,7 +46,22 @@ test("legacy files load and shared targets round trip while malformed assignment
     { source, targets: [target, target] },
     { source, targets: [{ ref, range: { ...target.range, max: 0 } }] },
     { source, targets: [{ ref, range: { ...target.range, min: NaN } }] },
+    { source: { ...source, trigger: "off" }, targets: [target] },
+    {
+      source: { ...source, family: "note", trigger: "both" },
+      targets: [target],
+    },
   ]) {
     assert.throws(() => validateProject({ ...p, midiMappings: [bad] }));
   }
+  const noteOff = {
+    source: { portId: "a", channel: 1, family: "note", number: 60, trigger: "off" },
+    targets: [target],
+  };
+  const noteOn = {
+    source: { portId: "a", channel: 1, family: "note", number: 60 },
+    targets: [target],
+  };
+  const withNotes = { ...p, midiMappings: [noteOn, noteOff] };
+  assert.deepEqual(parseProject(serializeProject(withNotes)), withNotes);
 });

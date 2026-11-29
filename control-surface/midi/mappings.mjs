@@ -6,7 +6,9 @@ import {
 import { resolveChannelControls } from "../mixer/strip-layout.mjs";
 
 export const sourceKey = (s) =>
-  JSON.stringify([s.portId, s.channel, s.family, s.number]);
+  s.family === "note" && s.trigger === "off"
+    ? JSON.stringify([s.portId, s.channel, s.family, s.number, "off"])
+    : JSON.stringify([s.portId, s.channel, s.family, s.number]);
 export const targetKey = (ref) =>
   ref.kind === "surface.button"
     ? JSON.stringify([ref.kind, ref.buttonId])
@@ -110,7 +112,10 @@ export function validateMappings(mappings, limit, validateOperation) {
         bounded(source.channel, 1, 16) &&
         ["cc", "note"].includes(source.family) &&
         Number.isInteger(source.number) &&
-        bounded(source.number, 0, 127),
+        bounded(source.number, 0, 127) &&
+        (source.trigger === undefined ||
+          (source.family === "note" &&
+            (source.trigger === "on" || source.trigger === "off"))),
     );
     const key = sourceKey(source);
     check(!sources.has(key) && Array.isArray(targets) && targets.length > 0);

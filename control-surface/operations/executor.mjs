@@ -18,6 +18,7 @@ export function createExecutor({
   wakeAfter,
   blocked = () => false,
   onPlaybackChange = () => {},
+  onPreview = () => {},
   onError = () => {},
 }) {
   let tail = Promise.resolve(),
@@ -28,6 +29,7 @@ export function createExecutor({
   const lastAccepted = new Map();
   const expected = new Map();
   const timed = new Set();
+  const untrackedSessions = new WeakSet();
   const sameValue = (a, b) => Object.is(a, b) ||
     (typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 1e-4);
   async function write(op, edit, owned = () => true) {
@@ -42,6 +44,7 @@ export function createExecutor({
       let guard = () => generation === ticket && !blocked() && owned();
       while (guard()) {
         const next = { ...effective, value: flight.value };
+        onPreview(next);
         if (edit) await edit.operation(next, guard, () => flight.manual !== undefined);
         else await adapter.execute(next, resolveOperation(next, store.getState()));
         if (generation !== ticket || flight.manual === undefined) break;
@@ -62,6 +65,11 @@ export function createExecutor({
     read: (op) => readOperationValue(op, store.getState()),
     runBatch: (session, run) => {
       const work = (edit) => run((op, owned) => write(op, edit, owned));
+      if (untrackedSessions.has(session)) {
+        return actionHistory?.runUntracked
+          ? actionHistory.runUntracked(work)
+          : tail.catch(() => {}).then(() => work());
+      }
       return actionHistory
         ? actionHistory.runPlaybackEdit(session, work)
         : tail.catch(() => {}).then(() => work());
@@ -87,7 +95,8 @@ export function createExecutor({
       }
     }
   });
-  function play(collection, buttonId, side) {
+  function play(collection, buttonId, side, options = {}) {
+      const trackHistory = options.trackHistory !== false;
       const sequence = ++activationSequence;
       const accept = () => {
         if (side !== undefined && (lastAccepted.get(buttonId) ?? 0) < sequence)
@@ -139,15 +148,21 @@ export function createExecutor({
             if (!supportsRamp(op, state)) op.durationMs = 0;
           }
           accept();
-          if (!scheduler.active) actionHistory?.startPlayback?.(scheduler.session);
+          if (!trackHistory) {
+            untrackedSessions.add(scheduler.session);
+          } else if (!scheduler.active) {
+            actionHistory?.startPlayback?.(scheduler.session);
+          }
           if (button.type === "toggle" && shouldLatch()) {
             const next = latch(project, desired(button));
             commitProject(next);
-            actionHistory?.recordPlaybackProject(
-              scheduler.session,
-              project,
-              next,
-            );
+            if (trackHistory) {
+              actionHistory?.recordPlaybackProject(
+                scheduler.session,
+                project,
+                next,
+              );
+            }
           }
           const result = scheduler.start(ops, now()).catch((error) => {
             onError(error);
@@ -197,7 +212,7 @@ export function createExecutor({
             resolveOperation(op, store.getState());
           }
           accept();
-          if (!edit) {
+          if (!edit && trackHistory) {
             await adapter.beginEdit?.();
             opened = true;
           }
@@ -210,7 +225,7 @@ export function createExecutor({
           }
           check();
           if (button.type === "toggle" && shouldLatch()) {
-            if (edit) edit.project(p => latch(p,nextState));
+            if (edit?.project && trackHistory) edit.project(p => latch(p,nextState));
             else commitProject(latch(getProject(),nextState));
           }
           return { applied, total };
@@ -236,14 +251,18 @@ export function createExecutor({
           }
         }
       };
-      const result = actionHistory
-        ? actionHistory.runEdit(run)
-        : tail.catch(() => {}).then(() => run());
+      const result = !trackHistory
+        ? actionHistory?.runUntracked
+          ? actionHistory.runUntracked(run)
+          : tail.catch(() => {}).then(() => run())
+        : actionHistory
+          ? actionHistory.runEdit(run)
+          : tail.catch(() => {}).then(() => run());
       tail = result;
       return result;
   }
   return {
-    press: id => play("buttons", id),
+    press: (id, options) => play("buttons", id, undefined, options),
     activateLink(id, side) {
       if (!["on","off"].includes(side)) return Promise.reject(Error("Invalid link side"));
       return play("linkGroups",id,side);

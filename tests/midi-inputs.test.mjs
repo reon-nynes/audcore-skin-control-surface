@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import {
   createMidiInputs,
   decodeMidi,
+  formatMidiNote,
 } from "../control-surface/midi/inputs.mjs";
 
 test("decode absolute controls and both forms of note release", () => {
@@ -109,4 +110,73 @@ test("denial is visible and can be retried", async () => {
   await s.connect();
   assert.equal(state.status, "ready");
   s.dispose();
+});
+
+test("learning mode temporarily opens un-enabled connected ports and closes them when learning ends", async () => {
+  const p1 = new Port("p1"),
+    p2 = new Port("p2");
+  const access = Object.assign(new EventTarget(), {
+    inputs: new Map([
+      ["p1", p1],
+      ["p2", p2],
+    ]),
+  });
+  const samples = [];
+  const service = createMidiInputs({
+    requestAccess: async () => access,
+    onSample: (s) => samples.push(s),
+  });
+  await service.connect();
+  p1.send();
+  assert.equal(samples.length, 0);
+  await service.setLearning(true);
+  p1.send();
+  assert.equal(samples.length, 1);
+  // Auto-enable p1, leave p2 un-enabled
+  await service.setEnabled("p1", true);
+  await service.setLearning(false);
+  assert.equal(p1.connection, "open");
+  assert.equal(p2.connection, "closed");
+  p1.send();
+  p2.send();
+  assert.equal(samples.length, 2);
+  service.dispose();
+});
+
+test("formatMidiNote uses sharps and middle C as C4", () => {
+  assert.equal(formatMidiNote(60), "C4");
+  assert.equal(formatMidiNote(61), "C#4");
+  assert.equal(formatMidiNote(63), "D#4");
+  assert.equal(formatMidiNote(66), "F#4");
+  assert.equal(formatMidiNote(68), "G#4");
+  assert.equal(formatMidiNote(70), "A#4");
+  assert.equal(formatMidiNote(69), "A4");
+  assert.equal(formatMidiNote(0), "C-1");
+  assert.equal(formatMidiNote(127), "G9");
+  assert.equal(formatMidiNote(-1), "");
+  assert.equal(formatMidiNote(128), "");
+});
+
+test("listenAll automatically opens all connected MIDI inputs for mappings and learn", async () => {
+  const p1 = new Port("p1"),
+    p2 = new Port("p2");
+  const access = Object.assign(new EventTarget(), {
+    inputs: new Map([
+      ["p1", p1],
+      ["p2", p2],
+    ]),
+  });
+  const samples = [];
+  const service = createMidiInputs({
+    requestAccess: async () => access,
+    listenAll: true,
+    onSample: (s) => samples.push(s),
+  });
+  await service.connect();
+  assert.equal(p1.connection, "open");
+  assert.equal(p2.connection, "open");
+  p1.send();
+  p2.send();
+  assert.equal(samples.length, 2);
+  service.dispose();
 });

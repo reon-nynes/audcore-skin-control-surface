@@ -98,3 +98,93 @@ test("reset cancels queued work; disconnect rearms; missing target cannot block 
   assert.equal(presses.length, 2);
   assert.deepEqual(writes, []);
 });
+
+test("continuous MIDI writes coalesce stale intermediate values while an earlier write is in flight", async () => {
+  const fader = {
+    ref: { kind: "channel.gain", channel: "c" },
+    range: { type: "continuous", min: -60, max: 0, step: 0.1 },
+  };
+  let releaseFirst;
+  const writes = [];
+  const { send } = setup([fader], {
+    writeTarget: async (_, value) => {
+      writes.push(value);
+      if (writes.length === 1) {
+        await new Promise((resolve) => {
+          releaseFirst = resolve;
+        });
+      }
+    },
+  });
+  const p1 = send("a", 10);
+  await new Promise((r) => setTimeout(r, 0));
+  assert.equal(writes.length, 1);
+  // Burst 4 intermediate CC values while write #1 is still in flight; only the latest (127 -> 0 dB) should run next.
+  const burst = [send("a", 30), send("a", 60), send("a", 90), send("a", 127)];
+  releaseFirst();
+  await Promise.all([p1, ...burst]);
+  assert.equal(writes.length, 2);
+  assert.equal(writes[1], 0);
+});
+
+test("single CC sweep across a switch decision point skips redundant same-state writes", async () => {
+  const writes = [];
+  const { send } = setup([mute], {
+    writeTarget: async (_, v) => {
+      writes.push(v);
+    },
+  });
+  for (const cc of [0, 10, 30, 50, 63, 64, 80, 127, 63, 20]) {
+    await send("a", cc);
+  }
+  assert.deepEqual(writes, [false, true, false]);
+});
+
+test("note mappings support Note On (default) and Note Off triggers independently on the same note", async () => {
+  const noteOnSource = { portId: "k", channel: 1, family: "note", number: 60 };
+  const noteOffSource = {
+    portId: "k",
+    channel: 1,
+    family: "note",
+    number: 60,
+    trigger: "off",
+  };
+  const presses = [];
+  const p = createMidiPlayback({
+    getMappings: () => [
+      {
+        source: noteOnSource,
+        targets: [
+          {
+            ref: { kind: "surface.button", buttonId: "on-btn" },
+            range: { type: "action", min: 0, max: 100, decision: 50 },
+          },
+        ],
+      },
+      {
+        source: noteOffSource,
+        targets: [
+          {
+            ref: { kind: "surface.button", buttonId: "off-btn" },
+            range: { type: "action", min: 0, max: 100, decision: 50 },
+          },
+        ],
+      },
+    ],
+    writeTarget: async () => {},
+    pressButton: async (id) => presses.push(id),
+    isAvailable: () => true,
+    onError: (e) => {
+      throw e;
+    },
+  });
+  // Press note -> fires on-btn, rearms off-btn
+  await p.receive({ source: noteOnSource, value: 100 });
+  assert.deepEqual(presses, ["on-btn"]);
+  // Release note -> fires off-btn, rearms on-btn
+  await p.receive({ source: noteOnSource, value: 0 });
+  assert.deepEqual(presses, ["on-btn", "off-btn"]);
+  // Press again -> fires on-btn again
+  await p.receive({ source: noteOnSource, value: 110 });
+  assert.deepEqual(presses, ["on-btn", "off-btn", "on-btn"]);
+});

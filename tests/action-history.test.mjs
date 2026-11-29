@@ -1013,7 +1013,7 @@ test("coalesced gesture writes drop stale intermediate drag values", async () =>
 test("panel position, size, mode, and visibility changes are excluded from history and preserved across undo", async () => {
   const s = setup();
 
-  // Moving/resizing/docking/toggling visibility creates NO history entries
+  // Moving/resizing/docking/toggling visibility/switching page/moving tool windows creates NO history entries
   s.edit((p) => ({
     ...p,
     panel: { ...p.panel, floating: { x: 120, y: 80, width: 520, height: 460 } },
@@ -1021,14 +1021,35 @@ test("panel position, size, mode, and visibility changes are excluded from histo
   s.edit((p) => ({ ...p, panel: { ...p.panel, dockWidth: 440 } }));
   s.edit((p) => ({ ...p, panel: { ...p.panel, mode: "floating" } }));
   s.edit((p) => ({ ...p, panel: { ...p.panel, visible: false } }));
-  assert.equal(s.history.getStatus().canUndo, false);
-
-  // Grid columns/rows ARE recorded, and undoing them preserves current floating position/size
-  s.edit((p) => ({ ...p, panel: { ...p.panel, columns: 5, rows: 3 } }));
-  assert.equal(s.history.getStatus().canUndo, true);
+  s.edit((p) => ({ ...p, panel: { ...p.panel, activePageId: "page-2" } }));
   s.edit((p) => ({
     ...p,
-    panel: { ...p.panel, floating: { x: 200, y: 150, width: 600, height: 500 } },
+    panel: {
+      ...p.panel,
+      windows: {
+        editor: { x: 50, y: 70, width: 640, height: 500, open: true, buttonId: "btn-1" },
+        link: { x: 90, y: 110, width: 620, height: 480, open: false, channelId: "ch-1", groupId: null },
+        midi: { x: 140, y: 80, width: 700, height: 520, open: true },
+      },
+    },
+  }));
+  assert.equal(s.history.getStatus().canUndo, false);
+
+  // Grid columns/rows ARE recorded, and undoing them preserves current floating position/size & window state
+  s.edit((p) => ({ ...p, panel: { ...p.panel, columns: 5, rows: 3 } }));
+  assert.equal(s.history.getStatus().canUndo, true);
+  const updatedWindows = {
+    editor: { x: 80, y: 95, width: 660, height: 510, open: false, buttonId: null },
+    midi: { x: 200, y: 120, width: 740, height: 540, open: true },
+  };
+  s.edit((p) => ({
+    ...p,
+    panel: {
+      ...p.panel,
+      floating: { x: 200, y: 150, width: 600, height: 500 },
+      activePageId: "page-3",
+      windows: updatedWindows,
+    },
   }));
   await s.history.undo();
   assert.equal(s.project().panel.columns, 3);
@@ -1042,6 +1063,42 @@ test("panel position, size, mode, and visibility changes are excluded from histo
   assert.equal(s.project().panel.dockWidth, 440);
   assert.equal(s.project().panel.mode, "floating");
   assert.equal(s.project().panel.visible, false);
+  assert.equal(s.project().panel.activePageId, "page-3");
+  assert.deepEqual(s.project().panel.windows, updatedWindows);
+  s.history.dispose();
+});
+
+test("untracked MIDI operations and MIDI-triggered buttons never enter undo history or break later undo", async () => {
+  const s = setup("toggle");
+  const c = [...s.host().channels.keys()][0];
+  // Direct untracked MIDI gain write: no history entry, no native edit group
+  await s.history.runUntracked((edit) =>
+    edit.operation({ id: "midi-g", kind: "channel.gain", channel: c, value: -9 }),
+  );
+  assert.equal(s.host().channels.get(c).gainDb, -9);
+  assert.equal(s.history.getStatus().canUndo, false);
+  assert.equal(s.history.getStatus().disabled, false);
+  assert.equal(s.groups(), 0);
+
+  // MIDI-triggered Control Surface button press: applies ops + toggle latch without history
+  await s.executor.press(s.button.id, { trackHistory: false });
+  assert.equal(s.project().buttons[0].state, true);
+  assert.equal(s.host().channels.get(c).gainDb, -7);
+  assert.equal(s.history.getStatus().canUndo, false);
+  assert.equal(s.history.getStatus().disabled, false);
+  assert.equal(s.groups(), 0);
+
+  // Subsequent normal skin edit + MIDI move -> Undo undoes ONLY the skin edit cleanly
+  s.edit((p) => ({ ...p, name: "After MIDI" }));
+  assert.equal(s.history.getStatus().canUndo, true);
+  await s.history.runUntracked((edit) =>
+    edit.operation({ id: "midi-g2", kind: "channel.gain", channel: c, value: -3 }),
+  );
+  assert.equal(s.host().channels.get(c).gainDb, -3);
+  await s.history.undo();
+  assert.equal(s.project().name, "Untitled");
+  assert.equal(s.host().channels.get(c).gainDb, -3);
+  assert.equal(s.history.getStatus().disabled, false);
   s.history.dispose();
 });
 

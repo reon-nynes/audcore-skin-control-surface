@@ -1,3 +1,23 @@
+const NOTE_NAMES = [
+  "C",
+  "C#",
+  "D",
+  "D#",
+  "E",
+  "F",
+  "F#",
+  "G",
+  "G#",
+  "A",
+  "A#",
+  "B",
+];
+
+export function formatMidiNote(number) {
+  if (!Number.isInteger(number) || number < 0 || number > 127) return "";
+  return `${NOTE_NAMES[number % 12]}${Math.floor(number / 12) - 1}`;
+}
+
 export function decodeMidi(portId, bytes) {
   if (bytes?.length !== 3) return null;
   const [status, number, data] = bytes;
@@ -20,18 +40,22 @@ const preferenceKey = "audctl.midi.enabledInputIds";
 export function createMidiInputs({
   requestAccess,
   preferences,
+  listenAll = false,
   onSample = () => {},
   onPorts = () => {},
   onDisconnect = () => {},
 }) {
   let enabled = new Set();
-  try {
-    enabled = new Set(JSON.parse(preferences?.getItem(preferenceKey) || "[]"));
-  } catch {}
+  if (!listenAll) {
+    try {
+      enabled = new Set(JSON.parse(preferences?.getItem(preferenceKey) || "[]"));
+    } catch {}
+  }
   const sessions = new Map();
   let access,
     pending,
     disposed = false,
+    learning = false,
     status = "idle",
     error = "";
   function publish() {
@@ -42,7 +66,7 @@ export function createMidiInputs({
       return {
         id,
         name: port?.name || id,
-        enabled: enabled.has(id),
+        enabled: listenAll ? port?.state !== "disconnected" : enabled.has(id),
         state: port?.state || "disconnected",
         open: !!session?.open,
         error: session?.error || "",
@@ -58,16 +82,22 @@ export function createMidiInputs({
   }
   function sync() {
     if (!access || disposed) return;
+    const wanted = new Set(enabled);
+    if (listenAll || learning) {
+      for (const [id, port] of access.inputs) {
+        if (port && port.state !== "disconnected") wanted.add(id);
+      }
+    }
     for (const [id, s] of sessions) {
       if (
-        !enabled.has(id) ||
+        !wanted.has(id) ||
         access.inputs.get(id) !== s.port ||
         s.port.state === "disconnected"
       )
         release(id, s);
     }
     const opening = [];
-    for (const id of enabled) {
+    for (const id of wanted) {
       const port = access.inputs.get(id);
       if (!port || port.state === "disconnected" || sessions.has(id)) continue;
       const session = {
@@ -128,7 +158,15 @@ export function createMidiInputs({
   }
   return {
     connect,
-    hasEnabled: () => enabled.size > 0,
+    hasEnabled: () => listenAll || enabled.size > 0,
+    isEnabled: (id) => listenAll || enabled.has(id),
+    setLearning(active) {
+      const next = Boolean(active);
+      if (learning === next) return;
+      learning = next;
+      if (learning && !access) return connect();
+      return sync();
+    },
     setEnabled(id, value) {
       if (value) enabled.add(id);
       else enabled.delete(id);
@@ -139,6 +177,7 @@ export function createMidiInputs({
     },
     dispose() {
       disposed = true;
+      learning = false;
       access?.removeEventListener("statechange", sync);
       for (const [id, s] of sessions) release(id, s);
     },
