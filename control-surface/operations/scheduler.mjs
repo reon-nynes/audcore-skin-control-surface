@@ -2,6 +2,10 @@ import { operationKey } from "./catalog.mjs";
 import { curveProgress } from "./timing.mjs";
 
 const timer = (delay, callback) => {
+  if (delay <= 20 && typeof requestAnimationFrame === "function") {
+    const id = requestAnimationFrame(() => callback());
+    return () => cancelAnimationFrame(id);
+  }
   const id = setTimeout(callback, Math.min(2147483647, delay));
   return () => clearTimeout(id);
 };
@@ -37,7 +41,7 @@ export function createScheduler({ now, wakeAfter = timer, read, runBatch }) {
       ...rows()
         .filter((r) => !r.done)
         .map((r) =>
-          r.started ? Math.min(r.due + r.duration, r.last + 16) : r.due,
+          r.started ? Math.min(r.due + r.duration, r.last + 8) : r.due,
         ),
     );
     stopTimer = wakeAfter(Math.max(0, due - now()), tick);

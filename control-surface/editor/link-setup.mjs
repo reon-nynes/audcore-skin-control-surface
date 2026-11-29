@@ -1,55 +1,95 @@
-import {el,field} from "../ui/dom.mjs";
-import {t} from "../ui/i18n.mjs";
-import {describeOperation} from "../operations/catalog.mjs";
-import {mergeConflicts} from "../project/link-groups.mjs";
+import { el, iconButton } from "../ui/dom.mjs";
+import { t } from "../ui/i18n.mjs";
 
-export function renderLinkSetup(container, model, state, select, safe) {
-  const {button, draft, merge} = model.getState();
-  const title = id => state.channels.get(id)?.name ?? id;
-  const action = (text, run) => el("button",{text:t(text),onClick:()=>safe(run)});
-  const members = el("ul",{class:"link-members"});
-  for (const id of button.members) {
-    const row = el("li",{},el("span",{text:title(id)}));
-    if (!draft && !merge) row.append(action("Remove member",()=>model.removeMember(id)));
-    members.append(row);
-  }
-  container.append(members);
-  if (draft) {
-    container.append(action("Create link group",()=>model.createGroup()));
-    return;
-  }
-  if (!merge) {
-    const available = [...state.channels.values()].filter(c=>!button.members.includes(c.id));
-    if (available.length) {
-      let channel = available[0].id;
-      container.append(el("div",{class:"link-member-add"},[
-        select(t("Channel"),available.map(c=>[c.id,c.name]),channel,id=>{channel=id;}),
-        action("Add member",()=>model.addMember(channel))
-      ]));
+export function renderLinkSidebar(sidebar, model, state, safe) {
+  const { button, draft, linkGroups } = model.getState();
+  const title = (id) => state.channels.get(id)?.name ?? id;
+
+  const head = el("div", { class: "split-sidebar-head" }, [
+    el("h3", { text: t("Link groups") }),
+    iconButton(
+      "plus",
+      t("New link group"),
+      () =>
+        safe(() => {
+          if (draft) model.createGroup();
+          else model.createNewGroup();
+        }),
+      { class: "icon-button add-op-btn settings-primary" },
+    ),
+  ]);
+
+  const list = el("div", {
+    class: "split-sidebar-list",
+    role: "listbox",
+    "aria-label": t("Link groups"),
+  });
+
+  if (!linkGroups.length) {
+    list.append(
+      el("div", { class: "split-empty", text: t("No link groups yet") }),
+    );
+  } else {
+    for (const [index, group] of linkGroups.entries()) {
+      const selected = !draft && group.id === button?.id;
+      const memberNames = group.members.map(title).join(", ");
+      const item = el(
+        "div",
+        {
+          class: `split-item${selected ? " selected" : ""}`,
+          role: "option",
+          tabIndex: 0,
+          "aria-selected": selected,
+          onClick: (e) => {
+            if (e.target.closest("button")) return;
+            safe(() => model.selectLinkGroup(group.id));
+          },
+          onKeydown: (e) => {
+            if (e.key === "Enter" || e.key === " ") {
+              e.preventDefault();
+              safe(() => model.selectLinkGroup(group.id));
+            }
+          },
+        },
+        [
+          el("div", { class: "split-item-main" }, [
+            el("span", {
+              class: "split-item-title",
+              text: t("Link group {n}", { n: index + 1 }),
+            }),
+            el("span", {
+              class: "split-item-sub",
+              text: memberNames,
+              title: memberNames,
+            }),
+          ]),
+          iconButton(
+            "trash",
+            t("Delete link group"),
+            (e) => {
+              e.stopPropagation();
+              safe(() => model.deleteGroup(group.id));
+            },
+            { class: "icon-button danger-icon-btn row-trash-btn" },
+          ),
+        ],
+      );
+      list.append(item);
     }
-    return;
   }
-  let orientation = merge.orientation ?? "same";
-  const choices = el("div",{class:"link-merge-conflicts"});
-  const rows = {};
-  const conflicts = () => {
-    choices.replaceChildren();
-    for (const conflict of mergeConflicts(merge,orientation)) {
-      const label = describeOperation(conflict.current,state);
-      const describe = row => [String(row.value), (row.delayMs??0)+" ms", (row.durationMs??0)+" ms", t(row.curve??"linear")].join(" · ");
-      rows[conflict.key] = "current";
-      choices.append(field(t(conflict.side === "on" ? "On" : "Off")+" · "+label,
-        select(label,[["current",t("Current group")+" · "+describe(conflict.current)],["incoming",t("Incoming group")+" · "+describe(conflict.incoming)]],"current",v=>{rows[conflict.key]=v;})));
-    }
-  };
-  container.append(el("div",{class:"link-merge"},[
-    el("p",{class:"link-merge-summary",text:t("Merge groups")+" · "+merge.incoming.members.map(title).join(", ")}),
-    field(t("Align sides"),select(t("Align sides"),[["same",t("Same sides")],["swap",t("Swap sides")]],orientation,value=>{orientation=value;conflicts();})),
-    choices,
-    el("div",{class:"link-merge-actions"},[
-      action("Cancel",()=>model.resolveMerge(null)),
-      action("Merge groups",()=>model.resolveMerge({orientation,rows}))
-    ])
-  ]));
-  conflicts();
+
+  sidebar.append(head, list);
+}
+
+export function renderLinkDraft(container, model, safe) {
+  container.append(
+    el("div", { class: "link-empty-create" }, [
+      el("button", {
+        type: "button",
+        class: "settings-primary link-create-btn",
+        text: t("Create link group"),
+        onClick: () => safe(() => model.createGroup()),
+      }),
+    ]),
+  );
 }

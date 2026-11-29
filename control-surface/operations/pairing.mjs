@@ -1,7 +1,14 @@
 import {defaultTiming, supportsRamp} from "./timing.mjs";
 import { operationKey } from "./catalog.mjs";
 import { validateOperation } from "../project/codec.mjs";
-export function authorButton(button, list, operation, before, state) {
+export function authorButton(
+  button,
+  list,
+  operation,
+  before,
+  state,
+  { forcePairBoolean = false } = {},
+) {
   const next = structuredClone(button);
   if (!Array.isArray(next[list])) throw Error("Invalid action list");
   const key = operationKey(operation),
@@ -23,7 +30,11 @@ export function authorButton(button, list, operation, before, state) {
     const other = list === "on" ? "off" : "on",
       partnerIndex = next[other].findIndex((v) => operationKey(v) === key),
       partner = next[other][partnerIndex];
-    if (!partner || partner.origin === "generated") {
+    if (
+      !partner ||
+      partner.origin === "generated" ||
+      (forcePairBoolean && typeof op.value === "boolean")
+    ) {
       const paired = {
         ...op,
         id: partner?.id || crypto.randomUUID(),
@@ -42,18 +53,36 @@ export function authorButton(button, list, operation, before, state) {
 }
 export function authorOperation(
   project,
-  { collection = "buttons", buttonId, list, operation, before, state },
+  {
+    collection = "buttons",
+    buttonId,
+    list,
+    operation,
+    before,
+    state,
+    forcePairBoolean = false,
+  },
 ) {
   return {
     ...project,
     [collection]: project[collection].map((b) =>
-      b.id === buttonId ? authorButton(b, list, operation, before, state) : b,
+      b.id === buttonId
+        ? authorButton(b, list, operation, before, state, { forcePairBoolean })
+        : b,
     ),
   };
 }
 export function editOperation(
   project,
-  { collection = "buttons", buttonId, list, operationId, value, before },
+  {
+    collection = "buttons",
+    buttonId,
+    list,
+    operationId,
+    value,
+    before,
+    forcePairBoolean = false,
+  },
 ) {
   return {
     ...project,
@@ -66,6 +95,8 @@ export function editOperation(
             list,
             { ...operation, value },
             before ?? operation.value,
+            undefined,
+            { forcePairBoolean },
           )
         : b;
     }),

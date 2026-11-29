@@ -4,8 +4,19 @@ import { packButtons, positionButtons } from "../panel/layout.mjs";
 export const buttonsOnPage = (project, id) =>
   project.buttons.filter((b) => b.pageId === id);
 
+export function pageDimensions(project, pageOrId) {
+  const page =
+    typeof pageOrId === "string"
+      ? project.pages?.find((p) => p.id === pageOrId)
+      : pageOrId;
+  return {
+    columns: page?.columns ?? project.panel.columns,
+    rows: page?.rows ?? project.panel.rows,
+  };
+}
+
 export function firstFreeCell(project, pageId, { columnSpan, rowSpan }) {
-  const { columns, rows } = project.panel;
+  const { columns, rows } = pageDimensions(project, pageId);
   const occupied = packButtons(
     buttonsOnPage(project, pageId),
     columns,
@@ -29,7 +40,7 @@ export function firstFreeCell(project, pageId, { columnSpan, rowSpan }) {
 
 export function placeButton(project, id, patch) {
   const button = project.buttons.find((b) => b.id === id);
-  const { rows, columns } = project.panel;
+  const { rows, columns } = pageDimensions(project, button.pageId);
   const page = buttonsOnPage(project, button.pageId);
   const candidate = { ...button, ...patch };
   const fits =
@@ -66,10 +77,17 @@ export function moveToPage(project, id, pageId) {
     ),
   };
 }
-export function addPage(project) {
+
+export function addPage(project, template) {
   let number = project.pages.length + 1;
   while (project.pages.some((p) => p.name === String(number))) number++;
-  const page = { id: crypto.randomUUID(), name: String(number) };
+  const dims = pageDimensions(project, template);
+  const page = {
+    id: crypto.randomUUID(),
+    name: String(number),
+    columns: dims.columns,
+    rows: dims.rows,
+  };
   return { ...project, pages: [...project.pages, page] };
 }
 
@@ -88,14 +106,14 @@ export function migratePages(old) {
   p.version = 2;
   p.pages = [];
   const byId = new Map(p.buttons.map((b) => [b.id, b]));
-  const addPage = () => {
+  const createMigratedPage = () => {
     const number = p.pages.length + 1;
     const id = "page-" + number;
     p.pages.push({ id, name: String(number) });
     return id;
   };
-  let pageId = addPage();
-  const hasFirstPageTiles = placements.some(pos => pos.row + pos.rowSpan <= rows);
+  let pageId = createMigratedPage();
+  const hasFirstPageTiles = placements.some((pos) => pos.row + pos.rowSpan <= rows);
   for (const button of p.buttons) {
     delete button.pageId;
     for (const op of button.type === "toggle"
@@ -108,10 +126,10 @@ export function migratePages(old) {
   )) {
     let cell = { row: pos.row, column: pos.column };
     if (pos.row + pos.rowSpan > rows) {
-      if (hasFirstPageTiles && p.pages.length === 1) pageId = addPage();
+      if (hasFirstPageTiles && p.pages.length === 1) pageId = createMigratedPage();
       cell = firstFreeCell(p, pageId, pos);
       if (!cell) {
-        pageId = addPage();
+        pageId = createMigratedPage();
         cell = { row: 0, column: 0 };
       }
     }

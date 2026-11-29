@@ -104,6 +104,13 @@ test("viewport fitting clamps presentation without overwriting saved geometry", 
   assert.equal(p.floating.width, 450);
   const d = fitPanel({ ...p, mode: "docked" }, { width: 320, height: 180 });
   assert.ok(d.width <= 320);
+  const dl = fitPanel({ ...p, mode: "docked-left" }, { width: 320, height: 180 });
+  assert.deepEqual(dl, { x: 0, y: 0, width: 320, height: 180 });
+  const dlNarrow = fitPanel(
+    { ...p, mode: "docked-left", dockWidth: 160 },
+    { width: 320, height: 180 },
+  );
+  assert.deepEqual(dlNarrow, { x: 0, y: 0, width: 160, height: 180 });
   const f = fitPanel({ ...p, mode: "fullscreen" }, { width: 320, height: 180 });
   assert.deepEqual(f, { x: 0, y: 0, width: 320, height: 180 });
 });

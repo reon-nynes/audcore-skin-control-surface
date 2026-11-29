@@ -80,6 +80,15 @@ export function clampFloating(desiredRect, clientRect) {
 }
 export function fitPanel(panel, clientRect) {
   if (panel.mode === "fullscreen") return { x: 0, y: 0, ...clientRect };
+  if (panel.mode === "docked-left") {
+    const width = Math.min(panel.dockWidth, clientRect.width);
+    return {
+      x: 0,
+      y: 0,
+      width,
+      height: clientRect.height,
+    };
+  }
   if (panel.mode === "docked") {
     const width = Math.min(panel.dockWidth, clientRect.width);
     return {

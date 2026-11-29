@@ -14,8 +14,13 @@ test("legacy projects acquire empty groups and group rows round trip with stable
   g.on.push(mute("A",true));
   p.linkGroups=[g];
   assert.deepEqual(parseProject(serializeProject(p)),p);
+  const g2 = links.createLinkGroup("A");
+  g2.on.push(mute("A", false));
+  const multi = { ...p, linkGroups: [g, g2] };
+  validateProject(multi);
+  assert.equal(links.groupsForChannel(multi, "A").length, 2);
   for(const invalid of [
-    {...p,linkGroups:[g,links.createLinkGroup("A")]},
+    {...p,linkGroups:[{...g,members:["A","A"]}]},
     {...p,linkGroups:[{...g,on:[mute("B",false)]}]},
     {...p,linkGroups:[{...g,on:[mute("A",true),mute("A",false)]}]},
     {...p,linkGroups:[{...g,on:[{...mute("A",true),kind:"channel.recording"}]}]}
@@ -85,4 +90,50 @@ test("two-position phase and same-strip effect UUIDs match independently of slot
  assert.equal(links.matchLinkSide(group,fx("left",true),"switch"),"on");
  assert.equal(links.matchLinkSide(group,fx("right",true),"switch"),"off");
  assert.equal(links.matchLinkSide(group,fx("replacement",true),"switch"),undefined);
+});
+
+test("a single channel can belong to multiple link groups and dispatch triggers every matching group", async () => {
+  const { createMixerDispatcher } = await import("../control-surface/mixer/link-dispatch.mjs");
+  const p = project();
+  const g1 = links.createLinkGroup("A");
+  g1.members.push("B");
+  g1.on = [mute("A", true), mute("B", true)];
+  g1.off = [mute("A", false), mute("B", false)];
+  const g2 = links.createLinkGroup("A");
+  g2.members.push("C");
+  g2.on = [mute("A", true), mute("C", false)];
+  g2.off = [mute("A", false), mute("C", true)];
+  p.linkGroups = [g1, g2];
+  validateProject(p);
+  const triggered = [];
+  const dispatch = createMixerDispatcher({
+    getProject: () => p,
+    activate: (id, side) => triggered.push([id, side]),
+    capturing: () => false,
+  });
+  const result = dispatch(mute("A", true), "switch", new Map());
+  assert.ok(result);
+  await result.run();
+  assert.deepEqual(triggered, [
+    [g1.id, "on"],
+    [g2.id, "on"],
+  ]);
+});
+
+test("syncGroupMembers automatically tracks involved channels and falls back when empty", () => {
+  let g = links.createLinkGroup("A");
+  g.on = [mute("A", true), mute("B", false)];
+  g.off = [mute("A", false), mute("B", true)];
+  g = links.syncGroupMembers(g, "A");
+  assert.deepEqual(g.members, ["A", "B"]);
+  // Removing B's actions automatically removes B from members
+  g.on = [mute("A", true)];
+  g.off = [mute("A", false)];
+  g = links.syncGroupMembers(g, "A");
+  assert.deepEqual(g.members, ["A"]);
+  // Removing all actions keeps fallback channel so schema stays valid
+  g.on = [];
+  g.off = [];
+  g = links.syncGroupMembers(g, "A");
+  assert.deepEqual(g.members, ["A"]);
 });

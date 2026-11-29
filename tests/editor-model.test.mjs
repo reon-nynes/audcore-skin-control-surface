@@ -10,6 +10,7 @@ import {
   createButton,
 } from "../control-surface/project/model.mjs";
 import { normalizeState } from "../control-surface/host/adapter.mjs";
+import { operationKey } from "../control-surface/operations/catalog.mjs";
 test("converting an authored normal button to toggle creates default opposite lists", () => {
   let project = createProject(state);
   const button = createButton("normal"),
@@ -142,12 +143,75 @@ test("link setup from either channel edits the same toggle and canceling creatio
   assert.equal(model.getState().button.off[0].value,false);
   assert.throws(()=>model.addOperation({kind:"channel.recording",channel:b,value:true}));
 });
-test("absorbing an inverse group through its generated action preserves the generated partner",()=>{
- let p=createProject(state);const model=createEditorModel({getProject:()=>p,editProject:f=>p=f(p),store:{getState:()=>state},recorder:{stop(){},isRecording:()=>false}});
- const [a,b]=[...state.channels.keys()];
- model.openLink(b);model.createGroup();model.addOperation({kind:"channel.mute",channel:b,value:true});
- model.openLink(a);model.createGroup();model.addOperation({kind:"channel.mute",channel:b,value:false});
- assert.equal(model.getState().button.on[0].origin,"generated");
- model.selectList("off");model.editOperation(model.getState().button.off[0].id,false);
- assert.equal(model.getState().button.on[0].value,true);
+test("a channel can belong to multiple independent link groups and switch between them in setup", () => {
+  let p = createProject(state);
+  const model = createEditorModel({
+    getProject: () => p,
+    editProject: (f) => (p = f(p)),
+    store: { getState: () => state },
+    recorder: { stop() {}, isRecording: () => false },
+  });
+  const [a, b] = [...state.channels.keys()];
+  model.openLink(a);
+  model.createGroup();
+  const firstId = model.getState().button.id;
+  model.addOperation({ kind: "channel.mute", channel: b, value: true });
+  model.createNewGroup();
+  const secondId = model.getState().button.id;
+  assert.notEqual(firstId, secondId);
+  assert.equal(p.linkGroups.length, 2);
+  assert.equal(model.getState().linkGroups.length, 2);
+  model.addOperation({ kind: "channel.mute", channel: b, value: false });
+  assert.equal(p.linkGroups.length, 2);
+  assert.deepEqual(model.getState().button.members, [a, b]);
+  model.selectLinkGroup(firstId);
+  assert.equal(model.getState().button.id, firstId);
+  // In Link Setup with autoGenerateOpposite=true, editing either On or Off boolean mirrors the opposite side!
+  const onOpId = model.getState().button.on[0].id;
+  const offOpId = model.getState().button.off[0].id;
+  assert.equal(model.getState().button.on[0].value, true);
+  assert.equal(model.getState().button.off[0].value, false);
+  model.editOperation(offOpId, true, "off");
+  assert.equal(model.getState().button.off[0].value, true);
+  assert.equal(model.getState().button.on[0].value, false);
+  model.editOperation(onOpId, true, "on");
+  assert.equal(model.getState().button.on[0].value, true);
+  assert.equal(model.getState().button.off[0].value, false);
+  model.removeTarget(operationKey(model.getState().button.on[0]));
+  assert.equal(model.getState().button.on.length, 0);
+  assert.equal(model.getState().button.off.length, 0);
+  // Deleting all link groups keeps Link Setup open in draft mode instead of closing.
+  model.deleteGroup(firstId);
+  model.deleteGroup(secondId);
+  assert.equal(p.linkGroups.length, 0);
+  assert.equal(model.getState().link, true);
+  assert.equal(model.getState().draft, true);
+  assert.ok(model.getState().button);
+  // deleteAllGroups clears every link group for the current track while preserving other tracks' groups.
+  const [, , c] = [...state.channels.keys()];
+  model.createGroup();
+  model.createNewGroup();
+  assert.equal(model.getState().linkGroups.length, 2);
+  if (c) {
+    p = {
+      ...p,
+      linkGroups: [
+        ...p.linkGroups,
+        {
+          id: "other-track-group",
+          type: "toggle",
+          members: [c],
+          state: false,
+          autoGenerateOpposite: true,
+          on: [],
+          off: [],
+        },
+      ],
+    };
+  }
+  model.deleteAllGroups();
+  assert.equal(model.getState().linkGroups.length, 0);
+  assert.equal(model.getState().link, true);
+  assert.equal(model.getState().draft, true);
+  if (c) assert.equal(p.linkGroups.length, 1);
 });

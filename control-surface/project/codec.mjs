@@ -1,7 +1,7 @@
 import {operationKey} from "../operations/identity.mjs";
 import {validateMappings} from "../midi/mappings.mjs";
 import {packButtons} from "../panel/layout.mjs";
-import { migratePages, buttonsOnPage } from "./pages.mjs";
+import { migratePages, buttonsOnPage, pageDimensions } from "./pages.mjs";
 import { buttonIcons } from "../ui/button-icons.mjs";
 import {
   MIN_LOWER_HEIGHT,
@@ -143,8 +143,9 @@ export function validateProject(p) {
   }
   require(panel &&
     (panel.visible === undefined || typeof panel.visible === "boolean") &&
+    (panel.activePageId === undefined || key(panel.activePageId)) &&
     number(panel.scale ?? 1, 0.5, 2) &&
-    ["docked", "floating", "fullscreen"].includes(panel.mode) &&
+    ["docked", "docked-left", "floating", "fullscreen"].includes(panel.mode) &&
     integer(panel.columns, 1, 32) &&
     ((p.version === 1 && panel.rows === undefined) || integer(panel.rows, 1, 32)) &&
     number(panel.dockWidth, 120, 10000) &&
@@ -154,6 +155,40 @@ export function validateProject(p) {
     number(f.y, -10000, 10000) &&
     number(f.width, 120, 10000) &&
     number(f.height, 100, 10000), "Invalid panel dimensions");
+  if (panel.windows !== undefined) {
+    require(
+      panel.windows &&
+        typeof panel.windows === "object" &&
+        !Array.isArray(panel.windows) &&
+        Object.keys(panel.windows).every((k) =>
+          ["editor", "link", "midi"].includes(k),
+        ),
+      "Invalid panel dimensions",
+    );
+    for (const win of Object.values(panel.windows)) {
+      if (win === undefined) continue;
+      require(
+        win &&
+          typeof win === "object" &&
+          !Array.isArray(win) &&
+          (win.x === undefined || number(win.x, -10000, 10000)) &&
+          (win.y === undefined || number(win.y, -10000, 10000)) &&
+          (win.width === undefined || number(win.width, 100, 10000)) &&
+          (win.height === undefined || number(win.height, 100, 10000)) &&
+          (win.open === undefined || typeof win.open === "boolean") &&
+          (win.buttonId === undefined ||
+            win.buttonId === null ||
+            key(win.buttonId)) &&
+          (win.channelId === undefined ||
+            win.channelId === null ||
+            key(win.channelId)) &&
+          (win.groupId === undefined ||
+            win.groupId === null ||
+            key(win.groupId)),
+        "Invalid panel dimensions",
+      );
+    }
+  }
   require(p.assets &&
     typeof p.assets === "object" &&
     !Array.isArray(p.assets) &&
@@ -182,7 +217,14 @@ export function validateProject(p) {
   if (p.version === 2) {
     require(Array.isArray(p.pages) && p.pages.length > 0, "Missing pages");
     for (const page of p.pages) {
-      require(key(page?.id) && text(page.name, 256) && !pages.has(page.id), "Invalid page");
+      require(
+        key(page?.id) &&
+          text(page.name, 256) &&
+          !pages.has(page.id) &&
+          (page.columns === undefined || integer(page.columns, 1, 32)) &&
+          (page.rows === undefined || integer(page.rows, 1, 32)),
+        "Invalid page",
+      );
       pages.add(page.id);
     }
   }
@@ -222,13 +264,18 @@ export function validateProject(p) {
   }
   if (p.version === 2) {
     for (const page of p.pages) {
-      const buttons = buttonsOnPage(p,page.id);
-      require(buttons.every(b => (b.column ?? 0)+b.columnSpan<=panel.columns &&
-        (b.row ?? 0)+b.rowSpan<=panel.rows) &&
-        packButtons(buttons,panel.columns).rowCount<=panel.rows, "Buttons exceed page bounds");
+      const buttons = buttonsOnPage(p, page.id);
+      const { columns, rows } = pageDimensions(p, page);
+      require(
+        buttons.every(
+          (b) =>
+            (b.column ?? 0) + b.columnSpan <= columns &&
+            (b.row ?? 0) + b.rowSpan <= rows,
+        ) && packButtons(buttons, columns).rowCount <= rows,
+        "Buttons exceed page bounds",
+      );
     }
   }
-  const members = new Set();
   const groupIds = new Set();
   if (p.linkGroups !== undefined) {
     require(Array.isArray(p.linkGroups), "Invalid link groups");
@@ -238,9 +285,10 @@ export function validateProject(p) {
       require(group.type === "toggle" && typeof group.state === "boolean" &&
         typeof group.autoGenerateOpposite === "boolean", "Invalid link group state");
       require(Array.isArray(group.members) && group.members.length, "Missing group members");
+      const groupMembers = new Set();
       for (const member of group.members) {
-        require(key(member) && !members.has(member), "Invalid or overlapping group member");
-        members.add(member);
+        require(key(member) && !groupMembers.has(member), "Invalid or overlapping group member");
+        groupMembers.add(member);
       }
       const rowIds = new Set();
       for (const rows of [group.on,group.off]) {

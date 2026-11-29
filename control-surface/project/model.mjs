@@ -8,7 +8,7 @@ export function createProject(
   return {
     format: "audctl",
     version: 2,
-    pages: [{id: "page-1", name: "1"}],
+    pages: [{ id: "page-1", name: "1" }],
     id,
     name,
     channels: Object.fromEntries(

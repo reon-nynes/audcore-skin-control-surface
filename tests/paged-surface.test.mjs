@@ -89,3 +89,53 @@ test("new gain ramps in 200ms and re-recording preserves explicit zero and paire
     0,
   );
 });
+
+test("pages support independent per-page columns and rows and empty pages round-trip", () => {
+  let p = createProject({ channels: new Map() });
+  p.pages[0].columns = 2;
+  p.pages[0].rows = 2;
+  p = pages.addPage(p, { columns: 5, rows: 6 });
+  assert.equal(p.pages.length, 2);
+  assert.deepEqual(pages.pageDimensions(p, p.pages[0]), { columns: 2, rows: 2 });
+  assert.deepEqual(pages.pageDimensions(p, p.pages[1]), { columns: 5, rows: 6 });
+  p.buttons = [
+    { ...createButton("normal", p.pages[1].id), row: 5, column: 4 },
+  ];
+  const parsed = parseProject(serializeProject(p));
+  assert.deepEqual(parsed.pages, p.pages);
+  assert.equal(pages.buttonsOnPage(parsed, parsed.pages[0].id).length, 0);
+  assert.throws(
+    () =>
+      parseProject(
+        serializeProject({
+          ...p,
+          buttons: [{ ...createButton("normal", p.pages[0].id), row: 2, column: 0 }],
+        }),
+      ),
+    /page/i,
+  );
+});
+
+test("panel.activePageId and panel.windows round-trip and reject invalid window geometry", () => {
+  let p = createProject({ channels: new Map() });
+  p = pages.addPage(p, { columns: 3, rows: 3 });
+  const btn = createButton("toggle", p.pages[1].id);
+  p.buttons = [btn];
+  p.panel.activePageId = p.pages[1].id;
+  p.panel.windows = {
+    editor: { x: 40, y: 60, width: 640, height: 520, open: true, buttonId: btn.id },
+    link: { x: 100, y: 120, width: 600, height: 480, open: false, channelId: "ch-1", groupId: null },
+    midi: { x: 180, y: 90, width: 720, height: 540, open: true },
+  };
+  const parsed = parseProject(serializeProject(p));
+  assert.equal(parsed.panel.activePageId, p.pages[1].id);
+  assert.deepEqual(parsed.panel.windows, p.panel.windows);
+
+  const badWindow = structuredClone(p);
+  badWindow.panel.windows.editor.width = 20;
+  assert.throws(() => parseProject(JSON.stringify(badWindow)), /dimension|window/i);
+
+  const badOpen = structuredClone(p);
+  badOpen.panel.windows.midi.open = "yes";
+  assert.throws(() => parseProject(JSON.stringify(badOpen)), /open|boolean|window|dimension/i);
+});

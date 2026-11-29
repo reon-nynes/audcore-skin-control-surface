@@ -1,14 +1,129 @@
-import { renderLinkSetup } from "./link-setup.mjs";
+import { renderLinkSidebar, renderLinkDraft } from "./link-setup.mjs";
 import { buttonIcons } from "../ui/button-icons.mjs";
 import { supportsRamp, curves } from "../operations/timing.mjs";
 import { t, getLanguage } from "../ui/i18n.mjs";
-import { el, field, iconButton, surfaceScale } from "../ui/dom.mjs";
+import { el, icon, iconButton, surfaceScale } from "../ui/dom.mjs";
+import { createDropdown, hasOpenDropdown } from "../ui/dropdown.mjs";
 import {
   getOperationDefinitions,
+  operationKey,
   readOperationValue,
   describeOperation,
   resolveOperation,
 } from "../operations/catalog.mjs";
+
+const COLOR_SWATCHES = [
+  "#38b9ec",
+  "#4c8bf5",
+  "#7b6cf6",
+  "#b86bff",
+  "#e85d9e",
+  "#ef655e",
+  "#f38d43",
+  "#f3ad50",
+  "#e2c94c",
+  "#6ecb63",
+  "#2eb895",
+  "#35b6c4",
+  "#8b949c",
+  "#50545a",
+];
+
+let topFloatingZ = 50;
+export function bringFloatingToFront(node) {
+  node.style.zIndex = String(++topFloatingZ);
+}
+
+export function formatMaxTwoDecimals(value) {
+  if (typeof value !== "number" || !Number.isFinite(value)) return value;
+  const rounded = Math.round(value * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+export function makeFloatingCornerResizers(
+  root,
+  {
+    getBounds,
+    getMin,
+    onFocus = () => {},
+    onStart = () => {},
+    onResize,
+    onEnd = () => {},
+    margin = 0,
+  },
+) {
+  return ["nw", "ne", "sw", "se"].map((corner) => {
+    const handle = el("div", {
+      class: `panel-corner-resize ${corner}`,
+      role: "separator",
+      "aria-label": t("Resize panel"),
+    });
+    handle.onpointerdown = (e) => {
+      if (e.button !== 0) return;
+      e.preventDefault();
+      e.stopPropagation();
+      onFocus();
+      onStart();
+      const scale = surfaceScale(root);
+      const start = {
+        x: e.clientX,
+        y: e.clientY,
+        left: root.offsetLeft,
+        top: root.offsetTop,
+        width: root.offsetWidth,
+        height: root.offsetHeight,
+      };
+      const rightEdge = start.left + start.width;
+      const bottomEdge = start.top + start.height;
+      handle.setPointerCapture(e.pointerId);
+      const move = (ev) => {
+        const bounds = getBounds();
+        if (!bounds) return;
+        const dx = (ev.clientX - start.x) / scale;
+        const dy = (ev.clientY - start.y) / scale;
+        const { minW, minH } = getMin(bounds);
+        let left = start.left,
+          top = start.top,
+          width = start.width,
+          height = start.height;
+        if (corner.includes("e")) {
+          const maxW = Math.max(minW, bounds.width - left - margin);
+          width = Math.round(Math.max(minW, Math.min(maxW, start.width + dx)));
+        } else {
+          const clampedLeft = Math.max(
+            margin,
+            Math.min(rightEdge - minW, start.left + dx),
+          );
+          left = Math.round(clampedLeft);
+          width = Math.round(rightEdge - left);
+        }
+        if (corner.includes("s")) {
+          const maxH = Math.max(minH, bounds.height - top - margin);
+          height = Math.round(
+            Math.max(minH, Math.min(maxH, start.height + dy)),
+          );
+        } else {
+          const clampedTop = Math.max(
+            margin,
+            Math.min(bottomEdge - minH, start.top + dy),
+          );
+          top = Math.round(clampedTop);
+          height = Math.round(bottomEdge - top);
+        }
+        onResize({ x: left, y: top, width, height }, bounds);
+      };
+      const end = () => {
+        onEnd();
+        handle.removeEventListener("pointermove", move);
+      };
+      handle.addEventListener("pointermove", move);
+      handle.addEventListener("pointerup", end, { once: true });
+      handle.addEventListener("pointercancel", end, { once: true });
+    };
+    return handle;
+  });
+}
+
 export function mountEditor(
   root,
   {
@@ -18,17 +133,56 @@ export function mountEditor(
     onMoved = () => {},
     onError = () => {},
     onDelete = () => {},
+    defaultOffset = null,
+    getWindowState = () => null,
+    onWindowChange = () => {},
   },
 ) {
+  const defaultPos = () => ({
+    x: defaultOffset?.x ?? null,
+    y: defaultOffset?.y ?? 12,
+  });
   let previousFocus,
     opened = false,
-    position = { x: null, y: 12 },
+    position = defaultPos(),
+    size = { width: null, height: null },
     dragging = false,
+    resizing = false,
     renderedLanguage,
     renderedId,
-    draggedRow,
-    focusGrip,
+    draggedKey,
+    selectedKey = null,
+    openDrawer = null,
+    draftKind = catalog[0]?.kind,
+    draftChannelId,
+    draftEffectId,
+    draftSendId,
     lastSignature;
+
+  const syncWindowState = () => {
+    const saved = getWindowState?.();
+    position = {
+      x: Number.isFinite(saved?.x) ? saved.x : defaultPos().x,
+      y: Number.isFinite(saved?.y) ? saved.y : defaultPos().y,
+    };
+    size = {
+      width: Number.isFinite(saved?.width) ? saved.width : null,
+      height: Number.isFinite(saved?.height) ? saved.height : null,
+    };
+  };
+  const emitGeometry = () => {
+    const patch = {};
+    if (Number.isFinite(position.x)) patch.x = Math.round(position.x);
+    if (Number.isFinite(position.y)) patch.y = Math.round(position.y);
+    if (Number.isFinite(size.width)) patch.width = Math.round(size.width);
+    if (Number.isFinite(size.height)) patch.height = Math.round(size.height);
+    if (Object.keys(patch).length) onWindowChange(patch);
+  };
+  syncWindowState();
+
+  const bringFront = () => bringFloatingToFront(root);
+  root.addEventListener("pointerdown", bringFront, true);
+
   const safe = (action) => {
     try {
       const result = action();
@@ -37,16 +191,17 @@ export function mountEditor(
       onError(error);
     }
   };
-  const select = (label, options, value, change) => {
-    const node = el(
-      "select",
-      { "aria-label": label },
-      options.map(([v, text]) => el("option", { value: v, text })),
-    );
-    node.value = value;
-    node.onchange = () => safe(() => change(node.value));
-    return node;
-  };
+
+  const select = (label, options, value, change, extraAttrs = {}) =>
+    createDropdown({
+      label,
+      title: extraAttrs.title ?? label,
+      className: extraAttrs.class ?? "",
+      options,
+      value,
+      onChange: (v) => safe(() => change(v)),
+    });
+
   function valueInput(def, value, change, label = t("Value")) {
     if (def.type === "boolean")
       return select(
@@ -57,18 +212,27 @@ export function mountEditor(
         ],
         String(value),
         (v) => change(v === "true"),
+        { class: "op-value-input" },
       );
+    const displayValue =
+      def.type === "number" ? formatMaxTwoDecimals(Number(value)) : value;
     const input = el("input", {
+      class: "op-value-input",
       type: def.type === "number" ? "number" : "text",
-      value,
+      value: displayValue,
       min: def.min,
       max: def.max,
-      step: def.step,
+      step: def.step && def.step >= 0.01 ? def.step : 0.01,
+      title: label,
       "aria-label": label,
     });
     const commit = () =>
       safe(() =>
-        change(def.type === "number" ? Number(input.value) : input.value),
+        change(
+          def.type === "number"
+            ? formatMaxTwoDecimals(Number(input.value))
+            : input.value,
+        ),
       );
     input.oninput = () => {
       if (def.type !== "number" || (input.value !== "" && input.validity.valid))
@@ -77,119 +241,146 @@ export function mountEditor(
     input.onchange = commit;
     return input;
   }
+
   function slotLabel(channel, effect) {
-    const slot = model.effectSlot?.(channel.id,effect.instance) ?? (channel.nativeFxSlots?.indexOf(effect.instance) ?? -1) + 1;
-    return effect.name + (slot > 0 ? " · " + t("Slot {n}",{n:slot}) : "");
+    const slot =
+      model.effectSlot?.(channel.id, effect.instance) ??
+      (channel.nativeFxSlots?.indexOf(effect.instance) ?? -1) + 1;
+    return effect.name + (slot > 0 ? " · " + t("Slot {n}", { n: slot }) : "");
   }
+
+  const TRANSPORT_TRACK = "__transport__";
+
   function buildPicker(container) {
-    let draftKind = catalog[0].kind,
-      channelId = [...store.getState().channels.keys()][0],
-      effectId,
-      sendId;
     function picker() {
       container.replaceChildren();
       const state = store.getState(),
-        defs = model.getState().link ? catalog.filter(d=>d.kind !== "channel.recording") : catalog,
-        def = defs.find((d) => d.kind === draftKind);
+        { link, linkChannelId } = model.getState(),
+        defs = link
+          ? catalog.filter((d) => d.kind !== "channel.recording")
+          : catalog;
+      const channels = [...state.channels.values()];
+      const hasTransport = defs.some((d) => d.scope === "transport");
+      if (
+        draftChannelId !== TRANSPORT_TRACK &&
+        !state.channels.has(draftChannelId)
+      ) {
+        draftChannelId =
+          (link && state.channels.has(linkChannelId)
+            ? linkChannelId
+            : channels[0]?.id) ?? (hasTransport ? TRANSPORT_TRACK : undefined);
+      }
+      if (draftChannelId === TRANSPORT_TRACK && !hasTransport) {
+        draftChannelId = channels[0]?.id;
+      }
+
+      const trackOptions = channels.map((c) => [
+        c.id,
+        c.icon ? `${c.icon} ${c.name}` : c.name,
+      ]);
+      if (hasTransport) trackOptions.push([TRANSPORT_TRACK, t("Transport")]);
+
       container.append(
-        field(
-          t("Operation"),
-          select(
-            t("Operation"),
-            defs.map((d) => [d.kind, t(d.label)]),
-            draftKind,
-            (v) => {
-              draftKind = v;
-              picker();
-            },
-          ),
+        select(
+          t("Channel"),
+          trackOptions,
+          draftChannelId,
+          (v) => {
+            draftChannelId = v;
+            draftEffectId = undefined;
+            draftSendId = undefined;
+            picker();
+          },
+          { class: "adder-select adder-ch" },
         ),
       );
-      const op = { kind: draftKind, id: "draft" };
-      if (def.scope !== "transport") {
-        if (!state.channels.has(channelId))
-          channelId = [...state.channels.keys()][0];
-        container.append(
-          field(
-            t("Channel"),
-            select(
-              t("Channel"),
-              [...state.channels.values()].map((c) => [c.id, c.name]),
-              channelId,
-              (v) => {
-                channelId = v;
-                effectId = undefined;
-                sendId = undefined;
-                picker();
-              },
-            ),
-          ),
-        );
-        op.channel = channelId;
+
+      const isTransport = draftChannelId === TRANSPORT_TRACK;
+      const paramDefs = isTransport
+        ? defs.filter((d) => d.scope === "transport")
+        : defs.filter((d) => d.scope !== "transport");
+      if (!paramDefs.some((d) => d.kind === draftKind)) {
+        draftKind =
+          paramDefs.find((d) => d.kind === "channel.mute")?.kind ||
+          paramDefs[0]?.kind;
       }
-      const c = state.channels.get(channelId);
+      const def = paramDefs.find((d) => d.kind === draftKind) || defs[0];
+      container.append(
+        select(
+          t("Operation"),
+          paramDefs.map((d) => [d.kind, t(d.label)]),
+          def.kind,
+          (v) => {
+            draftKind = v;
+            picker();
+          },
+          { class: "adder-select adder-op" },
+        ),
+      );
+
+      const op = { kind: def.kind, id: "draft" };
+      if (def.scope !== "transport") op.channel = draftChannelId;
+      const c = !isTransport ? state.channels.get(draftChannelId) : null;
       if (def.scope === "effect") {
-        if (!c?.effects.some((e) => e.instance === effectId))
-          effectId = c?.effects[0]?.instance;
+        if (!c?.effects.some((e) => e.instance === draftEffectId))
+          draftEffectId = c?.effects[0]?.instance;
         container.append(
-          field(
+          select(
             t("Effect"),
-            select(
-              t("Effect"),
-              (c?.effects || []).map((e) => [e.instance, model.getState().link ? slotLabel(c,e) : e.name]),
-              effectId,
-              (v) => {
-                effectId = v;
-                picker();
-              },
-            ),
+            (c?.effects || []).map((e) => [
+              e.instance,
+              link ? slotLabel(c, e) : e.name,
+            ]),
+            draftEffectId,
+            (v) => {
+              draftEffectId = v;
+              picker();
+            },
+            { class: "adder-select adder-sub" },
           ),
         );
-        op.instance = effectId;
+        op.instance = draftEffectId;
         if (def.kind === "effect.primary") {
           const parameters =
-            c?.effects.find((e) => e.instance === effectId)?.primaries || [];
+            c?.effects.find((e) => e.instance === draftEffectId)?.primaries ||
+            [];
           op.parameter = parameters[0]?.id;
           container.append(
-            field(
+            select(
               t("Parameter"),
-              select(
-                t("Parameter"),
-                parameters.map((p) => [p.id, p.name]),
-                op.parameter,
-                (v) => {
-                  op.parameter = v;
-                },
-              ),
+              parameters.map((p) => [p.id, p.name]),
+              op.parameter,
+              (v) => {
+                op.parameter = v;
+              },
+              { class: "adder-select adder-sub" },
             ),
           );
         }
       }
       if (def.scope === "send") {
         const sends = (c?.sends || []).filter((s) => s.replayable !== false);
-        if (!sends.some((s) => s.discriminator === sendId))
-          sendId = sends[0]?.discriminator;
-        const s = sends.find((s) => s.discriminator === sendId);
+        if (!sends.some((s) => s.discriminator === draftSendId))
+          draftSendId = sends[0]?.discriminator;
+        const s = sends.find((s) => s.discriminator === draftSendId);
         container.append(
-          field(
+          select(
             t("Send"),
-            select(
-              t("Send"),
-              sends.map((s) => [
-                s.discriminator,
-                state.channels.get(s.targetChannelId)?.name ||
-                  s.label ||
-                  s.targetChannelId,
-              ]),
-              sendId,
-              (v) => {
-                sendId = v;
-                picker();
-              },
-            ),
+            sends.map((s) => [
+              s.discriminator,
+              state.channels.get(s.targetChannelId)?.name ||
+                s.label ||
+                s.targetChannelId,
+            ]),
+            draftSendId,
+            (v) => {
+              draftSendId = v;
+              picker();
+            },
+            { class: "adder-select adder-sub" },
           ),
         );
-        op.sendDiscriminator = sendId;
+        op.sendDiscriminator = draftSendId;
         op.sendTarget = s?.targetChannelId;
       }
       let value =
@@ -199,6 +390,7 @@ export function mountEditor(
       } catch {
         /* missing target leaves Add unavailable */
       }
+      if (def.type === "number") value = formatMaxTwoDecimals(Number(value));
       const input = valueInput(
         def,
         value,
@@ -207,7 +399,8 @@ export function mountEditor(
         },
         t("New value"),
       );
-      container.append(field(t("Value"), input));
+      input.classList.add("adder-value");
+      container.append(input);
       let valid = true;
       try {
         resolveOperation({ ...op, value }, state);
@@ -215,19 +408,129 @@ export function mountEditor(
         valid = false;
       }
       container.append(
-        el("button", {
-          class: "add-operation",
-          text: t("Add operation"),
-          disabled: !valid,
-          onClick: () => safe(() => model.addOperation({ ...op, id: crypto.randomUUID(), value })),
-        }),
+        iconButton(
+          "plus",
+          t("Add operation"),
+          () =>
+            safe(() =>
+              model.addOperation({ ...op, id: crypto.randomUUID(), value }),
+            ),
+          {
+            class: "icon-button add-op-btn settings-primary",
+            disabled: !valid,
+          },
+        ),
       );
     }
     picker();
   }
+
+  function makeInlineTimingRow(entry, isToggle) {
+    const state = store.getState();
+    const makeLine = (op, side, sideLabel) => {
+      if (!op) return null;
+      const canRamp = supportsRamp(op, state);
+      const timeField = (key, label) => {
+        const input = el("input", {
+          class: "timing-num",
+          type: "number",
+          min: 0,
+          step: 0.01,
+          value: formatMaxTwoDecimals((op[key] ?? 0) / 1000),
+          title: t(label),
+          "aria-label": sideLabel ? `${t(sideLabel)} ${t(label)}` : t(label),
+        });
+        input.onchange = () => {
+          if (input.value !== "" && input.validity.valid) {
+            const sec = formatMaxTwoDecimals(Number(input.value));
+            input.value = String(sec);
+            safe(() =>
+              model.setOperationTiming(op.id, { [key]: sec * 1000 }, side),
+            );
+          } else {
+            input.value = String(formatMaxTwoDecimals((op[key] ?? 0) / 1000));
+          }
+        };
+        return input;
+      };
+      const items = [];
+      if (sideLabel)
+        items.push(
+          el("span", {
+            class: `timing-side-badge ${side}`,
+            text: t(sideLabel),
+          }),
+        );
+      items.push(
+        el("label", { class: "timing-field", title: t("Delay (s)") }, [
+          el("span", { text: t("Delay") }),
+          timeField("delayMs", "Delay (s)"),
+        ]),
+      );
+      if (canRamp) {
+        items.push(
+          el("label", { class: "timing-field", title: t("Change time (s)") }, [
+            el("span", { text: t("Time") }),
+            timeField("durationMs", "Change time (s)"),
+          ]),
+          el("label", { class: "timing-field timing-curve", title: t("Curve") }, [
+            el("span", { text: t("Curve") }),
+            select(
+              t("Curve"),
+              Object.keys(curves).map((id) => [id, t(id)]),
+              op.curve || "linear",
+              (curve) => model.setOperationTiming(op.id, { curve }, side),
+              { class: "timing-select" },
+            ),
+          ]),
+        );
+      }
+      return el("div", { class: "timing-line" }, items);
+    };
+
+    const lines = [];
+    if (isToggle) {
+      if (entry.on) lines.push(makeLine(entry.on, "on", "On"));
+      if (entry.off) lines.push(makeLine(entry.off, "off", "Off"));
+    } else if (entry.actions) {
+      lines.push(makeLine(entry.actions, "actions", null));
+    }
+    return el("li", { class: "operation-timing-row" }, lines);
+  }
+
+  function dimsFor(link) {
+    return link
+      ? { minW: 560, defaultW: 650, minH: 300, defaultH: 470 }
+      : { minW: 400, defaultW: 460, minH: 280, defaultH: 470 };
+  }
+
+  function applyBox(rect, link) {
+    const d = dimsFor(link);
+    const minW = Math.min(d.minW, rect.width);
+    const desiredW = size.width ?? d.defaultW;
+    const width = Math.max(minW, Math.min(desiredW, rect.width));
+    const defaultX = link
+      ? Math.max(8, Math.round((rect.width - width) / 2))
+      : Math.max(8, rect.width - width - 16);
+    const x = Math.max(0, Math.min(position.x ?? defaultX, rect.width - width));
+    const top = Math.max(0, Math.min(position.y, rect.height - 100));
+    const maxH = Math.max(140, rect.height - top - 4);
+    root.style.left = `${x}px`;
+    root.style.top = `${top}px`;
+    root.style.width = `${width}px`;
+    root.style.maxHeight = `${maxH}px`;
+    const desiredH = size.height ?? d.defaultH;
+    if (desiredH !== null) {
+      root.style.height = `${Math.max(Math.min(d.minH, maxH), Math.min(desiredH, maxH))}px`;
+    } else {
+      root.style.height = "";
+    }
+  }
+
   function render() {
-    if (dragging || draggedRow) return;
-    const { button, list, recording, pages, link, draft, merge } = model.getState();
+    if (dragging || resizing || draggedKey || hasOpenDropdown(root)) return;
+    const { button, list, recording, pages, link, linkGroups, draft } =
+      model.getState();
     const active = document.activeElement;
     if (
       button &&
@@ -239,14 +542,31 @@ export function mountEditor(
           ["text", "number"].includes(active.type)))
     )
       return;
+
+    const allOps = button
+      ? button.type === "toggle"
+        ? [...button.on, ...button.off]
+        : button.actions
+      : [];
     const signature = JSON.stringify([
       button,
       list,
       recording,
       pages,
-      getLanguage(), link, draft, merge,
-      link && [...store.getState().channels.values()].map(c=>[c.id,c.name,c.effects.map(e=>[e.instance,slotLabel(c,e)])]),
-      button?.[list]?.map((op) => {
+      getLanguage(),
+      link,
+      linkGroups?.map((g) => [g.id, g.members]),
+      draft,
+      openDrawer,
+      selectedKey,
+      [...store.getState().channels.values()].map((c) => [
+        c.id,
+        c.name,
+        c.icon,
+        c.displayColor,
+        link ? c.effects.map((e) => [e.instance, slotLabel(c, e)]) : null,
+      ]),
+      allOps.map((op) => {
         try {
           resolveOperation(op, store.getState());
           return describeOperation(op, store.getState());
@@ -255,14 +575,23 @@ export function mountEditor(
         }
       }),
     ]);
-    if (signature === lastSignature && !focusGrip) return;
+    if (signature === lastSignature) return;
     lastSignature = signature;
+
     const preserve = renderedId === button?.id;
-    const openDetails = preserve
-      ? [...root.querySelectorAll("details[open]")].map((d) => d.className)
-      : [];
-    const scrollTop = preserve
+    if (!preserve) {
+      openDrawer = null;
+      selectedKey = null;
+      if (link) draftChannelId = undefined;
+    }
+    const contentScroll = preserve
       ? root.querySelector(".editor-content")?.scrollTop || 0
+      : 0;
+    const opListScroll = preserve
+      ? root.querySelector(".operation-list")?.scrollTop || 0
+      : 0;
+    const sidebarScroll = preserve
+      ? root.querySelector(".split-sidebar-list")?.scrollTop || 0
       : 0;
     renderedId = button?.id;
     renderedLanguage = getLanguage();
@@ -271,6 +600,8 @@ export function mountEditor(
     if (!button) {
       if (opened) {
         opened = false;
+        openDrawer = null;
+        selectedKey = null;
         previousFocus?.focus?.();
       }
       return;
@@ -278,23 +609,31 @@ export function mountEditor(
     if (!opened) {
       previousFocus = document.activeElement;
       opened = true;
+      bringFront();
+    } else if (!preserve) {
+      bringFront();
     }
+    root.classList.toggle("is-link-setup", link);
+
     const rect = {
         width: root.parentElement.clientWidth,
         height: root.parentElement.clientHeight,
       },
       scale = surfaceScale(root);
-    root.style.left = `${Math.max(0, Math.min(position.x ?? Math.max(8, rect.width - 376), rect.width - Math.min(360, rect.width)))}px`;
-    const top = Math.max(0, Math.min(position.y, rect.height - 100));
-    root.style.top = `${top}px`;
-    root.style.maxHeight = `${Math.max(0, rect.height - top - 4)}px`;
+    applyBox(rect, link);
+
     const header = el("header", { class: "editor-header" }, [
-      el("strong", { text: t(link ? "Link setup" : "Button") }),
-      iconButton("close", t(link ? "Close link setup" : "Close button editor"), () => model.close()),
+      el("strong", { text: t(link ? "Link setup" : "Button editor") }),
+      iconButton(
+        "close",
+        t(link ? "Close link setup" : "Close button editor"),
+        () => model.close(),
+      ),
     ]);
     header.onpointerdown = (e) => {
       if (e.button !== 0 || e.target.closest("button")) return;
       e.preventDefault();
+      bringFront();
       dragging = true;
       const start = {
         x: e.clientX,
@@ -304,374 +643,713 @@ export function mountEditor(
       };
       header.setPointerCapture(e.pointerId);
       const move = (ev) => {
+        const curRect = {
+          width: root.parentElement.clientWidth,
+          height: root.parentElement.clientHeight,
+        };
         position = {
           x: Math.max(
             0,
             Math.min(
-              rect.width - root.offsetWidth,
+              curRect.width - root.offsetWidth,
               start.left + (ev.clientX - start.x) / scale,
             ),
           ),
           y: Math.max(
             0,
             Math.min(
-              rect.height - 100,
+              curRect.height - 100,
               start.top + (ev.clientY - start.y) / scale,
             ),
           ),
         };
-        root.style.left = `${position.x}px`;
-        root.style.top = `${position.y}px`;
-        root.style.maxHeight = `${Math.max(0, rect.height - position.y - 4)}px`;
+        applyBox(curRect, link);
       };
       const end = () => {
         dragging = false;
         header.removeEventListener("pointermove", move);
+        emitGeometry();
       };
       header.addEventListener("pointermove", move);
       header.addEventListener("pointerup", end, { once: true });
       header.addEventListener("pointercancel", end, { once: true });
     };
+
     const content = el("div", { class: "editor-content" });
+    let bodyContainer = content;
+
     if (link) {
-      renderLinkSetup(content,model,store.getState(),select,safe);
-      if (draft || merge) { root.append(header,content); return; }
+      const split = el("div", { class: "split-layout" });
+      const sidebar = el("div", { class: "split-sidebar" });
+      renderLinkSidebar(sidebar, model, store.getState(), safe);
+      const detail = el("div", { class: "split-detail" }, [content]);
+      split.append(sidebar, detail);
+      bodyContainer = split;
+
+      if (draft) {
+        renderLinkDraft(content, model, safe);
+        const draftFooter = el("footer", { class: "editor-footer" }, [
+          el("button", {
+            type: "button",
+            class: "settings-primary",
+            text: t("Done"),
+            onClick: () => model.close(),
+          }),
+        ]);
+        root.append(
+          header,
+          bodyContainer,
+          draftFooter,
+          ...makeResizeHandles(link),
+        );
+        return;
+      }
     } else {
-    const text = el("textarea", {
-      rows: 1,
-      value: button.text,
-      "aria-label": t("Button text"),
-    });
-    text.oninput = () => safe(() => model.setField("text", text.value));
-    const emoji = select(
-      t("Button emoji"),
-      [
-        ...(button.icon ? [["legacy", t("Saved icon")]] : []),
-        ["", t("None")],
-        ...Object.entries(buttonIcons).map(([id, glyph]) => [
-          id,
-          glyph + " " + t(id),
-        ]),
-      ],
-      button.emojiId || (button.icon ? "legacy" : ""),
-      (id) => {
-        if (id !== "legacy") model.setField("emojiId", id || null);
-      },
-    );
-    const color = el("input", {
-      type: "color",
-      value: button.color ?? "#50545a",
-      title: t("Button color"),
-      "aria-label": t("Button color"),
-    });
-    color.onchange = () => safe(() => model.setField("color", color.value));
-    content.append(
-      el("div", { class: "appearance-row" }, [emoji, text, color]),
-    );
-    const options = el(
-      "details",
-      { class: "button-options" },
-      el("summary", { text: t("Button options") }),
-    );
-    content.append(options);
-    const type = select(
-      t("Button behavior"),
-      [
-        ["normal", t("Normal")],
-        ["toggle", t("Toggle")],
-      ],
-      button.type,
-      (v) => model.setField("type", v),
-    );
-    const display = select(
-      t("Button display"),
-      [
-        ["text", t("Text")],
-        ["icon", t("Icon")],
-        ["icon-and-text", t("Icon + text")],
-      ],
-      button.display,
-      (v) => model.setField("display", v),
-    );
-    options.append(
-      el("div", { class: "field-row" }, [
-        field(t("Behavior"), type),
-        field(t("Display"), display),
-      ]),
-    );
-    options.append(
-      el("button", {
-        text: t("Reset color"),
-        disabled: !button.color,
-        onClick: () => model.setField("color", null),
-      }),
-    );
-    if (pages.length > 1)
-      options.append(
-        field(
-          t("Page"),
-          select(
-            t("Move to page"),
-            pages.map((p) => [p.id, p.name]),
-            button.pageId,
-            (id) => {
-              model.setField("pageId", id);
-              onMoved(id);
+      // Appearance row: [Emoji trigger] [Text input] [Color swatch trigger]
+      const currentEmoji = button.emojiId ? buttonIcons[button.emojiId] : null;
+      const emojiBtn = el(
+        "button",
+        {
+          type: "button",
+          class: `appearance-trigger emoji-trigger${openDrawer === "emoji" ? " selected" : ""}${!currentEmoji && !button.icon ? " is-empty" : ""}`,
+          title: t("Button emoji"),
+          "aria-label": t("Button emoji"),
+          "aria-expanded": openDrawer === "emoji",
+          text: currentEmoji ?? undefined,
+          onClick: () => {
+            openDrawer = openDrawer === "emoji" ? null : "emoji";
+            render();
+          },
+        },
+        currentEmoji ? [] : icon("faceSmile"),
+      );
+      const text = el("textarea", {
+        rows: 1,
+        value: button.text,
+        placeholder: t("Button text"),
+        "aria-label": t("Button text"),
+      });
+      text.oninput = () => safe(() => model.setField("text", text.value));
+
+      const colorBtn = el(
+        "button",
+        {
+          type: "button",
+          class: `appearance-trigger color-trigger${openDrawer === "color" ? " selected" : ""}${button.color ? " has-color" : ""}`,
+          title: t("Button color"),
+          "aria-label": t("Button color"),
+          "aria-expanded": openDrawer === "color",
+          onClick: () => {
+            openDrawer = openDrawer === "color" ? null : "color";
+            render();
+          },
+        },
+        el("span", { class: "color-dot" }),
+      );
+      if (button.color)
+        colorBtn.querySelector(".color-dot").style.background = button.color;
+
+      content.append(
+        el("div", { class: "appearance-row" }, [emojiBtn, text, colorBtn]),
+      );
+
+      if (openDrawer === "emoji") {
+        const grid = el("div", {
+          class: "emoji-grid",
+          role: "listbox",
+          "aria-label": t("Emoji icons"),
+        });
+        for (const [id, glyph] of Object.entries(buttonIcons)) {
+          grid.append(
+            el("button", {
+              type: "button",
+              class: `emoji-cell${button.emojiId === id ? " selected" : ""}`,
+              text: glyph,
+              title: t(id),
+              "aria-label": t(id),
+              "aria-selected": button.emojiId === id,
+              onClick: () => {
+                safe(() => model.setField("emojiId", id));
+                openDrawer = null;
+                render();
+              },
+            }),
+          );
+        }
+        const drawerBar = el("div", { class: "drawer-bar" }, [
+          el("span", { class: "drawer-title", text: t("Emoji icons") }),
+          el("button", {
+            type: "button",
+            class: "drawer-clear-btn",
+            text: t("None"),
+            disabled: !button.emojiId && !button.icon,
+            onClick: () => {
+              safe(() => model.setField("emojiId", null));
+              openDrawer = null;
+              render();
             },
-          ),
+          }),
+        ]);
+        content.append(
+          el("div", { class: "editor-drawer emoji-drawer" }, [drawerBar, grid]),
+        );
+      }
+
+      if (openDrawer === "color") {
+        const swatches = el("div", { class: "color-swatches" });
+        for (const hex of COLOR_SWATCHES) {
+          const swatch = el("button", {
+            type: "button",
+            class: `color-swatch${button.color?.toLowerCase() === hex ? " selected" : ""}`,
+            title: hex,
+            "aria-label": hex,
+            onClick: () => safe(() => model.setField("color", hex)),
+          });
+          swatch.style.backgroundColor = hex;
+          swatches.append(swatch);
+        }
+        const nativeColor = el("input", {
+          type: "color",
+          class: "color-custom-input",
+          value: button.color ?? "#38b9ec",
+          title: t("Custom color"),
+          "aria-label": t("Custom color"),
+        });
+        nativeColor.onchange = () =>
+          safe(() => model.setField("color", nativeColor.value));
+        const colorFooter = el("div", { class: "drawer-bar color-drawer-footer" }, [
+          el("label", { class: "color-custom-label" }, [
+            nativeColor,
+            el("span", { text: t("Custom color") }),
+          ]),
+          el("button", {
+            type: "button",
+            class: "drawer-clear-btn",
+            text: t("Reset color"),
+            disabled: !button.color,
+            onClick: () => safe(() => model.setField("color", null)),
+          }),
+        ]);
+        content.append(
+          el("div", { class: "editor-drawer color-drawer" }, [
+            swatches,
+            colorFooter,
+          ]),
+        );
+      }
+
+      // Segmented button groups for Behavior & Display
+      const behaviorGroup = el(
+        "div",
+        {
+          class: "btn-group",
+          role: "group",
+          "aria-label": t("Button behavior"),
+        },
+        [
+          ["normal", "Normal"],
+          ["toggle", "Toggle"],
+        ].map(([v, labelText]) =>
+          el("button", {
+            type: "button",
+            class: button.type === v ? "selected" : "",
+            "aria-pressed": button.type === v,
+            text: t(labelText),
+            onClick: () => safe(() => model.setField("type", v)),
+          }),
         ),
       );
-    options.append(
-      el(
+      const displayGroup = el(
         "div",
-        { class: "field-row" },
-        ["columnSpan", "rowSpan"].map((key, index) => {
-          const input = el("input", {
-            type: "number",
-            min: 1,
-            max: 32,
-            value: button[key],
-            "aria-label": index ? t("Row span") : t("Column span"),
-          });
-          input.oninput = () => {
-            if (input.value && input.validity.valid)
-              safe(() => model.setField(key, Number(input.value)));
-          };
-          input.onchange = () =>
-            safe(() => model.setField(key, Number(input.value)));
-          return field(index ? t("Rows") : t("Columns"), input);
-        }),
-      ),
-    );
+        {
+          class: "btn-group",
+          role: "group",
+          "aria-label": t("Button display"),
+        },
+        [
+          ["text", "Text"],
+          ["icon", "Icon"],
+          ["icon-and-text", "Icon + text"],
+        ].map(([v, labelText]) =>
+          el("button", {
+            type: "button",
+            class: button.display === v ? "selected" : "",
+            "aria-pressed": button.display === v,
+            text: t(labelText),
+            onClick: () => safe(() => model.setField("display", v)),
+          }),
+        ),
+      );
+
+      content.append(
+        el("div", { class: "option-groups-row" }, [behaviorGroup, displayGroup]),
+      );
+
+      if (pages.length > 1) {
+        content.append(
+          el("div", { class: "page-move-row" }, [
+            el("span", { class: "inline-label", text: t("Page") }),
+            select(
+              t("Move to page"),
+              pages.map((p) => [p.id, t("Page {name}", { name: p.name })]),
+              button.pageId,
+              (id) => {
+                model.setField("pageId", id);
+                onMoved(id);
+              },
+            ),
+          ]),
+        );
+      }
     }
-    if (button.type === "toggle") {
+
+    const isToggle = button.type === "toggle";
+
+    // Record bar: Record changes + Auto-pair (NO On/Off switch!)
+    const recordBtn = el("button", {
+      type: "button",
+      class: `record-control${recording ? " recording" : ""}`,
+      text: recording ? t("Stop recording") : t("Record changes"),
+      "aria-pressed": recording,
+      onClick: () => safe(() => model.setRecording(!recording)),
+    });
+    const recordBarChildren = [recordBtn];
+    if (isToggle) {
       const check = el("input", {
         type: "checkbox",
         checked: button.autoGenerateOpposite,
         onChange: (e) =>
           safe(() => model.setField("autoGenerateOpposite", e.target.checked)),
       });
-      content.append(
-        el("label", { class: "check-field" }, [
-          check,
-          t("Auto-pair opposite values"),
-        ]),
-      );
-      content.append(
+      recordBarChildren.push(
         el(
-          "div",
-          { class: "list-tabs" },
-          ["on", "off"].map((tab) =>
-            el("button", {
-              text: tab === "on" ? t("On") : t("Off"),
-              "aria-pressed": list === tab,
-              class: list === tab ? "selected" : "",
-              onClick: () => model.selectList(tab),
-            }),
-          ),
+          "label",
+          {
+            class: "check-field autopair-field",
+            title: t("Auto-pair opposite values"),
+          },
+          [check, el("span", { text: t("Auto-pair") })],
         ),
       );
     }
-    const record = el("button", {
-      class: `record-control${recording ? " recording" : ""}`,
-      text: recording ? t("Stop recording") : t("Record changes"),
-      "aria-pressed": recording,
-      onClick: () => safe(() => model.setRecording(!recording)),
+    content.append(el("div", { class: "record-bar" }, recordBarChildren));
+
+    // Unified Action Table (scrollable list, right trash, drag spacer cue, click to expand timing row below!)
+    const entries = [];
+    if (isToggle) {
+      const byKey = new Map();
+      for (const op of button.on) {
+        const key = operationKey(op);
+        const item = { key, on: op, off: null };
+        byKey.set(key, item);
+        entries.push(item);
+      }
+      for (const op of button.off) {
+        const key = operationKey(op);
+        let item = byKey.get(key);
+        if (!item) {
+          item = { key, on: null, off: op };
+          byKey.set(key, item);
+          entries.push(item);
+        } else item.off = op;
+      }
+    } else {
+      for (const op of button.actions) {
+        entries.push({ key: operationKey(op), actions: op });
+      }
+    }
+    if (selectedKey && !entries.some((e) => e.key === selectedKey))
+      selectedKey = null;
+
+    const listBox = el("div", {
+      class: `action-table${isToggle ? " is-toggle" : ""}`,
     });
-    content.append(record);
-    const operations = el("ol", { class: "operation-list" });
     const headings = el(
       "div",
       { class: "action-headings" },
-      ["", "Action", "Target", "Delay (s)", "Time (s)", "Curve", ""].map(
-        (label) => el("span", { text: t(label) }),
-      ),
+      isToggle
+        ? [
+            el("span", { text: t("Action") }),
+            el("span", { text: t("On") }),
+            el("span", { text: t("Off") }),
+            el("span", { text: "" }),
+          ]
+        : [
+            el("span", { text: t("Action") }),
+            el("span", { text: t("Target") }),
+            el("span", { text: "" }),
+          ],
     );
-    for (const [index, op] of button[list].entries()) {
-      const def = catalog.find((d) => d.kind === op.kind);
+    const operations = el("ol", { class: "operation-list" });
+    const state = store.getState();
+
+    if (!entries.length) {
+      operations.append(
+        el("li", { class: "operation-empty", text: t("No actions yet") }),
+      );
+    }
+
+    const clearDropCues = () => {
+      operations
+        .querySelectorAll(".drop-before,.drop-after")
+        .forEach((n) => n.classList.remove("drop-before", "drop-after"));
+    };
+
+    for (const [index, entry] of entries.entries()) {
+      const sampleOp = entry.on || entry.off || entry.actions;
+      const def = catalog.find((d) => d.kind === sampleOp.kind);
       let missing = false;
       try {
-        resolveOperation(op, store.getState());
+        resolveOperation(sampleOp, state);
       } catch {
         missing = true;
       }
-      const row = el(
-        "li",
-        { class: `operation-row${missing ? " missing" : ""}` },
-        [
-          el("span", {
-            class: "operation-label",
-            text: describeOperation(op, store.getState()) + (link && op.instance && !missing ?
-              " · " + t("Slot {n}",{n:model.effectSlot(op.channel,op.instance)}) : ""),
-            title: describeOperation(op, store.getState()),
-          }),
-        ],
-      );
-      row.append(
-        def
-          ? valueInput(
-              def,
-              op.value,
-              (v) => model.editOperation(op.id, v),
-              t("Operation value"),
-            )
-          : el("span", { text: String(op.value) }),
-      );
-      const grip = el("button", {
-        class: "row-grip",
-        text: "⠿",
-        draggable: true,
-        title: t("Drag or use Alt + arrows"),
-        "aria-label": t("Reorder action"),
-        "data-grip": op.id,
+      const desc =
+        describeOperation(sampleOp, state) +
+        (link && sampleOp.instance && !missing
+          ? " · " +
+            t("Slot {n}", {
+              n: model.effectSlot(sampleOp.channel, sampleOp.instance),
+            })
+          : "");
+      const isSelected = selectedKey === entry.key;
+      const row = el("li", {
+        class: `operation-row${missing ? " missing" : ""}${isSelected ? " is-selected" : ""}`,
+        "data-target-key": entry.key,
+        "data-entry-index": index,
       });
-      row.prepend(grip);
-      const reorder = (id, to) => {
-        if (to < 0 || to >= button[list].length) return;
-        focusGrip = id;
-        safe(() => model.moveOperationTo(id, to));
-      };
-      grip.ondragstart = (e) => {
-        draggedRow = op.id;
-        e.dataTransfer.effectAllowed = "move";
-        e.dataTransfer.setData("text/plain", op.id);
-      };
-      grip.ondragend = () => {
-        draggedRow = undefined;
-        render();
-      };
-      grip.onkeydown = (e) => {
-        if (e.key === "Delete") {
-          e.preventDefault();
-          model.removeOperation(op.id);
-        } else if (e.altKey && ["ArrowUp", "ArrowDown"].includes(e.key)) {
-          e.preventDefault();
-          reorder(op.id, index + (e.key === "ArrowUp" ? -1 : 1));
+
+      const buildLabelNode = () => {
+        const ch = sampleOp.channel ? state.channels.get(sampleOp.channel) : null;
+        const fx = ch?.effects.find((e) => e.instance === sampleOp.instance);
+        const send = ch?.sends.find(
+          (s) => s.discriminator === sampleOp.sendDiscriminator,
+        );
+        const dest = send && state.channels.get(send.targetChannelId);
+        const paramParts = [
+          fx?.name || (sampleOp.instance ? t("Missing effect") : null),
+          sampleOp.kind === "effect.primary"
+            ? fx?.primaries.find((p) => p.id === sampleOp.parameter)?.name ||
+              t("Parameter {id}", { id: sampleOp.parameter })
+            : null,
+          send ? dest?.name || send.targetChannelId : null,
+          def ? t(def.label) : sampleOp.kind,
+          link && sampleOp.instance && !missing
+            ? t("Slot {n}", {
+                n: model.effectSlot(sampleOp.channel, sampleOp.instance),
+              })
+            : null,
+        ].filter(Boolean);
+
+        if (sampleOp.channel) {
+          const trackName = ch?.name || t("Missing channel");
+          const pill = el("span", { class: "action-track-pill" }, [
+            ch?.icon
+              ? el("span", {
+                  class: "action-track-icon",
+                  text: ch.icon,
+                  "aria-hidden": "true",
+                })
+              : null,
+            el("span", { class: "action-track-name", text: trackName }),
+          ]);
+          if (ch?.displayColor) {
+            pill.style.setProperty("--track-color", ch.displayColor);
+          }
+          return el("span", { class: "operation-label", title: desc }, [
+            pill,
+            el("span", {
+              class: "action-param-text",
+              text: paramParts.join(" · "),
+            }),
+          ]);
         }
+        return el("span", { class: "operation-label", title: desc }, [
+          el("span", { class: "action-track-pill is-transport" }, [
+            icon("play"),
+            el("span", {
+              class: "action-track-name",
+              text: paramParts.join(" · ") || desc,
+            }),
+          ]),
+        ]);
       };
-      row.ondragover = (e) => {
-        if (draggedRow) e.preventDefault();
-      };
-      row.ondrop = (e) => {
-        e.preventDefault();
-        const id = draggedRow;
-        draggedRow = undefined;
-        if (id && id !== op.id) reorder(id, index);
-      };
-      const timeField = (key, label) => {
-        const input = el("input", {
-          type: "number",
-          min: 0,
-          step: "any",
-          value: (op[key] ?? 0) / 1000,
-          "aria-label": t(label),
-        });
-        input.onchange = () => {
-          if (input.value !== "" && input.validity.valid)
-            safe(() =>
-              model.setOperationTiming(op.id, {
-                [key]: Number(input.value) * 1000,
-              }),
-            );
-          else input.value = String((op[key] ?? 0) / 1000);
-        };
-        return input;
-      };
-      row.append(timeField("delayMs", "Delay (s)"));
-      if (supportsRamp(op, store.getState()))
-        row.append(
-          timeField("durationMs", "Change time (s)"),
-          select(
-            t("Curve"),
-            Object.keys(curves).map((id) => [id, t(id)]),
-            op.curve || "linear",
-            (curve) => model.setOperationTiming(op.id, { curve }),
-          ),
+
+      const labelNode = buildLabelNode();
+      row.append(labelNode);
+
+      const renderCell = (op, side, otherOp) => {
+        if (op) {
+          return def
+            ? valueInput(
+                def,
+                op.value,
+                (v) => model.editOperation(op.id, v, side),
+                `${t(side === "on" ? "On" : side === "off" ? "Off" : "Operation value")} · ${desc}`,
+              )
+            : el("span", { text: String(op.value) });
+        }
+        return el(
+          "button",
+          {
+            type: "button",
+            class: "add-side-btn",
+            title: t(side === "on" ? "Add to On" : "Add to Off"),
+            "aria-label": t(side === "on" ? "Add to On" : "Add to Off"),
+            onClick: () => {
+              const { id, origin, pairId, ...base } = otherOp;
+              const nextVal =
+                typeof otherOp.value === "boolean"
+                  ? !otherOp.value
+                  : otherOp.value;
+              safe(() =>
+                model.addOperation(
+                  { ...base, id: crypto.randomUUID(), value: nextVal },
+                  otherOp.value,
+                  side,
+                ),
+              );
+            },
+          },
+          icon("plus"),
         );
-      else
+      };
+
+      if (isToggle) {
         row.append(
-          el("span", { class: "unused-field", text: "—" }),
-          el("span", { class: "unused-field", text: "—" }),
+          renderCell(entry.on, "on", entry.off),
+          renderCell(entry.off, "off", entry.on),
         );
-      const menu = el(
-        "div",
-        { class: "action-menu", popover: "auto" },
-        el("button", {
-          text: t("Remove operation"),
-          onClick: () => model.removeOperation(op.id),
-        }),
-      );
-      const more = el("button", {
-        class: "action-more",
-        text: "⋯",
-        "aria-label": t("Action menu"),
-      });
-      const openMenu = () => {
-        const rect = more.getBoundingClientRect();
-        menu.style.left = Math.max(0, rect.right - 144) + "px";
-        menu.style.top = Math.min(innerHeight - 40, rect.bottom) + "px";
-        menu.showPopover();
-      };
-      more.onclick = openMenu;
-      row.oncontextmenu = (e) => {
-        e.preventDefault();
-        openMenu();
-      };
-      row.append(more, menu);
-      operations.append(row);
-    }
-    content.append(
-      el("div", { class: "action-scroll" }, [headings, operations]),
-    );
-    const picker = el("div", { class: "operation-picker" });
-    buildPicker(picker);
-    content.append(
-      el("details", { class: "manual-picker" }, [
-        el("summary", { text: t("Add operation") }),
-        picker,
-      ]),
-    );
-    const capability = el("details", { class: "capability-note" }, [
-      el("summary", { text: t("Host capabilities") }),
-      el("p", {
-        text: t(
-          "Recording captures exposed absolute values. Hardware input/output routes remain available through native controls. Opaque plugin controls without replayable metadata and structural edits are excluded.",
+      } else {
+        row.append(renderCell(entry.actions, "actions", null));
+      }
+
+      row.append(
+        iconButton(
+          "trash",
+          t("Remove operation"),
+          (e) => {
+            e.stopPropagation();
+            if (selectedKey === entry.key) selectedKey = null;
+            safe(() => model.removeTarget(entry.key));
+          },
+          { class: "icon-button danger-icon-btn row-trash-btn" },
         ),
+      );
+
+      // Pointer-based drag-and-drop (keeps exact UI scale & clean single drop spacer!) + click-to-toggle inline timing row
+      row.onpointerdown = (e) => {
+        if (e.button !== 0 || e.target.closest("input,select,button")) return;
+        const startX = e.clientX,
+          startY = e.clientY;
+        const pScale = surfaceScale(root);
+        let activeDrag = false,
+          ghost = null,
+          dropTarget = null;
+        row.setPointerCapture(e.pointerId);
+
+        const updateGhost = (ev) => {
+          if (!ghost) return;
+          const rootRect = root.getBoundingClientRect();
+          const gx = (ev.clientX - rootRect.left) / pScale - 16;
+          const gy = (ev.clientY - rootRect.top) / pScale - 16;
+          ghost.style.left = `${Math.max(6, Math.min(root.offsetWidth - 120, gx))}px`;
+          ghost.style.top = `${Math.max(6, Math.min(root.offsetHeight - 34, gy))}px`;
+        };
+
+        const onMove = (ev) => {
+          if (!activeDrag) {
+            if (Math.hypot(ev.clientX - startX, ev.clientY - startY) < 4) return;
+            activeDrag = true;
+            draggedKey = entry.key;
+            row.classList.add("is-dragging");
+            ghost = el("div", { class: "operation-drag-ghost" }, [
+              labelNode.cloneNode(true),
+            ]);
+            ghost.style.maxWidth = `${Math.max(120, row.offsetWidth - 20)}px`;
+            root.append(ghost);
+          }
+          updateGhost(ev);
+          clearDropCues();
+          dropTarget = null;
+          const rows = [...operations.querySelectorAll(".operation-row")];
+          for (const candidate of rows) {
+            const cKey = candidate.dataset.targetKey;
+            if (cKey === entry.key) continue;
+            const b = candidate.getBoundingClientRect();
+            if (ev.clientY >= b.top - 4 && ev.clientY <= b.bottom + 4) {
+              const after = ev.clientY >= b.top + b.height / 2;
+              candidate.classList.add(after ? "drop-after" : "drop-before");
+              dropTarget = {
+                index: Number(candidate.dataset.entryIndex),
+                after,
+              };
+              break;
+            }
+          }
+          if (!dropTarget && rows.length) {
+            const first = rows[0],
+              last = rows[rows.length - 1];
+            const firstB = first.getBoundingClientRect(),
+              lastB = last.getBoundingClientRect();
+            if (ev.clientY < firstB.top && first.dataset.targetKey !== entry.key) {
+              first.classList.add("drop-before");
+              dropTarget = {
+                index: Number(first.dataset.entryIndex),
+                after: false,
+              };
+            } else if (
+              ev.clientY > lastB.bottom &&
+              last.dataset.targetKey !== entry.key
+            ) {
+              last.classList.add("drop-after");
+              dropTarget = {
+                index: Number(last.dataset.entryIndex),
+                after: true,
+              };
+            }
+          }
+        };
+
+        const cleanup = (ev) => {
+          row.removeEventListener("pointermove", onMove);
+          row.removeEventListener("pointerup", onUp);
+          row.removeEventListener("pointercancel", cleanup);
+          if (row.hasPointerCapture(e.pointerId))
+            row.releasePointerCapture(e.pointerId);
+          ghost?.remove();
+          ghost = null;
+          row.classList.remove("is-dragging");
+          clearDropCues();
+          const wasDrag = activeDrag;
+          draggedKey = undefined;
+          if (!wasDrag && ev.type === "pointerup") {
+            selectedKey = selectedKey === entry.key ? null : entry.key;
+            render();
+            return;
+          }
+          if (wasDrag && ev.type === "pointerup" && dropTarget) {
+            let to = dropTarget.after ? dropTarget.index + 1 : dropTarget.index;
+            if (index < to) to -= 1;
+            to = Math.max(0, Math.min(entries.length - 1, to));
+            if (to !== index) {
+              safe(() => model.moveTargetTo(entry.key, to));
+              return;
+            }
+          }
+          if (wasDrag) render();
+        };
+        const onUp = (ev) => cleanup(ev);
+        row.addEventListener("pointermove", onMove);
+        row.addEventListener("pointerup", onUp, { once: true });
+        row.addEventListener("pointercancel", cleanup, { once: true });
+      };
+
+      operations.append(row);
+      if (isSelected) {
+        operations.append(makeInlineTimingRow(entry, isToggle));
+      }
+    }
+
+    listBox.append(headings, operations);
+    content.append(listBox);
+
+    // Single-line compact Add Operation bar with + icon button
+    const picker = el("div", { class: "operation-adder" });
+    buildPicker(picker);
+    content.append(picker);
+
+    // Footer (Button Editor has Delete button + Done; Link Setup has Delete all link groups + Done)
+    const deleteBtn = !link
+      ? el(
+          "button",
+          {
+            type: "button",
+            class: "danger-text footer-delete-btn",
+            onClick: () => onDelete(button.id),
+          },
+          [icon("trash"), el("span", { text: t("Delete button") })],
+        )
+      : linkGroups.length
+        ? el(
+            "button",
+            {
+              type: "button",
+              class: "danger-text footer-delete-btn footer-delete-all-links",
+              onClick: () => safe(() => model.deleteAllGroups()),
+            },
+            [icon("trash"), el("span", { text: t("Delete all link groups") })],
+          )
+        : null;
+    const footer = el("footer", { class: "editor-footer" }, [
+      deleteBtn,
+      el("button", {
+        type: "button",
+        class: "settings-primary",
+        text: t("Done"),
+        onClick: () => model.close(),
       }),
     ]);
-    content.append(capability);
-    root.append(
-      header,
-      content,
-      el("footer", { class: "editor-footer" }, [
-        el("button", {
-          class: "danger-text",
-          text: t(link ? "Delete link group" : "Delete button"),
-          onClick: () => link ? model.deleteGroup() : onDelete(button.id),
-        }),
-        el("button", { text: t("Done"), onClick: () => model.close() }),
-      ]),
-    );
-    for (const detail of root.querySelectorAll("details"))
-      detail.open = openDetails.includes(detail.className);
-    content.scrollTop = scrollTop;
-    if (focusGrip) {
-      [...root.querySelectorAll("[data-grip]")]
-        .find((node) => node.dataset.grip === focusGrip)
-        ?.focus();
-      focusGrip = undefined;
-    }
+
+    root.append(header, bodyContainer, footer, ...makeResizeHandles(link));
+    content.scrollTop = contentScroll;
+    operations.scrollTop = opListScroll;
+    const sb = root.querySelector(".split-sidebar-list");
+    if (sb) sb.scrollTop = sidebarScroll;
   }
+
+  function makeResizeHandles(link) {
+    return makeFloatingCornerResizers(root, {
+      getBounds: () =>
+        root.parentElement
+          ? {
+              width: root.parentElement.clientWidth,
+              height: root.parentElement.clientHeight,
+            }
+          : null,
+      getMin: (curRect) => {
+        const d = dimsFor(link);
+        return {
+          minW: Math.min(d.minW, curRect.width),
+          minH: Math.min(d.minH, Math.max(140, curRect.height - 8)),
+        };
+      },
+      onFocus: bringFront,
+      onStart: () => {
+        resizing = true;
+      },
+      onResize: ({ x, y, width, height }, curRect) => {
+        position = { x, y };
+        size = { width, height };
+        applyBox(curRect, link);
+      },
+      onEnd: () => {
+        resizing = false;
+        emitGeometry();
+      },
+      margin: 4,
+    });
+  }
+
   const escape = (e) => {
     if (e.key === "Escape" && opened) {
       e.stopPropagation();
-      model.close();
+      if (openDrawer) {
+        openDrawer = null;
+        render();
+      } else {
+        model.close();
+      }
     }
   };
   root.addEventListener("keydown", escape);
+
   return {
     render,
+    bringToFront: bringFront,
+    syncWindowState,
     dispose() {
+      root.removeEventListener("pointerdown", bringFront, true);
       root.removeEventListener("keydown", escape);
       root.replaceChildren();
     },
