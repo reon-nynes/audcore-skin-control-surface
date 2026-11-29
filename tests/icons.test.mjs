@@ -92,7 +92,10 @@ test("loads the matching skin SVGs once and keeps the colorful Audcore mark loca
       !requested.includes("sidechainI.svg") &&
       !requested.includes("sidechainE.svg") &&
       !requested.includes("tapI.svg") &&
-      !requested.includes("tapE.svg"),
+      !requested.includes("tapE.svg") &&
+      !requested.includes("outputSend.svg") &&
+      !requested.includes("outputSendI.svg") &&
+      !requested.includes("outputSendE.svg"),
   );
   assert.equal(icons.icon("close").children[0].attrs.d, "m6 6 12 12M6 18 18 6");
   const fallbackPath = icons.icon("__unknown_icon__").children[0].attrs.d;
@@ -111,6 +114,21 @@ test("loads the matching skin SVGs once and keeps the colorful Audcore mark loca
     }
   }
   assert.equal(inlinePaths.size, 5);
+  const outputOnPaths = new Set();
+  const outputOffPaths = new Set();
+  for (const name of ["outputSend", "outputSendI", "outputSendE"]) {
+    const svg = icons.icon(name);
+    assert.deepEqual(
+      svg.children.map((c) => c.attrs.class),
+      ["out-send-on", "out-send-on", "out-send-off"],
+      name,
+    );
+    assert.equal(svg.children[0].attrs.fill, "currentColor", name);
+    outputOnPaths.add(svg.children[1].attrs.d);
+    outputOffPaths.add(svg.children[2].attrs.d);
+  }
+  assert.equal(outputOnPaths.size, 3);
+  assert.equal(outputOffPaths.size, 3);
   assert.equal(
     icons.icon("undo").children[0].attrs.d,
     "M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6",

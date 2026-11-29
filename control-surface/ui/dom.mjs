@@ -26,15 +26,23 @@ export function el(tag, attributes = {}, children = []) {
   return node;
 }
 const paths = {
-  spacer: "M4 3v18M20 3v18M7 12h10m-7-3-3 3 3 3m4-6 3 3-3 3",
+  spacer: "M4 9V13C4 14.1 4.9 15 6 15H18C19.1 15 20 14.1 20 13V9",
+  surface:
+    "M3 7C3 5.9 3.9 5 5 5H19C20.1 5 21 5.9 21 7V17C21 18.1 20.1 19 19 19H5C3.9 19 3 18.1 3 17ZM7 12H13M10 9V15M16 14H16.01M18 10H18.01",
+  faceSmile:
+    "M3 12C3 17 7 21 12 21C17 21 21 17 21 12C21 7 17 3 12 3C7 3 3 7 3 12ZM9 9H9.01M15 9H15.01M8 14C10.2 16.2 13.8 16.2 16 14",
+  chevronLeft: "M14 8L10 12L14 16",
+  chevronRight: "M10 16L14 12L10 8",
   new: "M4 3h11l5 5v13H4zM14 3v6h6M8 15h8M12 11v8",
   redo: "M15 5l6 6-6 6M21 11H10a6 6 0 0 0-6 6",
   open: "M2 8V4h7l3 3h8v3M2 8h7l3 3h10l-4 10H2z",
   save: "M3 3h14l4 4v14H3zM7 3v7h10V3M7 21v-8h10v8M14 5v3",
-  tracks:
-    "M2 12s4-7 10-7 10 7 10 7-4 7-10 7S2 12 2 12M16 12a4 4 0 1 1-8 0 4 4 0 0 1 8 0",
+  tracks: "M9 7H19M9 12H19M9 17H19M5 7H5.01M5 12H5.01M5 17H5.01",
   tracksHidden:
     "m2 2 20 20M9 5a12 12 0 0 1 3 0c6 0 10 7 10 7a19 19 0 0 1-4 4M6 6a24 24 0 0 0-4 6s4 7 10 7a12 12 0 0 0 5-1M9 9a4 4 0 0 0 6 6",
+  midi: "M3 6H10M14 6H21M3 12H16M20 12H21M3 18H7M11 18H21M10 4V8M16 10V14M7 16V20",
+  trash:
+    "M6 6V19C6 20.1 6.9 21 8 21H16C17.1 21 18 20.1 18 19V6M4 6H20M8 6V5C8 3.9 8.9 3 10 3H14C15.1 3 16 3.9 16 5V6",
   "zoom-in":
     "M3 10a7 7 0 1 0 14 0 7 7 0 0 0-14 0m12 5 6 6m-14-11h6m-3-3v6",
   "zoom-out":
@@ -65,15 +73,16 @@ const paths = {
   volume: "M3 9v6h4l5 4V5L7 9zM16 8a6 6 0 0 1 0 8m3-11a10 10 0 0 1 0 14",
   play: "m8 4 12 8-12 8z",
   pause: "M8 5v14M16 5v14",
-  plus: "M12 5v14M5 12h14",
+  plus: "M6 12H18M12 6V18",
   close: "m6 6 12 12M6 18 18 6",
   edit: "m4 16-1 5 5-1L20 8l-4-4zM14 6l4 4",
   dock: "M3 4h18v16H3zM14 4v16",
+  dockLeft: "M3 4h18v16H3zM10 4v16",
   float: "M3 4h14v12H3zM8 9h13v12H8z",
   full: "M8 3H3v5m13-5h5v5M3 16v5h5m13-5v5h-5",
   grip: "M8 5h.01M16 5h.01M8 12h.01M16 12h.01M8 19h.01M16 19h.01",
   undo: "M9 5 3 11l6 6M3 11h11a6 6 0 0 1 6 6",
-  resize: "m10 21 11-11M16 21l5-5",
+  resize: "M9 5H5V9M15 19H19V15M5 5L19 19",
   sidechain: "M11.8 1V5M8.8 5H14.8V11H8.8ZM11.8 11V15",
   sidechainI:
     "M12.2 0.5V2.2M9.4 2.2H15V7.6H9.4ZM12.2 7.6V15.5M1.6 9.5H6M3.8 9.5V14.9M1.6 14.9H6",
@@ -81,6 +90,28 @@ const paths = {
     "M12.2 0.5V8.4M9.4 8.4H15V13.8H9.4ZM12.2 13.8V15.5M6 1H1.8V7H6M1.8 4H5.3",
   tapI: "M3.2 2.5H8.8M6 2.5V9.5M3.2 9.5H8.8",
   tapE: "M8.6 2.5H3.8V9.5H8.6M3.8 6H7.8",
+  outputSend:
+    "M10.5 6V18C10.5 18.73805 9.86902 19.36902 9.5 19L7.5 17C6.85971 16.35971 6.14029 16 5.5 16H4.5C3.39543 16 2.5 15.10457 2.5 14V10C2.5 8.89543 3.39543 8 4.5 8H5.5C6.14029 8 6.85971 7.64029 7.5 7L9.5 5C9.86902 4.63098 10.5 5.26195 10.5 6Z",
+  outputSendI:
+    "M10.5 6V18C10.5 18.73805 9.86902 19.36902 9.5 19L7.5 17C6.85971 16.35971 6.14029 16 5.5 16H4.5C3.39543 16 2.5 15.10457 2.5 14V10C2.5 8.89543 3.39543 8 4.5 8H5.5C6.14029 8 6.85971 7.64029 7.5 7L9.5 5C9.86902 4.63098 10.5 5.26195 10.5 6Z",
+  outputSendE:
+    "M10.5 6V18C10.5 18.73805 9.86902 19.36902 9.5 19L7.5 17C6.85971 16.35971 6.14029 16 5.5 16H4.5C3.39543 16 2.5 15.10457 2.5 14V10C2.5 8.89543 3.39543 8 4.5 8H5.5C6.14029 8 6.85971 7.64029 7.5 7L9.5 5C9.86902 4.63098 10.5 5.26195 10.5 6Z",
+};
+const outputSpeakerOff =
+  "M4.5 8C3.39543 8 2.5 8.89543 2.5 10V14C2.5 15.10457 3.39543 16 4.5 16H5.5C6.14029 16 6.85971 16.35971 7.5 17L9.5 19C9.86902 19.36902 10.5 18.73805 10.5 18V14M10.5 8V6C10.5 5.26195 9.86902 4.63098 9.5 5L8.5 6";
+const outputSendOverlays = {
+  outputSend: {
+    on: "M14.5 8C16.1148 10.42221 16.1148 13.57779 14.5 16M17.8 5C21.00234 9.11729 21.00234 14.88271 17.8 19",
+    off: `${outputSpeakerOff}M1.5 5L14.5 18`,
+  },
+  outputSendI: {
+    on: "M13.8 8.2H17.2M15.5 8.2V15.8M13.8 15.8H17.2M19.5 5.2C22.4 9.2 22.4 14.8 19.5 18.8",
+    off: `${outputSpeakerOff}M1.3 4.8L12.1 15.6M13.8 8.2H17.2M15.5 8.2V15.8M13.8 15.8H17.2M19.5 5.2C22.4 9.2 22.4 14.8 19.5 18.8`,
+  },
+  outputSendE: {
+    on: "M17.2 8.2H13.8V15.8H17.2M13.8 12H16.7M19.5 5.2C22.4 9.2 22.4 14.8 19.5 18.8",
+    off: `${outputSpeakerOff}M1.3 4.8L12.1 15.6M17.2 8.2H13.8V15.8H17.2M13.8 12H16.7M19.5 5.2C22.4 9.2 22.4 14.8 19.5 18.8`,
+  },
 };
 const sidechainArrows = {
   sidechain: [
@@ -106,6 +137,9 @@ const inlineIcons = new Set([
   "sidechainE",
   "tapI",
   "tapE",
+  "outputSend",
+  "outputSendI",
+  "outputSendE",
 ]);
 // Close, sidechain, and tap glyphs stay inline; the colorful Audcore menu mark is always inline.
 const assetNames = Object.keys(paths).filter((name) => !inlineIcons.has(name));
@@ -233,6 +267,23 @@ export function icon(name) {
     path.setAttribute("fill", "currentColor");
     path.setAttribute("stroke", "none");
     svg.append(path);
+    return svg;
+  }
+  if (outputSendOverlays[name]) {
+    svg.setAttribute("stroke-width", "1.9");
+    const speaker = document.createElementNS(svg.namespaceURI, "path");
+    speaker.setAttribute("class", "out-send-on");
+    speaker.setAttribute("d", paths[name]);
+    speaker.setAttribute("fill", "currentColor");
+    speaker.setAttribute("stroke", "currentColor");
+    speaker.setAttribute("stroke-width", "1.4");
+    const onDetail = document.createElementNS(svg.namespaceURI, "path");
+    onDetail.setAttribute("class", "out-send-on");
+    onDetail.setAttribute("d", outputSendOverlays[name].on);
+    const offAll = document.createElementNS(svg.namespaceURI, "path");
+    offAll.setAttribute("class", "out-send-off");
+    offAll.setAttribute("d", outputSendOverlays[name].off);
+    svg.append(speaker, onDetail, offAll);
     return svg;
   }
   path.setAttribute("d", paths[name] || paths.settings);
