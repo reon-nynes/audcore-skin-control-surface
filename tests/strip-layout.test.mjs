@@ -108,8 +108,8 @@ test("clampOperationValue caps channel.gain and send.level at 0 dB only when gai
 });
 
 test("visibleToolButtons drops from top down (FX first) and adapts to enabled subset", () => {
-  // 6 buttons need 26 + 5*29 = 171px budget -> 171 + 56 + 52 = 279px (fits comfortably at DEFAULT_LOWER_HEIGHT = 290)
-  assert.deepEqual(visibleToolButtons(TOOL_ORDER, DEFAULT_LOWER_HEIGHT), [
+  // 6 buttons need 26 + 36 + 36 + 26 + 37 + 26 + 5*3 = 202px budget -> 202 + 56 + 52 = 310px
+  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 310), [
     "fx",
     "solo",
     "phase",
@@ -117,15 +117,16 @@ test("visibleToolButtons drops from top down (FX first) and adapts to enabled su
     "shortcut",
     "record",
   ]);
-  // A bound or unbound shortcut reserves the same 37px.
-  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 270), [
+  // At DEFAULT_LOWER_HEIGHT = 290, 5 buttons fit (solo..record need 173 + 108 = 281px).
+  assert.deepEqual(visibleToolButtons(TOOL_ORDER, DEFAULT_LOWER_HEIGHT), [
     "solo",
     "phase",
     "link",
     "shortcut",
     "record",
   ]);
-  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 240), [
+  // A bound or unbound shortcut reserves 37px; enlarged solo & phase reserve 36px each.
+  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 242), [
     "phase",
     "link",
     "shortcut",

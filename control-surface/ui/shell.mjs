@@ -1,6 +1,7 @@
 import {addPage, buttonsOnPage} from "../project/pages.mjs";
 import { t } from "./i18n.mjs";
 import { el, field, iconButton } from "./dom.mjs";
+import { createDropdown, hasOpenDropdown } from "./dropdown.mjs";
 import { SPACER_WIDTHS, insertTrackSpacer } from "../mixer/presentation.mjs";
 import { minGridBounds } from "../panel/layout.mjs";
 export function placeContextMenu(anchor, menuSize, viewport, gap = 4) {
@@ -42,7 +43,7 @@ export function mountShell(
     onRecover = () => {},
   },
 ) {
-  let popup, selectedSpacer, popupAnchor;
+  let popup, selectedSpacer, popupAnchor, toolbarSignature;
   const safe = (action) => {
     try {
       Promise.resolve(action()).catch(onError);
@@ -69,6 +70,7 @@ export function mountShell(
     );
   const toolbarPopup = () => popup === "tracks" || popup === "spacer-add";
   const dismissPopover = (event) => {
+    if (event.target.closest?.(".ui-dropdown-menu")) return;
     const insidePopover = popover.contains(event.target),
       layoutTrigger = root.parentElement?.querySelector(".panel-layout"),
       panel = root.parentElement?.querySelector(".surface-panel");
@@ -88,6 +90,7 @@ export function mountShell(
     }
   };
   const dismissClick = (event) => {
+    if (event.target.closest?.(".ui-dropdown-menu")) return;
     if (toolbarPopup()) {
       dismissPopover(event);
       return;
@@ -108,15 +111,13 @@ export function mountShell(
       mixer: { fxRatio: 0.72, ...p.mixer, ...change(p.mixer || {}) },
     }));
   function select(label, options, value, change) {
-    const node = el(
-      "select",
-      { "aria-label": t(label) },
-      options.map(([value, text]) => el("option", { value, text })),
-    );
-    node.value = value;
-    node.onchange = () => safe(() => change(node.value));
-    node.onblur = renderPopover;
-    return node;
+    return createDropdown({
+      label: t(label),
+      options,
+      value,
+      onChange: (v) => safe(() => change(v)),
+      onBlur: renderPopover,
+    });
   }
   function positionPopover() {
     if (!popup || popup === "spacer") return;
@@ -146,10 +147,11 @@ export function mountShell(
   function renderPopover(force = false) {
     if (
       !force &&
-      popover.contains(document.activeElement) &&
-      document.activeElement.matches(
-        "input[type=text],input[type=number],input:not([type]),select",
-      )
+      (hasOpenDropdown(popover) ||
+        (popover.contains(document.activeElement) &&
+          document.activeElement.matches(
+            "input[type=text],input[type=number],input:not([type]),select",
+          )))
     )
       return;
     const contextMenu = popup === "spacer";
@@ -223,6 +225,7 @@ export function mountShell(
             c.name,
           ]),
         );
+      positionPopover();
       return;
     }
     if (popup === "spacer-add" || popup === "spacer") {
@@ -286,8 +289,12 @@ export function mountShell(
           el("div", { class: "context-menu-separator", role: "separator" }),
         );
       }
+      const gridContainer = contextMenu
+        ? body
+        : el("div", { class: "spacer-width-grid" });
+      if (!contextMenu) body.append(gridContainer);
       for (const [i, fraction] of SPACER_WIDTHS.entries())
-        body.append(
+        gridContainer.append(
           contextMenu
             ? menuItem(
                 ["1/6", "1/5", "1/4", "1/3", "1/2", "1"][i],
@@ -301,6 +308,7 @@ export function mountShell(
                 },
               )
             : el("button", {
+                type: "button",
                 text: ["1/6", "1/5", "1/4", "1/3", "1/2", "1"][i],
                 "aria-label":
                   t("Spacer width") +
@@ -309,14 +317,21 @@ export function mountShell(
                 onClick: () =>
                   safe(() => {
                     editMixer((m) => ({
-                      spacers: insertTrackSpacer({mixer: m}, store.getState(), getSelectedChannelId(), {
-                        id: crypto.randomUUID(), fraction,
-                      }),
+                      spacers: insertTrackSpacer(
+                        { mixer: m },
+                        store.getState(),
+                        getSelectedChannelId(),
+                        {
+                          id: crypto.randomUUID(),
+                          fraction,
+                        },
+                      ),
                     }));
                     close();
                   }),
               }),
         );
+      if (!contextMenu) positionPopover();
       if (contextMenu) {
         const app = root.parentElement,
           bounds = app.getBoundingClientRect(),
@@ -406,8 +421,6 @@ export function mountShell(
       );
   }
   function render() {
-    const scrollLeft = root.querySelector(".toolbar-actions")?.scrollLeft || 0;
-    root.replaceChildren();
     const state = store.getState(),
       audio = state.raw?.audio || {},
       appearance = state.raw?.appearance || {},
@@ -417,8 +430,31 @@ export function mountShell(
           ? String(Number(rate.toFixed(1)))
           : "—";
     const history = actionHistory.getStatus();
-    const command = (glyph, label, action, disabled = false) =>
-      iconButton(glyph, t(label), () => safe(action), { disabled });
+    const recoveryCount = getRecoveries().length;
+    const nextSignature = JSON.stringify([
+      t("Tracks"),
+      audio.sampleRate,
+      audio.latencyMs,
+      audio.bufferFrames,
+      audio.running,
+      state.playing,
+      state.ready,
+      history,
+      projectCommands.busy,
+      appearance.theme,
+      appearance.scale,
+      getProject().panel.visible !== false,
+      recoveryCount,
+    ]);
+    if (nextSignature === toolbarSignature) {
+      if (popup) renderPopover();
+      return;
+    }
+    toolbarSignature = nextSignature;
+    const scrollLeft = root.querySelector(".toolbar-actions")?.scrollLeft || 0;
+    root.replaceChildren();
+    const command = (glyph, label, action, disabled = false, attrs = {}) =>
+      iconButton(glyph, t(label), () => safe(action), { disabled, ...attrs });
     const input = el("input", {
       type: "file",
       accept: ".audctl,application/json",
@@ -429,30 +465,46 @@ export function mountShell(
       if (input.files[0]) safe(() => fileActions.importFile(input.files[0]));
     };
     const actions = el("div", { class: "toolbar-actions" }, [
-      command("new", "New project", () => projectCommands.run("new")),
-      command("open", "Open project", () => projectCommands.run("open")),
-      command("save", "Save project", () => {
-        document.activeElement?.blur();
-        return projectCommands.run("save");
+      command("new", "New project", () => projectCommands.run("new"), false, {
+        "data-toolbar-action": "new",
       }),
+      command("open", "Open project", () => projectCommands.run("open"), false, {
+        "data-toolbar-action": "open",
+      }),
+      command(
+        "save",
+        "Save project",
+        () => {
+          document.activeElement?.blur();
+          return projectCommands.run("save");
+        },
+        false,
+        { "data-toolbar-action": "save" },
+      ),
       command(
         "undo",
         "Undo",
         () => actionHistory.undo(),
         !history.canUndo || projectCommands.busy || !state.ready,
+        { "data-toolbar-action": "undo" },
       ),
       command(
         "redo",
         "Redo",
         () => actionHistory.redo(),
         !history.canRedo || projectCommands.busy || !state.ready,
+        { "data-toolbar-action": "redo" },
       ),
-      iconButton("plus", t("Add channel"), (e) =>
-        safe(() =>
-          adapter.openMenu("AddChannel", {
-            anchor: e.currentTarget.getBoundingClientRect(),
-          }),
-        ),
+      iconButton(
+        "plus",
+        t("Add channel"),
+        (e) =>
+          safe(() =>
+            adapter.openMenu("AddChannel", {
+              anchor: e.currentTarget.getBoundingClientRect(),
+            }),
+          ),
+        { "data-toolbar-action": "add-channel" },
       ),
       iconButton(
         "spacer",
@@ -468,9 +520,11 @@ export function mountShell(
         state.playing ? "pause" : "play",
         state.playing ? "Pause" : "Play",
         () => adapter.bridge.transport.setPlaying(!store.getState().playing),
+        false,
+        { "data-toolbar-action": state.playing ? "pause" : "play" },
       ),
       iconButton(
-        "dock",
+        "surface",
         t("Control surface"),
         () =>
           editProject((p) => ({
@@ -479,6 +533,7 @@ export function mountShell(
           })),
         {
           "aria-pressed": getProject().panel.visible !== false,
+          "data-toolbar-action": "surface",
           class: `icon-button${getRecoveries().length ? " has-recovery" : ""}`,
           "aria-description": getRecoveries().length
             ? t("Recovery available in Layout")
@@ -495,8 +550,15 @@ export function mountShell(
         },
         { "data-track-list": "" },
       ),
-      el("button", {class:"midi-toolbar",text:"MIDI","aria-label":"MIDI",
-        onClick:()=>{closeLayout(); onMidi?.();}}),
+      iconButton(
+        "midi",
+        t("MIDI"),
+        () => {
+          closeLayout();
+          onMidi?.();
+        },
+        { class: "icon-button midi-toolbar", "aria-label": "MIDI" },
+      ),
     ]);
     const readout = el(
       "div",
@@ -545,24 +607,35 @@ export function mountShell(
       appearanceControls = [
         iconButton(
           targetTheme === "light" ? "sun" : "moon",
-          `Switch to ${targetTheme} mode`,
+          t(
+            targetTheme === "light"
+              ? "Switch to light mode"
+              : "Switch to dark mode",
+          ),
           () => safe(() => adapter.bridge.appearance.setTheme(targetTheme)),
-          { "data-appearance-control": "theme" },
+          {
+            "data-appearance-control": "theme",
+            "data-target-theme": targetTheme,
+          },
         ),
-        iconButton("zoom-in", "Zoom in", () => scaleBy(0.25), {
+        iconButton("zoom-in", t("Zoom in"), () => scaleBy(0.25), {
           "data-appearance-control": "zoom-in",
         }),
-        iconButton("zoom-out", "Zoom out", () => scaleBy(-0.25), {
+        iconButton("zoom-out", t("Zoom out"), () => scaleBy(-0.25), {
           "data-appearance-control": "zoom-out",
         }),
       ];
     root.append(
-      iconButton("mixer", t("Audcore menu"), (e) =>
-        safe(() =>
-          adapter.openMenu("System", {
-            anchor: e.currentTarget.getBoundingClientRect(),
-          }),
-        ),
+      iconButton(
+        "mixer",
+        t("Audcore menu"),
+        (e) =>
+          safe(() =>
+            adapter.openMenu("System", {
+              anchor: e.currentTarget.getBoundingClientRect(),
+            }),
+          ),
+        { "data-toolbar-action": "system-menu" },
       ),
       actions,
       el("span", { class: "toolbar-space" }),
@@ -574,10 +647,16 @@ export function mountShell(
           () => safe(() => adapter.bridge.settings.open()),
           { class: "icon-button host-settings" },
         ),
-        command("close", "Hide audcore", async () => {
-          await projectCommands.flush();
-          await adapter.window.close();
-        }),
+        command(
+          "close",
+          "Hide audcore",
+          async () => {
+            await projectCommands.flush();
+            await adapter.window.close();
+          },
+          false,
+          { "data-toolbar-action": "hide" },
+        ),
       ]),
       input,
     );

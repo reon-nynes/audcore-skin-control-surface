@@ -72,11 +72,90 @@ const hints = [
     ["Drag", "Move track"],
     ["Right-click", "Channel menu"],
   ],
+  [".channel-link", ["Click", "Open link setup"]],
   [".spacer-handle", ["Drag", "Move spacer"], ["Right-click", "Configure spacer"]],
   [".mixer-spacer", ["Right-click", "Configure spacer"]],
+  // Control Surface panel
+  [".empty-cell", ["Click", "Add button here"]],
+  [".key-delete", ["Click", "Delete button"]],
+  [".key-resize, .key-resize-corner", ["Drag", "Resize button"]],
+  [
+    ".button-grid.editing .surface-key",
+    ["Click", "Edit button"],
+    ["Drag", "Move button"],
+    ["Drag corner", "Resize button"],
+  ],
+  [
+    ".surface-key",
+    ["Click", "Trigger button"],
+    ["Right-click", "Edit button"],
+  ],
+  [".dock-divider", ["Drag", "Panel width"]],
+  [".panel-resize, .panel-corner-resize", ["Drag", "Resize panel"]],
+  ['[data-panel-mode-btn="floating"]', ["Click", "Float panel"]],
+  ['[data-panel-mode-btn="docked-left"]', ["Click", "Dock left"]],
+  ['[data-panel-mode-btn="docked"]', ["Click", "Dock right"]],
+  ['[data-panel-mode-btn="fullscreen"]', ["Click", "Fill window"]],
+  [".panel-edit", ["Click", "Edit surface"]],
+  [".panel-layout", ["Click", "Layout settings"]],
+  [".panel-close", ["Click", "Close control surface panel"]],
+  [".panel-scale-select", ["Click", "Surface scale (%)"]],
+  [".surface-panel.floating .panel-header", ["Drag", "Move window"]],
+  [".page-step-btn.creates-page", ["Click", "Add page"]],
+  ['.page-step-btn[data-page-step="prev"]', ["Click", "Previous page"]],
+  ['.page-step-btn[data-page-step="next"]', ["Click", "Next page"]],
+  [".page-delete-btn", ["Click", "Remove page"]],
+  [".page-dim-select", ["Click", "Change page grid size"]],
+  // Button Editor & Link Setup
+  [".editor-header, .midi-header", ["Drag", "Move window"]],
+  [
+    ".operation-row",
+    ["Click", "Edit timing and curve"],
+    ["Drag", "Reorder action"],
+  ],
+  [".record-control", ["Click", "Record live mixer changes"]],
+  [".autopair-field", ["Click", "Auto-pair opposite values"]],
+  [".emoji-trigger", ["Click", "Button emoji"]],
+  [".color-trigger", ["Click", "Button color"]],
+  // MIDI Setup
+  [".midi-learn-btn", ["Click", "Auto-detect MIDI device and bind control"]],
+  [
+    ".midi-setup.learning",
+    ["Move MIDI + Click", "Bind MIDI source to target"],
+  ],
+  [".midi-source-bar", ["Click", "Edit MIDI source"]],
+  [".midi-target", ["Edit", "Adjust mapping range or reverse"]],
+  [".midi-target-adder", ["Click", "Add MIDI target"]],
+  // Top main toolbar
+  ['[data-toolbar-action="system-menu"]', ["Click", "Audcore menu"]],
+  ['[data-toolbar-action="new"]', ["Click", "New project"]],
+  ['[data-toolbar-action="open"]', ["Click", "Open project"]],
+  ['[data-toolbar-action="save"]', ["Click", "Save project"]],
+  ['[data-toolbar-action="undo"]', ["Click", "Undo"]],
+  ['[data-toolbar-action="redo"]', ["Click", "Redo"]],
+  ['[data-toolbar-action="add-channel"]', ["Click", "Add channel"]],
+  ["[data-add-spacer]", ["Click", "Add spacer"]],
+  ['[data-toolbar-action="play"]', ["Click", "Play"]],
+  ['[data-toolbar-action="pause"]', ["Click", "Pause"]],
+  ['[data-toolbar-action="surface"]', ["Click", "Control surface"]],
+  ["[data-track-list]", ["Click", "Show or hide tracks"]],
+  [".midi-toolbar", ["Click", "MIDI setup"]],
+  [
+    '[data-appearance-control="theme"][data-target-theme="light"]',
+    ["Click", "Switch to light mode"],
+  ],
+  [
+    '[data-appearance-control="theme"][data-target-theme="dark"]',
+    ["Click", "Switch to dark mode"],
+  ],
+  ['[data-appearance-control="zoom-in"]', ["Click", "Zoom in"]],
+  ['[data-appearance-control="zoom-out"]', ["Click", "Zoom out"]],
+  [".host-settings", ["Click", "Audcore settings"]],
+  ['[data-toolbar-action="hide"]', ["Click", "Hide audcore"]],
+  [".toolbar-space", ["Drag", "Move window"]],
 ];
 
-export function mountShortcutHelp(mixer, bar) {
+export function mountShortcutHelp(mixer, bar, scope = mixer) {
   const group = el("div", { class: "shortcut-hints", "aria-live": "polite" });
   bar.prepend(group);
   let shown, shownLang;
@@ -110,15 +189,15 @@ export function mountShortcutHelp(mixer, bar) {
     attributes: true,
     attributeFilter: ["data-dragging"],
   });
-  mixer.addEventListener("pointerover", onHover);
-  mixer.addEventListener("pointermove", onHover);
-  mixer.addEventListener("pointerleave", clear);
+  scope.addEventListener("pointerover", onHover);
+  scope.addEventListener("pointermove", onHover);
+  scope.addEventListener("pointerleave", clear);
   window.addEventListener("blur", clear);
   return () => {
     observer.disconnect();
-    mixer.removeEventListener("pointerover", onHover);
-    mixer.removeEventListener("pointermove", onHover);
-    mixer.removeEventListener("pointerleave", clear);
+    scope.removeEventListener("pointerover", onHover);
+    scope.removeEventListener("pointermove", onHover);
+    scope.removeEventListener("pointerleave", clear);
     window.removeEventListener("blur", clear);
     clear();
   };

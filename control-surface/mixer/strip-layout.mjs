@@ -128,8 +128,14 @@ export function visibleToolButtons(
   let remaining = budget;
   let start = enabledKeys.length;
   while (start > 0) {
-    // Two shortcut text lines (33px) plus 2px padding above and below.
-    const height = enabledKeys[start - 1] === "shortcut" ? 37 : buttonHeight;
+    const key = enabledKeys[start - 1];
+    // Two shortcut text lines (37px); enlarged native-sized solo & phase circles (36px).
+    const height =
+      key === "shortcut"
+        ? 37
+        : key === "solo" || key === "phase"
+          ? 36
+          : buttonHeight;
     if (remaining < height) break;
     remaining -= height + gap;
     start--;

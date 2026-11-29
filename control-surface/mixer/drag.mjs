@@ -1,3 +1,5 @@
+import { icon } from "../ui/dom.mjs";
+
 // Fixed overlays need the same clipping as the rows they describe, including
 // nested FX/send scrollports, mixer scrollbars and the scaled app viewport.
 function visibleBounds(element) {
@@ -134,6 +136,12 @@ export function createMixerDrag(
   cue.setAttribute("aria-hidden", "true");
   cue.hidden = true;
   document.body.append(cue);
+  const sendGhost = document.createElement("div");
+  sendGhost.className = "mixer-send-drag-ghost";
+  sendGhost.setAttribute("aria-hidden", "true");
+  sendGhost.append(icon("plus"));
+  sendGhost.hidden = true;
+  document.body.append(sendGhost);
   const highlightPool = [];
   const clearHighlights = () => {
     for (const box of highlightPool) box.hidden = true;
@@ -232,6 +240,10 @@ export function createMixerDrag(
           clearHighlights();
           drop = undefined;
           if (sendCreate) {
+            sendGhost.style.left = `${ev.clientX + 12}px`;
+            sendGhost.style.top = `${ev.clientY + 12}px`;
+            sendGhost.hidden = false;
+            sendGhost.classList.remove("can-drop");
             const hit = document.elementFromPoint(ev.clientX, ev.clientY);
             const strip = hit?.closest(".channel-strip");
             if (!strip || !root.contains(strip)) return;
@@ -267,6 +279,7 @@ export function createMixerDrag(
               canAccept: (target) => canAddSend(payload, target),
             });
             drop = resolved.drop;
+            sendGhost.classList.toggle("can-drop", Boolean(drop));
             let poolIndex = 0;
             for (const hl of resolved.highlights) {
               const targetEl =
@@ -375,6 +388,8 @@ export function createMixerDrag(
           window.removeEventListener("pagehide", abort);
           cancel = undefined;
           cue.hidden = true;
+          sendGhost.hidden = true;
+          sendGhost.classList.remove("can-drop");
           clearHighlights();
           node.classList.remove("drag-source");
           delete root.dataset.dragging;
@@ -422,6 +437,7 @@ export function createMixerDrag(
     dispose() {
       cancel?.();
       cue.remove();
+      sendGhost.remove();
       for (const box of highlightPool) box.remove();
       highlightPool.length = 0;
       root.removeEventListener("click", swallow, true);

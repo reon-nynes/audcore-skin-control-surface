@@ -213,6 +213,7 @@
   left: 0;
   top: calc((1 - var(--fader-pos, 0)) * 100%);
   transform: translateY(-50%);
+  will-change: top;
   width: 22px;
   height: 34px;
   border-radius: 7px;
@@ -483,18 +484,38 @@
   transform: translate(-50%, -50%) rotate(25deg);
   pointer-events: none;
 }
-.fx-bypass-button.active,
-.phase-button.active {
+.fx-bypass-button.active {
   color: var(--track-color);
 }
-.channel-tools-upper .solo-button.active {
-  color: var(--surface);
-  background: var(--warning);
+.channel-tools-upper .solo-button,
+.channel-tools-upper .phase-button {
+  width: 36px;
+  height: 36px;
+  min-height: 36px;
   border-radius: 999px;
 }
+.channel-tools-upper .solo-button svg {
+  width: 34px;
+  height: 34px;
+}
+.channel-tools-upper .phase-button svg {
+  width: 32px;
+  height: 32px;
+}
+.channel-tools-upper .solo-button.active,
+.channel-tools-upper .phase-button.active {
+  color: var(--surface);
+  background: var(--track-color);
+  border-radius: 999px;
+}
+.channel-tools-upper .solo-button.active:hover,
+.channel-tools-upper .phase-button.active:hover {
+  background: var(--track-color);
+  filter: brightness(1.08);
+}
 .solo-button.solo-safe:not(.active) {
-  color: color-mix(in srgb, var(--warning) 62%, var(--muted));
-  outline: 1px dashed color-mix(in srgb, var(--warning) 55%, transparent);
+  color: color-mix(in srgb, var(--track-color) 62%, var(--muted));
+  outline: 1px dashed color-mix(in srgb, var(--track-color) 55%, transparent);
   outline-offset: -2px;
 }
 .record-button {
@@ -733,6 +754,35 @@
 .mixer[data-dragging] :is(.add-effect, .add-send) svg {
   opacity: 0;
 }
+.mixer-send-drag-ghost {
+  position: fixed;
+  z-index: 9000;
+  pointer-events: none;
+  width: 26px;
+  height: 26px;
+  border-radius: 50%;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  background: color-mix(in srgb, var(--surface) 84%, transparent);
+  border: 1.5px dashed color-mix(in srgb, var(--muted) 75%, transparent);
+  color: var(--muted);
+  opacity: 0.88;
+  box-shadow: 0 4px 14px rgb(0 0 0 / 32%);
+  transition: border-color 80ms ease, background-color 80ms ease, color 80ms ease;
+}
+.mixer-send-drag-ghost svg {
+  width: 15px;
+  height: 15px;
+}
+.mixer-send-drag-ghost.can-drop {
+  border-style: solid;
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 22%, var(--surface));
+  color: var(--accent);
+  opacity: 0.96;
+  box-shadow: 0 4px 16px color-mix(in srgb, var(--accent) 34%, transparent);
+}
 .send-empty {
   height: 24px;
   flex: none;
@@ -926,17 +976,7 @@
   border-color: var(--muted);
 }
 .channel-link.linked {
-  display: flex;
-  flex-direction: column;
-  gap: 0;
   color: var(--track-color);
-  line-height: 14px;
-}
-.link-group {
-  font-size: 19px;
-  font-weight: 700;
-  line-height: 20px;
-  font-variant-numeric: tabular-nums;
 }
 .channel-tools-upper .channel-shortcut {
   height: 37px;
@@ -1150,7 +1190,7 @@
   background: transparent;
   border-color: var(--muted);
 }
-.send-row .send-enable[data-tap]:not(.sidechain-send) {
+.send-row .send-enable[data-tap]:not(.sidechain-send):not(.output-send) {
   width: 14px;
   height: 14px;
   min-width: 14px;
@@ -1161,18 +1201,20 @@
 }
 :root[data-theme="light"]
   .send-row
-  .send-enable[data-tap]:not(.sidechain-send):not(.bypassed) {
+  .send-enable[data-tap]:not(.sidechain-send):not(.output-send):not(.bypassed) {
   color: #ffffff;
 }
-.send-row .send-enable[data-tap]:not(.sidechain-send).bypassed {
+.send-row
+  .send-enable[data-tap]:not(.sidechain-send):not(.output-send).bypassed {
   color: var(--muted);
 }
-.send-row .send-enable[data-tap]:not(.sidechain-send) svg {
+.send-row .send-enable[data-tap]:not(.sidechain-send):not(.output-send) svg {
   width: 11px;
   height: 11px;
   pointer-events: none;
 }
-.send-row .send-enable.sidechain-send {
+.send-row .send-enable.sidechain-send,
+.send-row .send-enable.output-send {
   width: 16px;
   height: 16px;
   min-width: 16px;
@@ -1184,29 +1226,35 @@
   display: grid;
   place-items: center;
 }
-.send-row .send-enable.sidechain-send.bypassed {
+.send-row .send-enable.sidechain-send.bypassed,
+.send-row .send-enable.output-send.bypassed {
   border: 0;
   background: transparent;
   color: var(--muted);
 }
-.send-row .send-enable.sidechain-send:hover:not(:disabled) {
+.send-row .send-enable.sidechain-send:hover:not(:disabled),
+.send-row .send-enable.output-send:hover:not(:disabled) {
   background: transparent;
   filter: brightness(1.18);
 }
-.send-row .send-enable.sidechain-send svg {
+.send-row .send-enable.sidechain-send svg,
+.send-row .send-enable.output-send svg {
   width: 16px;
   height: 16px;
   pointer-events: none;
 }
-.sc-arrow-off {
+.sc-arrow-off,
+.out-send-off {
   display: none;
 }
 .send-enable.sidechain-send.bypassed .sc-arrow-on,
-.effect-sidechain:not(.connected) .sc-arrow-on {
+.effect-sidechain:not(.connected) .sc-arrow-on,
+.send-enable.output-send.bypassed .out-send-on {
   display: none;
 }
 .send-enable.sidechain-send.bypassed .sc-arrow-off,
-.effect-sidechain:not(.connected) .sc-arrow-off {
+.effect-sidechain:not(.connected) .sc-arrow-off,
+.send-enable.output-send.bypassed .out-send-off {
   display: block;
 }
 .effect-row[data-badge-count="1"] .effect-name {

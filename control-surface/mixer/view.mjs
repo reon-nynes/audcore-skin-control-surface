@@ -40,6 +40,7 @@ import {
 } from "./strip-layout.mjs";
 import { createEpochGuard } from "../host/store.mjs";
 import { effectMenuExpectation } from "../operations/history.mjs";
+import { groupsForChannel } from "../project/link-groups.mjs";
 export function mountMixer(
   root,
   {
@@ -62,6 +63,7 @@ export function mountMixer(
   },
 ) {
   const controls = new Map();
+  let lastStructureSignature;
   let selectedChannelId = null, selectionEpoch, selectionGeneration;
   const selectTrack = (id) => {
     if (id === selectedChannelId) return;
@@ -880,7 +882,14 @@ export function mountMixer(
       if (event.key.startsWith("Arrow")) end();
     };
     node.onblur = end;
-    return syncLevelWidth;
+    return {
+      syncLevelWidth,
+      setLevel(next) {
+        value = Math.round(Math.max(-60, Math.min(sendMaxDb, next)) * 10) / 10;
+        levelText.textContent = `${value.toFixed(1)} dB`;
+        syncFill(value);
+      },
+    };
   }
   function begin(faderId) {
     if (gesture) return;
@@ -948,15 +957,92 @@ export function mountMixer(
           ? Math.max(24, (Math.max(routingHeight, stripHeight) - 5) * (1 - fxRatio))
           : Math.max(24, Math.max(routingHeight, stripHeight));
     getSelectedChannelId();
+    const items = mixerItems(p, state),
+      shown = items.filter((i) => i.kind === "channel").map((i) => i.channel),
+      connectedSc = connectedSidechainInstances(state),
+      receivingSc = receivingSidechainInstances(state);
+    const structureSignature = JSON.stringify([
+      state.epoch,
+      getGeneration(),
+      p.id,
+      p.mixer,
+      p.channels,
+      p.linkGroups?.map((g) => g.members),
+      controlsConfig,
+      layout,
+      selectedChannelId,
+      t("Input"),
+      [...connectedSc],
+      [...receivingSc],
+      items.map((item) =>
+        item.kind === "spacer"
+          ? ["s", item.spacer.id, item.width, item.alignRight]
+          : [
+              "c",
+              item.channel.id,
+              item.channel.name,
+              item.channel.displayColor,
+              item.channel.icon,
+              item.channel.inputLabel,
+              item.channel.muted,
+              item.channel.solo,
+              item.channel.soloSafe,
+              item.channel.recording,
+              item.channel.recordingStopping,
+              item.channel.phase,
+              item.channel.fxBypass,
+              item.channel.alignRight,
+              item.channel.identity.channel_mode,
+              item.channel.identity.recording_tap,
+              item.channel.identity.recording_group,
+              item.channel.identity.mute_shortcut,
+              item.channel.identity.ignore_latency,
+              fxDelay(item.channel, state.raw),
+              item.channel.effects.map((e) => [
+                e.instance,
+                e.name,
+                e.bypass,
+                e.offline,
+                effectLatencyMs(e, state.raw),
+              ]),
+              item.channel.sends.map((s) => [
+                s.discriminator,
+                s.targetChannelId,
+                s.label,
+                s.enabled,
+                s.tap,
+                s.replayable,
+                s.identity?.dest?.kind,
+              ]),
+            ],
+      ),
+    ]);
+    if (
+      structureSignature === lastStructureSignature &&
+      controls.size === shown.length
+    ) {
+      for (const c of shown) {
+        const entry = controls.get(c.id);
+        if (!entry) continue;
+        const clampedGain = Math.min(c.gainDb, controlsConfig.faderMaxDb);
+        entry.fader.value = String(clampedGain);
+        entry.syncThumb(clampedGain, controlsConfig.faderMaxDb);
+        entry.gain.textContent = clampedGain.toFixed(1);
+        for (const s of c.sends) {
+          const sendCtrl = entry.sends?.get(s.discriminator);
+          if (sendCtrl)
+            sendCtrl.setLevel(Math.min(s.levelDb, controlsConfig.sendMaxDb));
+        }
+      }
+      paintMeters();
+      return;
+    }
+    lastStructureSignature = structureSignature;
     for (const id of rmsEnvelopes.keys()) {
       if (!state.channels.has(id)) rmsEnvelopes.delete(id);
     }
     controls.clear();
     root.replaceChildren();
-    const items = mixerItems(p, state),
-      shown = items.filter((i) => i.kind === "channel").map((i) => i.channel),
-      connectedSc = connectedSidechainInstances(state),
-      receivingSc = receivingSidechainInstances(state);
     for (const item of items) {
       if (item.kind === "spacer") {
         const gap = el("div", {
@@ -1299,6 +1385,7 @@ export function mountMixer(
       const lastSendSlot = sendSlots.findLastIndex((id) =>
         c.sends.some((s) => s.discriminator === id),
       );
+      const sendControls = new Map();
       for (let slot = 0; slot < sendSlots.length; slot++) {
         const virtual = slot < leading;
         const sendContainer = virtual ? sendVirtual : sendContent;
@@ -1336,6 +1423,7 @@ export function mountMixer(
           s.label ||
           s.targetChannelId;
         const isSidechain = s.identity?.dest?.kind === "sidechain";
+        const isOutput = !isSidechain && s.identity?.dest?.kind !== "chain";
         const tapText = tapMarker(s.tap);
         const row = el("div", {
           class: `send-row${s.enabled ? "" : " inactive"}`,
@@ -1351,7 +1439,7 @@ export function mountMixer(
         const enable = el(
           "button",
           {
-            class: `effect-dot send-enable${isSidechain ? " sidechain-send" : ""}${s.enabled ? "" : " bypassed"}`,
+            class: `effect-dot send-enable${isSidechain ? " sidechain-send" : isOutput ? " output-send" : ""}${s.enabled ? "" : " bypassed"}`,
             "data-midi-kind":s.replayable !== false ? "send.enabled" : undefined,
             title: t("{name} enabled", { name }),
             "aria-label": t("{name} enabled", { name }),
@@ -1360,9 +1448,11 @@ export function mountMixer(
           },
           isSidechain
             ? icon(tapText ? `sidechain${tapText}` : "sidechain")
-            : tapText
-              ? icon(`tap${tapText}`)
-              : undefined,
+            : isOutput
+              ? icon(tapText ? `outputSend${tapText}` : "outputSend")
+              : tapText
+                ? icon(`tap${tapText}`)
+                : undefined,
         );
         bindBypass(
           enable,
@@ -1422,7 +1512,7 @@ export function mountMixer(
           },
           levelText,
         );
-        const syncLevelWidth = bindSendLevel(
+        const sendCtrl = bindSendLevel(
           level,
           levelText,
           row,
@@ -1430,6 +1520,8 @@ export function mountMixer(
           s,
           controlsConfig.sendMaxDb,
         );
+        sendControls.set(s.discriminator, sendCtrl);
+        const syncLevelWidth = sendCtrl.syncLevelWidth;
         row.append(enable, label, level);
         if (sendSlots[slot + 1] || slot === lastSendSlot)
           bindInsert(
@@ -1713,12 +1805,13 @@ export function mountMixer(
           ),
         );
       }
+      const channelLinks = groupsForChannel(p, c.id);
       const link = iconButton(
         "link",
         t("{name} link", { name: c.name }),
         () => onOpenLink(c.id),
         {
-          class: "icon-button channel-link",
+          class: `icon-button channel-link${channelLinks.length ? " linked" : ""}`,
           onContextmenu: (e) => {
             e.preventDefault();
             e.stopPropagation();
@@ -1726,16 +1819,6 @@ export function mountMixer(
           },
         },
       );
-      const groupIndex = p.linkGroups?.findIndex(g => g.members.includes(c.id)) ?? -1;
-      const groups = groupIndex >= 0 ? [String(groupIndex+1)] : [];
-      if (groups.length) {
-        link.classList.add("linked");
-        link.replaceChildren(
-          ...groups.map((code) =>
-            el("span", { class: "link-group", text: code }),
-          ),
-        );
-      }
       toolMap.set("link", link);
       const shortcut = iconButton(
         "keyboard",
@@ -1851,6 +1934,7 @@ export function mountMixer(
         lower,
         marks,
         toolButtons,
+        sends: sendControls,
       });
     }
     root.style.setProperty(
@@ -1907,9 +1991,29 @@ export function mountMixer(
   });
   sizeObserver.observe(root);
   window.addEventListener("pagehide", hide);
+  function previewContinuous(ref, value) {
+    if (disposed || !Number.isFinite(value)) return;
+    const entry = controls.get(ref.channel);
+    if (!entry) return;
+    const state = store.getState();
+    const cfg = resolveChannelControls(state.raw);
+    if (ref.kind === "channel.gain" && activeFader !== ref.channel) {
+      const clamped = Math.max(-60, Math.min(cfg.faderMaxDb, value));
+      entry.fader.value = String(clamped);
+      entry.syncThumb(clamped, cfg.faderMaxDb);
+      entry.gain.textContent = clamped.toFixed(1);
+    } else if (ref.kind === "send.level") {
+      const sendCtrl = entry.sends?.get(ref.sendDiscriminator);
+      if (sendCtrl) {
+        const clamped = Math.max(-60, Math.min(cfg.sendMaxDb, value));
+        sendCtrl.setLevel(clamped);
+      }
+    }
+  }
   return {
     render,
     updateMeters,
+    previewContinuous,
     invalidateLoudness() {
       frameHasLoudness = false;
       scheduleMeters();
@@ -1924,6 +2028,7 @@ export function mountMixer(
     clearSelection: () => selectTrack(null),
     dispose() {
       disposed = true;
+      lastStructureSignature = undefined;
       cancelSendEntry?.();
       epochGuard.dispose();
       sizeObserver.disconnect();
