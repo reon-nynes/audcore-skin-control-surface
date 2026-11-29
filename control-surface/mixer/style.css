@@ -812,16 +812,19 @@
   justify-self: center;
 }
 .send-name {
+  display: block;
   width: 100%;
+  height: 24px;
+  min-height: 24px;
+  line-height: 22px;
   text-align: left;
   white-space: nowrap;
   overflow: hidden;
   text-overflow: ellipsis;
-  padding: 0;
+  padding: 0 0 2px;
   border: 0;
   background: none;
   min-width: 0;
-  min-height: 24px;
   font-size: 14px;
 }
 .send-level {
@@ -1131,8 +1134,14 @@
   color: var(--accent);
   fill: currentColor;
 }
-.fx-delay.high {
+.fx-delay.high:not(.ignored) {
   color: var(--danger);
+}
+.fx-delay.ignored {
+  color: var(--accent);
+}
+.fx-delay-mismatch {
+  color: var(--warning);
 }
 .spacer-handle svg {
   width: 16px;

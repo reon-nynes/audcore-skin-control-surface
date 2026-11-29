@@ -106,11 +106,11 @@ const outputSendOverlays = {
   },
   outputSendI: {
     on: "M13.8 8.2H17.2M15.5 8.2V15.8M13.8 15.8H17.2M19.5 5.2C22.4 9.2 22.4 14.8 19.5 18.8",
-    off: `${outputSpeakerOff}M1.3 4.8L12.1 15.6M13.8 8.2H17.2M15.5 8.2V15.8M13.8 15.8H17.2M19.5 5.2C22.4 9.2 22.4 14.8 19.5 18.8`,
+    off: `${outputSpeakerOff}M1.3 4.8L12.1 15.6M13.8 8.2H17.2M15.5 8.2V15.8M13.8 15.8H17.2`,
   },
   outputSendE: {
     on: "M17.2 8.2H13.8V15.8H17.2M13.8 12H16.7M19.5 5.2C22.4 9.2 22.4 14.8 19.5 18.8",
-    off: `${outputSpeakerOff}M1.3 4.8L12.1 15.6M17.2 8.2H13.8V15.8H17.2M13.8 12H16.7M19.5 5.2C22.4 9.2 22.4 14.8 19.5 18.8`,
+    off: `${outputSpeakerOff}M1.3 4.8L12.1 15.6M17.2 8.2H13.8V15.8H17.2M13.8 12H16.7`,
   },
 };
 const sidechainArrows = {
