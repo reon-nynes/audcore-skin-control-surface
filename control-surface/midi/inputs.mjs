@@ -36,14 +36,37 @@ export function decodeMidi(portId, bytes) {
   };
 }
 
+const naturalBaseCollator = new Intl.Collator(undefined, {
+  numeric: true,
+  sensitivity: "base",
+});
+const naturalExactCollator = new Intl.Collator(undefined, {
+  numeric: true,
+});
+
+export function compareNatural(a, b) {
+  const left = String(a ?? "");
+  const right = String(b ?? "");
+  return (
+    naturalBaseCollator.compare(left, right) ||
+    naturalExactCollator.compare(left, right)
+  );
+}
+
+export function compareMidiInputs(a, b) {
+  return compareNatural(a?.name, b?.name) || compareNatural(a?.id, b?.id);
+}
+
 const preferenceKey = "audctl.midi.enabledInputIds";
 export function createMidiInputs({
   requestAccess,
   preferences,
   listenAll = false,
+  timeoutMs = 5000,
   onSample = () => {},
   onPorts = () => {},
   onDisconnect = () => {},
+  onTimeout = () => {},
 }) {
   let enabled = new Set();
   if (!listenAll) {
@@ -54,25 +77,37 @@ export function createMidiInputs({
   const sessions = new Map();
   let access,
     pending,
+    timeoutTimer = null,
+    cancelRace = null,
+    requestId = 0,
+    disabled = false,
     disposed = false,
     learning = false,
     status = "idle",
     error = "";
+  function clearTimer() {
+    if (timeoutTimer !== null) {
+      clearTimeout(timeoutTimer);
+      timeoutTimer = null;
+    }
+  }
   function publish() {
     const ids = new Set([...enabled, ...(access?.inputs.keys() || [])]);
-    const inputs = [...ids].map((id) => {
-      const port = access?.inputs.get(id),
-        session = sessions.get(id);
-      return {
-        id,
-        name: port?.name || id,
-        enabled: listenAll ? port?.state !== "disconnected" : enabled.has(id),
-        state: port?.state || "disconnected",
-        open: !!session?.open,
-        error: session?.error || "",
-      };
-    });
-    if (!disposed) onPorts({ status, error, inputs });
+    const inputs = [...ids]
+      .map((id) => {
+        const port = access?.inputs.get(id),
+          session = sessions.get(id);
+        return {
+          id,
+          name: port?.name || id,
+          enabled: listenAll ? port?.state !== "disconnected" : enabled.has(id),
+          state: port?.state || "disconnected",
+          open: !!session?.open,
+          error: session?.error || "",
+        };
+      })
+      .sort(compareMidiInputs);
+    if (!disposed) onPorts({ status, error, inputs, disabled });
   }
   function release(id, session) {
     sessions.delete(id);
@@ -131,23 +166,65 @@ export function createMidiInputs({
     return Promise.all(opening);
   }
   async function connect() {
-    if (disposed || access) return;
+    if (disposed || disabled || access) return;
     if (pending) return pending;
+    const id = ++requestId;
     status = "requesting";
     error = "";
     publish();
     pending = (async () => {
+      let timedOut = false;
+      const rawPromise = Promise.resolve().then(() =>
+        requestAccess({ sysex: false }),
+      );
+      rawPromise.catch(() => {});
+      const race = new Promise((resolve, reject) => {
+        cancelRace = () => {
+          clearTimer();
+          resolve(null);
+        };
+        if (Number.isFinite(timeoutMs) && timeoutMs > 0) {
+          timeoutTimer = setTimeout(() => {
+            timeoutTimer = null;
+            timedOut = true;
+            reject(Error("MIDI devices could not be retrieved"));
+          }, timeoutMs);
+        }
+        rawPromise.then(
+          (value) => {
+            clearTimer();
+            resolve(value);
+          },
+          (err) => {
+            clearTimer();
+            reject(err);
+          },
+        );
+      });
       try {
-        const result = await requestAccess({ sysex: false });
-        if (disposed) return;
+        const result = await race;
+        if (disposed || disabled || id !== requestId || !result) return;
         access = result;
         access.addEventListener("statechange", sync);
         status = "ready";
         await sync();
       } catch (e) {
-        status = "error";
-        error = String(e);
-        publish();
+        if (disposed || id !== requestId) return;
+        if (timedOut) {
+          requestId++;
+          disabled = true;
+          learning = false;
+          status = "timeout";
+          error = "MIDI devices could not be retrieved";
+          publish();
+          onTimeout();
+        } else {
+          status = "error";
+          error = String(e);
+          publish();
+        }
+      } finally {
+        cancelRace = null;
       }
     })();
     try {
@@ -158,9 +235,14 @@ export function createMidiInputs({
   }
   return {
     connect,
+    isDisabled: () => disabled,
     hasEnabled: () => listenAll || enabled.size > 0,
     isEnabled: (id) => listenAll || enabled.has(id),
     setLearning(active) {
+      if (disabled) {
+        learning = false;
+        return;
+      }
       const next = Boolean(active);
       if (learning === next) return;
       learning = next;
@@ -177,6 +259,9 @@ export function createMidiInputs({
     },
     dispose() {
       disposed = true;
+      requestId++;
+      clearTimer();
+      cancelRace?.();
       learning = false;
       access?.removeEventListener("statechange", sync);
       for (const [id, s] of sessions) release(id, s);

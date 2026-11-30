@@ -26,6 +26,7 @@ export function createMidiPlayback({
   }
 
   function dispatchMapping(source, key, mapping, value, work) {
+    if (!mapping || mapping.enabled === false) return;
     let port = ports.get(source.portId);
     if (!port) ports.set(source.portId, (port = new Map()));
     let bindings = port.get(key);
@@ -152,7 +153,9 @@ export function createMidiPlayback({
       cachedList = undefined;
       lastSwitch.clear();
       const mappings = new Map(
-        getMappings().map((m) => [sourceKey(m.source), m.targets]),
+        getMappings()
+          .filter((m) => m.enabled !== false)
+          .map((m) => [sourceKey(m.source), m.targets]),
       );
       for (const port of ports.values())
         for (const [source, bindings] of port) {

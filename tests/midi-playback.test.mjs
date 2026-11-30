@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { createMidiPlayback } from "../control-surface/midi/playback.mjs";
+import { validateMappings } from "../control-surface/midi/mappings.mjs";
 const source = (portId) => ({ portId, channel: 1, family: "cc", number: 7 });
 const target = (kind, type) => ({
   ref: { kind, channel: "c", buttonId: "key" },
@@ -187,4 +188,42 @@ test("note mappings support Note On (default) and Note Off triggers independentl
   // Press again -> fires on-btn again
   await p.receive({ source: noteOnSource, value: 110 });
   assert.deepEqual(presses, ["on-btn", "off-btn", "on-btn"]);
+});
+
+test("disabled MIDI mappings pass validation and are skipped at runtime", async () => {
+  const src = { portId: "k", channel: 1, family: "cc", number: 21 };
+  const mapping = {
+    id: "m1",
+    name: "Muted CC",
+    enabled: false,
+    source: src,
+    targets: [
+      {
+        ref: { kind: "surface.button", buttonId: "btn-1" },
+        range: { type: "action", min: 0, max: 100, decision: 50 },
+      },
+    ],
+  };
+  validateMappings([mapping], 64, () => {});
+  assert.throws(() =>
+    validateMappings([{ ...mapping, enabled: "false" }], 64, () => {}),
+  );
+
+  const presses = [];
+  const p = createMidiPlayback({
+    getMappings: () => [mapping],
+    writeTarget: async () => {},
+    pressButton: async (id) => presses.push(id),
+    isAvailable: () => true,
+    onError: (e) => {
+      throw e;
+    },
+  });
+  await p.receive({ source: src, value: 127 });
+  assert.deepEqual(presses, []);
+
+  // Re-enabling restores execution.
+  delete mapping.enabled;
+  await p.receive({ source: src, value: 127 });
+  assert.deepEqual(presses, ["btn-1"]);
 });

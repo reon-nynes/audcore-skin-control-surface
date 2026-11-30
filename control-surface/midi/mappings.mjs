@@ -105,7 +105,9 @@ export function validateMappings(mappings, limit, validateOperation) {
   check(Array.isArray(mappings) && mappings.length <= limit);
   const sources = new Set();
   let count = 0;
-  for (const { source, targets } of mappings) {
+  for (const mapping of mappings) {
+    const { source, targets, enabled } = mapping;
+    check(enabled === undefined || typeof enabled === "boolean");
     check(
       id(source.portId) &&
         Number.isInteger(source.channel) &&

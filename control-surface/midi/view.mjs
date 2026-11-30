@@ -1,5 +1,10 @@
 import { el, icon, iconButton, surfaceScale } from "../ui/dom.mjs";
 import {
+  buildActionLabel,
+  effectDropdownOptions,
+  effectSlotNumber,
+} from "../ui/action-label.mjs";
+import {
   closeActiveDropdown,
   createDropdown,
   hasOpenDropdown,
@@ -45,6 +50,7 @@ export function mountMidiView({
   onLearn,
   getWindowState = () => null,
   onWindowChange = () => {},
+  onOpenChange = () => {},
   blocked,
 }) {
   const root = el("aside", {
@@ -58,6 +64,36 @@ export function mountMidiView({
     "aria-labelledby": "midi-warning-title",
   });
   document.body.append(dialog);
+  const unavailableDialog = el("dialog", {
+    class: "midi-unavailable-dialog",
+    "aria-labelledby": "midi-unavailable-title",
+  });
+  document.body.append(unavailableDialog);
+  function showUnavailableModal() {
+    unavailableDialog.replaceChildren(
+      el("h2", { id: "midi-unavailable-title", text: t("MIDI unavailable") }),
+      el("p", {
+        text: t(
+          "MIDI devices could not be retrieved. MIDI Learn has been disabled, and your existing MIDI mappings have been kept.",
+        ),
+      }),
+      el("footer", { class: "midi-unavailable-actions" }, [
+        el("button", {
+          type: "button",
+          class: "settings-primary",
+          text: t("OK"),
+          onClick: () => {
+            if (unavailableDialog.open) unavailableDialog.close();
+          },
+        }),
+      ]),
+    );
+    if (!unavailableDialog.open) unavailableDialog.showModal();
+  }
+  function handleUnavailable() {
+    close({ silent: true });
+    showUnavailableModal();
+  }
   let opened = false,
     selected = "",
     manualDraft = null,
@@ -182,57 +218,24 @@ export function mountMidiView({
       : describeOperation(ref, getState());
 
   function buildTargetLabel(ref, className = "midi-target-name") {
-    const fullText = label(ref);
-    if (ref.kind === "surface.button") {
-      const btnText =
-        getProject().buttons.find((b) => b.id === ref.buttonId)?.text ||
-        ref.buttonId;
-      return el("span", { class: className, title: fullText }, [
-        el("span", { class: "action-track-pill midi-track-pill is-surface-btn" }, [
-          icon("surface"),
-          el("span", { class: "action-track-name", text: btnText }),
-        ]),
-      ]);
-    }
+    const project = getProject();
     const state = getState();
-    const defs = getOperationDefinitions();
-    const def = defs.find((d) => d.kind === ref.kind);
-    const ch = ref.channel ? state.channels.get(ref.channel) : null;
-    const fx = ch?.effects.find((e) => e.instance === ref.instance);
-    const send = ch?.sends.find(
-      (s) => s.discriminator === ref.sendDiscriminator,
-    );
-    const dest = send && state.channels.get(send.targetChannelId);
-    const paramParts = [
-      fx?.name || (ref.instance ? t("Missing effect") : null),
-      ref.kind === "effect.primary"
-        ? fx?.primaries.find((p) => p.id === ref.parameter)?.name ||
-          t("Parameter {id}", { id: ref.parameter })
-        : null,
-      send ? dest?.name || send.targetChannelId : null,
-      def ? t(def.label) : ref.kind,
-    ].filter(Boolean);
-    const trackName = ch?.name || t("Missing channel");
-    const pill = el("span", { class: "action-track-pill midi-track-pill" }, [
-      ch?.icon
-        ? el("span", {
-            class: "action-track-icon",
-            text: ch.icon,
-            "aria-hidden": "true",
-          })
-        : null,
-      el("span", { class: "action-track-name", text: trackName }),
-    ]);
-    if (ch?.displayColor) {
-      pill.style.setProperty("--track-color", ch.displayColor);
-    }
-    return el("span", { class: className, title: fullText }, [
-      pill,
-      el("span", {
-        class: "action-param-text",
-        text: paramParts.join(" · "),
-      }),
-    ]);
+    const slotNum =
+      ref.channel && ref.instance
+        ? effectSlotNumber(project, state, ref.channel, ref.instance)
+        : 0;
+    const fullText =
+      label(ref) + (slotNum > 0 ? " · " + t("Slot {n}", { n: slotNum }) : "");
+    const def = getOperationDefinitions().find((d) => d.kind === ref.kind);
+    return buildActionLabel({
+      op: ref,
+      def,
+      project,
+      state,
+      title: fullText,
+      className,
+      pillClass: "midi-track-pill",
+    });
   }
 
   const close = ({ silent = false } = {}) => {
@@ -244,10 +247,12 @@ export function mountMidiView({
     closeActiveDropdown();
     onLearn(false);
     learn.discard();
+    root.classList.remove("learning");
     root.hidden = true;
     if (dialog.open) dialog.close();
     signature = undefined;
     if (wasOpen && !silent) emitWindowState();
+    if (wasOpen) onOpenChange(false);
   };
 
   function stop() {
@@ -487,8 +492,7 @@ export function mountMidiView({
     const { ref } = target,
       bounds = defaultRange(ref, getState()),
       range = effectiveRange(target.range, bounds),
-      id = targetKey(ref),
-      targetName = label(ref);
+      id = targetKey(ref);
 
     const fields = el("div", { class: "midi-target-fields" });
     if (range.type === "continuous") {
@@ -619,21 +623,24 @@ export function mountMidiView({
       );
     }
 
+    const removeBtn = iconAction(
+      "trash",
+      "Remove target",
+      () =>
+        editTargets(key, (targets) =>
+          targets.filter((v) => targetKey(v.ref) !== id),
+        ),
+      "icon-button danger-icon-btn row-trash-btn",
+    );
+    const unavailableBadge = !available(ref)
+      ? el("span", { class: "midi-state", text: t("Unavailable") })
+      : null;
+
     return el("div", { class: "midi-target" }, [
       buildTargetLabel(ref),
-      !available(ref)
-        ? el("span", { class: "midi-state", text: t("Unavailable") })
-        : null,
+      unavailableBadge,
       fields,
-      iconAction(
-        "trash",
-        "Remove target",
-        () =>
-          editTargets(key, (targets) =>
-            targets.filter((v) => targetKey(v.ref) !== id),
-          ),
-        "icon-button danger-icon-btn row-trash-btn",
-      ),
+      removeBtn,
     ]);
   }
 
@@ -735,7 +742,7 @@ export function mountMidiView({
             container.append(
               makeSel(
                 t("Effect"),
-                c.effects.map((e) => [e.instance, e.name]),
+                effectDropdownOptions(project, state, c),
                 adderEffectId,
                 (v) => {
                   adderEffectId = v;
@@ -753,6 +760,7 @@ export function mountMidiView({
               if (!params.some((p) => p.id === adderParamId))
                 adderParamId = params[0]?.id;
               container.append(
+                el("span", { class: "adder-line-break", "aria-hidden": "true" }),
                 makeSel(
                   t("Parameter"),
                   params.map((p) => [p.id, p.name]),
@@ -760,7 +768,7 @@ export function mountMidiView({
                   (v) => {
                     adderParamId = v;
                   },
-                  "adder-select adder-sub",
+                  "adder-select adder-sub adder-param",
                 ),
               );
               if (adderParamId) ref.parameter = adderParamId;
@@ -831,7 +839,13 @@ export function mountMidiView({
                   ...p,
                   midiMappings: [
                     ...p.midiMappings,
-                    { source: activeSource, targets: [entry] },
+                    {
+                      source: activeSource,
+                      targets: [entry],
+                      ...(manualDraft.enabled === false
+                        ? { enabled: false }
+                        : {}),
+                    },
                   ],
                 }));
               }
@@ -882,6 +896,11 @@ export function mountMidiView({
         c.name,
         c.icon,
         c.displayColor,
+        c.effects.map((e) => [
+          e.instance,
+          e.name,
+          effectSlotNumber(project, getState(), c.id, e.instance),
+        ]),
       ]),
       project.buttons.map((b) => [b.id, b.text]),
       blocked(),
@@ -1156,7 +1175,16 @@ export function mountMidiView({
     const devicesTop = el("div", { class: "midi-inputs-top" }, [
       el("span", { class: "midi-inputs-title", text: t("MIDI inputs") }),
     ]);
-    if (ports.status === "error") {
+    const midiDisabled = ports.status === "timeout" || Boolean(ports.disabled);
+    if (midiDisabled) {
+      devicesTop.append(
+        el("span", {
+          role: "status",
+          class: "midi-hint",
+          text: t("MIDI devices could not be retrieved"),
+        }),
+      );
+    } else if (ports.status === "error") {
       devicesTop.append(
         el("span", {
           role: "status",
@@ -1204,7 +1232,9 @@ export function mountMidiView({
       {
         type: "button",
         class: "midi-learn-btn",
+        disabled: midiDisabled,
         onClick: () => {
+          if (midiDisabled) return;
           closeActiveDropdown();
           manualDraft = null;
           learn.start();
@@ -1245,6 +1275,7 @@ export function mountMidiView({
     for (const [index, m] of mappings.entries()) {
       const key = sourceKey(m.source);
       const isSelected = !manualDraft && active && sourceKey(active.source) === key;
+      const enabled = m.enabled !== false;
       const port = ports.inputs.find((p) => p.id === m.source.portId);
       const sub =
         sourceName(m.source) + (port?.open ? "" : " · " + t("Unavailable"));
@@ -1252,7 +1283,7 @@ export function mountMidiView({
         el(
           "div",
           {
-            class: `split-item${isSelected ? " selected" : ""}`,
+            class: `split-item${isSelected ? " selected" : ""}${enabled ? "" : " is-disabled"}`,
             role: "option",
             tabIndex: 0,
             "aria-selected": isSelected,
@@ -1286,7 +1317,27 @@ export function mountMidiView({
             iconAction(
               "trash",
               "Delete mapping",
-              () => editTargets(key, () => []),
+              () => {
+                const before = getProject().midiMappings;
+                const deletedIndex = before.findIndex(
+                  (item) => sourceKey(item.source) === key,
+                );
+                const wasSelected =
+                  !manualDraft && active && sourceKey(active.source) === key;
+                editTargets(key, () => []);
+                if (wasSelected) {
+                  const remaining = getProject().midiMappings;
+                  if (remaining.length) {
+                    const nextIndex =
+                      deletedIndex >= 0
+                        ? Math.min(deletedIndex, remaining.length - 1)
+                        : 0;
+                    selected = sourceKey(remaining[nextIndex].source);
+                  } else {
+                    selected = "";
+                  }
+                }
+              },
               "icon-button danger-icon-btn row-trash-btn",
             ),
           ],
@@ -1298,7 +1349,7 @@ export function mountMidiView({
         el(
           "div",
           {
-            class: "split-item selected",
+            class: `split-item selected${manualDraft.enabled === false ? " is-disabled" : ""}`,
             role: "option",
             "aria-selected": true,
           },
@@ -1343,7 +1394,48 @@ export function mountMidiView({
     const shownTargets = manualDraft ? [] : active?.targets || [];
     if (shownSource) {
       const key = sourceKey(shownSource);
-      detail.append(buildSourceBar(shownSource, key, ports));
+      const mappingEnabled = manualDraft
+        ? manualDraft.enabled !== false
+        : active?.enabled !== false;
+      const enableSwitch = el("button", {
+        type: "button",
+        class: "enable-switch",
+        role: "switch",
+        "aria-checked": String(mappingEnabled),
+        title: t(mappingEnabled ? "Disable mapping" : "Enable mapping"),
+        "aria-label": t(mappingEnabled ? "Disable mapping" : "Enable mapping"),
+        onClick: () => {
+          const nextEnabled = !mappingEnabled;
+          if (manualDraft) {
+            manualDraft = { ...manualDraft, enabled: nextEnabled };
+            render();
+            return;
+          }
+          try {
+            editProject((p) => ({
+              ...p,
+              midiMappings: p.midiMappings.map((item) => {
+                if (sourceKey(item.source) !== key) return item;
+                if (nextEnabled) {
+                  const { enabled: _e, ...rest } = item;
+                  return rest;
+                }
+                return { ...item, enabled: false };
+              }),
+            }));
+            render();
+          } catch (error) {
+            onError(error);
+            render(true);
+          }
+        },
+      });
+      detail.append(
+        el("div", { class: "midi-source-row" }, [
+          enableSwitch,
+          buildSourceBar(shownSource, key, ports),
+        ]),
+      );
       const targetsList = el("div", { class: "midi-targets-list" });
       if (!shownTargets.length) {
         targetsList.append(
@@ -1385,17 +1477,18 @@ export function mountMidiView({
     render();
   };
 
-  const consumedPointers = new Set();
+  const consumedPointers = new Map();
   function capture(event) {
     if (event.type === "pointerdown") consumedPointers.delete(event.pointerId);
     else if (consumedPointers.has(event.pointerId)) {
+      const info = consumedPointers.get(event.pointerId);
       if (event.type === "click" || event.type === "pointercancel") {
         consumedPointers.delete(event.pointerId);
       } else if (event.type === "pointerup") {
         const pid = event.pointerId;
         setTimeout(() => consumedPointers.delete(pid), 0);
       }
-      event.preventDefault();
+      if (!info.allowDblclick) event.preventDefault();
       event.stopImmediatePropagation();
       return;
     }
@@ -1418,9 +1511,16 @@ export function mountMidiView({
         ].includes(event.key))
     )
       return;
-    event.preventDefault();
+    if (
+      event.type === "dblclick" &&
+      node.dataset.midiKind === "effect.parameters"
+    )
+      return;
+    const allowDblclick = node.dataset.midiKind === "effect.parameters";
+    if (!allowDblclick) event.preventDefault();
     event.stopImmediatePropagation();
-    if (event.type === "pointerdown") consumedPointers.add(event.pointerId);
+    if (event.type === "pointerdown")
+      consumedPointers.set(event.pointerId, { allowDblclick });
     if (!["pointerdown", "click", "keydown"].includes(event.type)) return;
     let kind = node.dataset.midiKind;
     const channel = node.closest(".channel-strip")?.dataset.channel;
@@ -1486,16 +1586,24 @@ export function mountMidiView({
   return {
     open({ silent = false } = {}) {
       if (blocked()) return;
+      if (inputs.isDisabled?.()) {
+        if (!silent) showUnavailableModal();
+        return;
+      }
       if (opened) {
         if (learn.snapshot().mode === "idle") close({ silent });
         return;
       }
       opened = true;
       bringFront();
-      render(true);
       inputs.connect();
+      render(true);
       if (!silent) emitWindowState();
+      onOpenChange(true);
     },
+    handleUnavailable,
+    showUnavailableModal,
+    isOpen: () => opened,
     syncWindowState,
     updateLiveMonitor,
     render,
@@ -1504,6 +1612,8 @@ export function mountMidiView({
       root.removeEventListener("pointerdown", bringFront, true);
       listeners.abort();
       close({ silent: true });
+      if (unavailableDialog.open) unavailableDialog.close();
+      unavailableDialog.remove();
       dialog.remove();
       root.remove();
     },

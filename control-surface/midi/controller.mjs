@@ -1,7 +1,11 @@
 import { createMidiInputs } from "./inputs.mjs";
 import { createMidiLearn } from "./learn.mjs";
 import { createMidiPlayback } from "./playback.mjs";
-import { readOperationValue } from "../operations/catalog.mjs";
+import {
+  diffRecordable,
+  getOperationDefinitions,
+  readOperationValue,
+} from "../operations/catalog.mjs";
 import {
   operationFor,
   targetAvailable,
@@ -26,6 +30,10 @@ export function mountMidi({
   onContinuousPreview = () => {},
   getWindowState = () => null,
   onWindowChange = () => {},
+  onOpenChange = () => {},
+  onDisabledChange = () => {},
+  timeoutMs = 5000,
+  deferConnect = false,
 }) {
   const getState = store.getState;
   let ports = { status: "idle", inputs: [] },
@@ -65,13 +73,39 @@ export function mountMidi({
   });
   const learn = createMidiLearn({ getProject, getState, editProject });
   const learnBaselines = new Map();
+  const effectParamDefs = getOperationDefinitions().filter(
+    (d) => d.kind === "effect.primary" || d.kind === "effect.wet",
+  );
+  const stopParamLearn = store.subscribe(({ before, after, reason }) => {
+    if (
+      reason !== "change" ||
+      !before.ready ||
+      !after.ready ||
+      before.epoch !== after.epoch ||
+      blocked() ||
+      learn.snapshot().mode !== "learning"
+    )
+      return;
+    let touched = false;
+    for (const change of diffRecordable(before, after, effectParamDefs)) {
+      if (learn.touch({ kind: change.kind, ...change.target })) touched = true;
+    }
+    if (touched) view?.render(true);
+  });
   const inputs = createMidiInputs({
     requestAccess: (options) => navigator.requestMIDIAccess(options),
     preferences: localStorage,
     listenAll: true,
+    timeoutMs,
     onPorts: (next) => {
       ports = next;
       view?.render();
+    },
+    onTimeout: () => {
+      playback.reset();
+      learn.discard();
+      view?.handleUnavailable?.();
+      onDisabledChange(true);
     },
     onDisconnect: (portId) => {
       playback.forgetPort(portId);
@@ -105,12 +139,17 @@ export function mountMidi({
       }
     },
   });
+  let startupReady = !deferConnect;
+  const viewInputs = {
+    ...inputs,
+    connect: () => (startupReady ? inputs.connect() : undefined),
+  };
   view = mountMidiView({
     getProject,
     getState,
     editProject,
     learn,
-    inputs,
+    inputs: viewInputs,
     getPorts: () => ports,
     getLearnPortId: () => learnPortId,
     setLearnPortId: (id) => {
@@ -130,14 +169,29 @@ export function mountMidi({
     },
     getWindowState,
     onWindowChange,
+    onOpenChange,
     blocked,
   });
-  if (getProject().midiMappings.length > 0) inputs.connect();
+  if (startupReady && getProject().midiMappings.length > 0) inputs.connect();
   return {
     ...view,
+    isDisabled: () => inputs.isDisabled(),
+    connectIfNeeded() {
+      startupReady = true;
+      if (
+        !inputs.isDisabled() &&
+        (view.isOpen() || getProject().midiMappings.length > 0)
+      )
+        inputs.connect();
+    },
     refreshMappings() {
       playback.refreshMappings();
-      if (getProject().midiMappings.length > 0) inputs.connect();
+      if (
+        startupReady &&
+        !inputs.isDisabled() &&
+        getProject().midiMappings.length > 0
+      )
+        inputs.connect();
     },
     reset() {
       playback.reset();
@@ -146,6 +200,7 @@ export function mountMidi({
       view.close({ silent: true });
     },
     dispose() {
+      stopParamLearn();
       inputs.dispose();
       playback.reset();
       view.dispose();

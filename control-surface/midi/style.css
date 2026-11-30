@@ -130,6 +130,13 @@
 .midi-hint {
   font-size: 13px;
   color: var(--muted);
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+.midi-inputs-top > button {
+  flex: none;
+  white-space: nowrap;
 }
 
 /* Master-Detail Mappings Split */
@@ -166,6 +173,12 @@
   filter: brightness(1.08);
   box-shadow: 0 3px 14px color-mix(in srgb, var(--accent) 44%, transparent);
 }
+.midi-learn-btn:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+  filter: none;
+  box-shadow: none;
+}
 .midi-learn-dot {
   width: 8px;
   height: 8px;
@@ -192,8 +205,15 @@
 }
 
 /* Manual Source bar */
-.midi-source-bar {
+.midi-source-row {
   flex: none;
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-width: 0;
+}
+.midi-source-bar {
+  flex: 1 1 auto;
   display: flex;
   align-items: center;
   gap: 5px;
@@ -396,6 +416,14 @@
 .midi-target-adder .adder-sub {
   flex: 1 1 85px;
 }
+.midi-target-adder .adder-line-break {
+  flex: 0 0 100%;
+  height: 0;
+  margin: -2px 0;
+}
+.midi-target-adder .adder-param {
+  flex: 2 1 160px;
+}
 
 /* Review & Learning modes */
 .midi-section {
@@ -430,6 +458,15 @@
   border-top: 1px solid var(--border);
   background: var(--settings-chrome);
 }
+.midi-actions > button {
+  min-width: 72px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 14px;
+  border-radius: 6px;
+  font-size: 13.5px;
+  white-space: nowrap;
+}
 .midi-setup.learning {
   position: relative;
   inset: auto;
@@ -448,6 +485,10 @@
   box-shadow: none;
   overflow: auto;
   font-size: 14px;
+}
+.midi-setup[hidden],
+.midi-setup.learning[hidden] {
+  display: none;
 }
 .midi-learn-heading {
   display: inline-flex;
@@ -561,4 +602,44 @@
 }
 .midi-warning::backdrop {
   background: rgb(12 18 22 / 50%);
+}
+.midi-unavailable-dialog {
+  width: min(380px, calc(100vw - 24px));
+  padding: 16px;
+  color: var(--text);
+  background: var(--surface);
+  border: 1px solid color-mix(in srgb, var(--border) 78%, var(--muted));
+  border-radius: 10px;
+  box-shadow: 0 12px 32px rgb(0 0 0 / 36%);
+  font-size: 14px;
+  line-height: 1.45;
+}
+.midi-unavailable-dialog::backdrop {
+  background: rgb(0 0 0 / 50%);
+}
+:root[data-theme="light"] .midi-unavailable-dialog::backdrop {
+  background: rgb(0 0 0 / 32%);
+}
+.midi-unavailable-dialog h2 {
+  margin: 0 0 8px;
+  font-size: 15px;
+  font-weight: 650;
+  color: var(--text);
+}
+.midi-unavailable-dialog p {
+  margin: 0 0 14px;
+  font-size: 14px;
+  color: var(--text);
+}
+.midi-unavailable-actions {
+  display: flex;
+  justify-content: flex-end;
+}
+.midi-unavailable-actions > button {
+  min-width: 72px;
+  height: 30px;
+  min-height: 30px;
+  padding: 0 14px;
+  border-radius: 6px;
+  font-size: 13.5px;
 }

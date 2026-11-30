@@ -1,6 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  compareMidiInputs,
   createMidiInputs,
   decodeMidi,
   formatMidiNote,
@@ -178,5 +179,108 @@ test("listenAll automatically opens all connected MIDI inputs for mappings and l
   p1.send();
   p2.send();
   assert.equal(samples.length, 2);
+  service.dispose();
+});
+
+test("hanging requestAccess cancels after timeoutMs, disables MIDI, ignores late resolution, and invokes onTimeout", async () => {
+  let resolveLate;
+  let attempts = 0;
+  let timedOutCount = 0;
+  let lastPorts;
+  const samples = [];
+  const service = createMidiInputs({
+    requestAccess: () => {
+      attempts++;
+      return new Promise((resolve) => {
+        resolveLate = resolve;
+      });
+    },
+    listenAll: true,
+    timeoutMs: 30,
+    onPorts: (p) => (lastPorts = p),
+    onSample: (s) => samples.push(s),
+    onTimeout: () => timedOutCount++,
+  });
+
+  await service.connect();
+  assert.equal(attempts, 1);
+  assert.equal(timedOutCount, 1);
+  assert.equal(service.isDisabled(), true);
+  assert.equal(lastPorts.status, "timeout");
+  assert.equal(lastPorts.disabled, true);
+
+  // Subsequent connect() or setLearning(true) must not re-request MIDI access
+  await service.connect();
+  await service.setLearning(true);
+  assert.equal(attempts, 1);
+
+  // Late resolution after timeout must be completely ignored
+  const p1 = new Port("p1");
+  const access = Object.assign(new EventTarget(), {
+    inputs: new Map([["p1", p1]]),
+  });
+  resolveLate(access);
+  await new Promise((r) => setTimeout(r, 10));
+  assert.equal(p1.connection, "closed");
+  assert.equal(lastPorts.status, "timeout");
+  p1.send();
+  assert.equal(samples.length, 0);
+
+  service.dispose();
+});
+
+test("dispose cancels pending MIDI request timeout without invoking onTimeout", async () => {
+  let timedOutCount = 0;
+  const service = createMidiInputs({
+    requestAccess: () => new Promise(() => {}),
+    timeoutMs: 25,
+    onTimeout: () => timedOutCount++,
+  });
+  const pending = service.connect();
+  service.dispose();
+  await new Promise((r) => setTimeout(r, 45));
+  await pending;
+  assert.equal(timedOutCount, 0);
+});
+
+test("MIDI devices are published in natural sorted order by name then id", async () => {
+  const makePort = (id, name) => Object.assign(new Port(id), { name });
+  const rawPorts = [
+    makePort("id-10", "loopMIDI Port 10"),
+    makePort("id-2", "loopMIDI Port 2"),
+    makePort("id-1", "loopMIDI Port 1"),
+    makePort("id-nk", "nanoKONTROL2"),
+    makePort("id-apc", "APC40 mkII"),
+    makePort("id-dup-10", "USB MIDI"),
+    makePort("id-dup-2", "USB MIDI"),
+  ];
+  const access = Object.assign(new EventTarget(), {
+    inputs: new Map(rawPorts.map((p) => [p.id, p])),
+  });
+  let lastPorts;
+  const service = createMidiInputs({
+    requestAccess: async () => access,
+    listenAll: true,
+    onPorts: (p) => (lastPorts = p),
+  });
+  await service.connect();
+  assert.deepEqual(
+    lastPorts.inputs.map((p) => [p.name, p.id]),
+    [
+      ["APC40 mkII", "id-apc"],
+      ["loopMIDI Port 1", "id-1"],
+      ["loopMIDI Port 2", "id-2"],
+      ["loopMIDI Port 10", "id-10"],
+      ["nanoKONTROL2", "id-nk"],
+      ["USB MIDI", "id-dup-2"],
+      ["USB MIDI", "id-dup-10"],
+    ],
+  );
+  assert.ok(
+    compareMidiInputs(
+      { id: "a", name: "MIDIIN2 (USB)" },
+      { id: "b", name: "MIDIIN10 (USB)" },
+    ) < 0,
+  );
   service.dispose();
 });
