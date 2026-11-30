@@ -22,6 +22,8 @@ test("FX delay uses active samples and colors the exact ten millisecond boundary
   assert.deepEqual(presentation.fxDelay(c, host.raw), {
     milliseconds: 10,
     text: "10ms",
+    mismatchMilliseconds: 0,
+    mismatch: "",
     high: true,
     ignored: false,
   });
@@ -30,6 +32,9 @@ test("FX delay uses active samples and colors the exact ten millisecond boundary
   c.identity.ignore_latency = true;
   assert.equal(presentation.fxDelay(c, host.raw).ignored, true);
   c.effects[0].bypass = true;
+  // Audcore keeps bypass latency by default unless latencyPolicy.keepBypassLatency is false.
+  assert.equal(presentation.fxDelay(c, host.raw).text, "0.5ms");
+  host.raw.latencyPolicy = { keepBypassLatency: false };
   assert.equal(presentation.fxDelay(c, host.raw), null);
 });
 test("mixed item insertion preserves spacers between the intended tracks", () => {

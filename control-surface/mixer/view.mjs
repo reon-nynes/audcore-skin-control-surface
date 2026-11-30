@@ -5,8 +5,8 @@ import {
   recordingGroup,
   tapMarker,
   channelShortcut,
-  fxDelay,
 } from "./presentation.mjs";
+import { createLatencyCalculator } from "./latency.mjs";
 import { windowDragHandler } from "../ui/window-drag.mjs";
 import { t } from "../ui/i18n.mjs";
 import { el, icon, iconButton, surfaceScale } from "../ui/dom.mjs";
@@ -33,6 +33,7 @@ import {
   DEFAULT_LOWER_HEIGHT,
   TOOL_ORDER,
   resolveChannelControls,
+  resolveEffectiveChannelControls,
   resolveStripVerticalLayout,
   visibleToolButtons,
   faderScaleTicks,
@@ -41,6 +42,7 @@ import {
 import { createEpochGuard } from "../host/store.mjs";
 import { effectMenuExpectation } from "../operations/history.mjs";
 import { groupsForChannel } from "../project/link-groups.mjs";
+import { operationKey } from "../operations/identity.mjs";
 export function mountMixer(
   root,
   {
@@ -54,16 +56,32 @@ export function mountMixer(
     onError = () => {},
     blocked = () => false,
     dispatchLink = () => undefined,
+    dispatchRelativeLink = (_op, _prev, requested) => ({
+      sourceValue: requested,
+      blocked: false,
+      updates: [],
+    }),
+    onContinuousWrite = () => {},
     captureDirect = (_op, run) => run(),
     onOpenLink = () => {},
     onEditSpacer = () => {},
     onOutsidePress = () => {},
     holdingClickTarget = () => false,
+    isZenMode = () => false,
     getGeneration = () => 0,
   },
 ) {
   const controls = new Map();
   let lastStructureSignature;
+  let knownSpacerContext = null;
+  let knownSpacerIds = new Set();
+  const flashingSpacerDeadlines = new Map();
+  const spacerFlashTimers = new Map();
+  const clearSpacerFlashes = () => {
+    for (const timer of spacerFlashTimers.values()) clearTimeout(timer);
+    spacerFlashTimers.clear();
+    flashingSpacerDeadlines.clear();
+  };
   let selectedChannelId = null, selectionEpoch, selectionGeneration;
   const selectTrack = (id) => {
     if (id === selectedChannelId) return;
@@ -217,8 +235,23 @@ export function mountMixer(
     gesture = false,
     liveEdit,
     activeFader,
+    activeGestureOwner = null,
+    ctrlHeld = false,
+    gestureCtrl = false,
     lastFaderTap = null,
     suppressFaderDblclickUntil = 0;
+  const peerTracked = new Map();
+  const onCtrlKey = (event) => {
+    ctrlHeld = Boolean(event.ctrlKey);
+    if (event.key === "Control") gestureCtrl = event.type === "keydown";
+  };
+  const clearCtrl = () => {
+    ctrlHeld = false;
+    gestureCtrl = false;
+  };
+  window.addEventListener("keydown", onCtrlKey, true);
+  window.addEventListener("keyup", onCtrlKey, true);
+  window.addEventListener("blur", clearCtrl);
   const safe = (action) => {
     try {
       return Promise.resolve(
@@ -229,12 +262,34 @@ export function mountMixer(
       return Promise.resolve();
     }
   };
-  const send = (op) => {
+  const send = (op, options = {}) => {
     if (blocked()) return;
-    const group = dispatchLink(op,op.kind === "channel.phase" ? "phase" : "switch");
+    const group = dispatchLink(
+      op,
+      op.kind === "channel.phase" ? "phase" : "switch",
+      undefined,
+      { bypassLink: Boolean(options.bypassLink) },
+    );
     if (group) return safe(group.run);
     takeManual(op);
     return safe(() => captureDirect(op,() => runHistoryEdit(edit => edit.operation({...op,id:"mixer"}))));
+  };
+  const queueRelativeUpdates = (updates) => {
+    if (!updates?.length || !liveEdit) return;
+    for (const u of updates) {
+      takeManual(u.op);
+      onContinuousWrite(u.op, u.previous);
+      previewContinuous(u.op, u.value);
+      liveEdit
+        .write(async (edit) => {
+          try {
+            await edit.operation(u.op);
+          } catch (error) {
+            if (edit.check?.current?.() === false) throw error;
+          }
+        }, `rel:${u.key}`)
+        ?.catch(() => {});
+    }
   };
   const blockLinkedEdit = (event, channelId, field, effectId) => {
     if (!event.ctrlKey || !hasLinkedPeer(store.getState(), channelId, field, effectId)) return false;
@@ -344,7 +399,10 @@ export function mountMixer(
       : {kind:"effect.bypass",channel:target.channel,instance:target.instance,value:bypassed};
     const direct = (value,edit) => target.replayable === false ? apply(value,edit) :
       captureDirect(operation(value),()=>apply(value,edit));
-    const route = (value,stroke) => target.replayable === false ? undefined : dispatchLink(operation(value),"switch",stroke);
+    const route = (value,stroke,bypassLink = false) =>
+      target.replayable === false || bypassLink
+        ? undefined
+        : dispatchLink(operation(value),"switch",stroke,{ bypassLink });
     bypassDots.set(node, { ...target, apply:direct, route, offline });
     node.onclick = (event) => {
       if (blocked()) return;
@@ -354,7 +412,7 @@ export function mountMixer(
         if (toggleOffline)
           safe(() => {
             const op = {kind:"effect.offline",channel:target.channel,instance:target.instance,value:!offline};
-            const group = dispatchLink(op,"switch");
+            const group = dispatchLink(op,"switch",undefined,{ bypassLink: event.ctrlKey });
             return group ? group.run() : captureDirect(op,()=>runHistoryEdit(edit=>toggleOffline(edit)));
           });
         return;
@@ -363,7 +421,7 @@ export function mountMixer(
       // Mouse clicks are handled on pointerdown/up. Keep keyboard and touch activation.
       if (!event.detail || ["touch", "pen"].includes(event.pointerType)) {
         if (!target.send && blockLinkedEdit(event, target.channel, "slots", target.instance)) return;
-        const group = route(!current);
+        const group = route(!current, undefined, event.ctrlKey);
         safe(() => group ? group.run() : runHistoryEdit(edit=>direct(!current,edit)));
       }
     };
@@ -379,6 +437,7 @@ export function mountMixer(
         dragging
       )
         return;
+      const bypassLink = Boolean(event.ctrlKey);
       const singleFx = event.ctrlKey && !target.send;
       if (singleFx && blockLinkedEdit(event, target.channel, "slots", target.instance)) return;
       event.preventDefault();
@@ -446,7 +505,7 @@ export function mountMixer(
             }));
           };
           for (const entry of seen.values()) {
-            const group = entry.route(value,stroke);
+            const group = entry.route(value,stroke,bypassLink);
             if (group) { flush(); jobs.push(group.run()); }
             else directBatch.push(entry);
           }
@@ -745,21 +804,40 @@ export function mountMixer(
       if (width > 0) row.style.setProperty("--send-level-width", `${width}px`);
     };
     syncFill(value);
-    const write = (next) => {
-      value = Math.round(Math.max(-60, Math.min(sendMaxDb, next)) * 10) / 10;
+    const write = (next, bypassLink = false) => {
+      const prev = value;
+      const requested =
+        Math.round(Math.max(-60, Math.min(sendMaxDb, next)) * 10) / 10;
+      const baseOp = {
+        kind: "send.level",
+        channel: c.id,
+        sendDiscriminator: s.discriminator,
+        sendTarget: s.targetChannelId,
+        value: requested,
+      };
+      const step =
+        s.replayable === false
+          ? { sourceValue: requested, blocked: false, updates: [] }
+          : dispatchRelativeLink(baseOp, prev, requested, {
+              bypassLink,
+              trackedValues: liveEdit ? peerTracked : null,
+            });
+      value = step.sourceValue;
       levelText.textContent = `${value.toFixed(1)} dB`;
       syncLevelWidth();
       syncFill(value);
+      if (Math.abs(value - prev) < 1e-6 && !step.updates.length) return;
       const db = value;
-      takeManual({kind:"send.level",channel:c.id,sendDiscriminator:s.discriminator,sendTarget:s.targetChannelId});
+      const op = { ...baseOp, value: db };
+      takeManual(op);
+      if (s.replayable !== false) onContinuousWrite(op, prev);
       liveEdit
         ?.write(
-          (edit) => s.replayable === false ? edit.sendValue(target,"level",db) : captureDirect({
-            kind:"send.level", channel:c.id, sendDiscriminator:s.discriminator, sendTarget:s.targetChannelId, value:db
-          },()=>edit.sendValue(target,"level",db)),
+          (edit) => s.replayable === false ? edit.sendValue(target,"level",db) : captureDirect(op,()=>edit.sendValue(target,"level",db)),
           `send:${c.id}:${s.discriminator}`,
         )
         ?.catch(() => {});
+      if (s.replayable !== false) queueRelativeUpdates(step.updates);
     };
     node.onfocus = syncLevelWidth;
     node.onpointerdown = (e) => {
@@ -768,6 +846,7 @@ export function mountMixer(
       e.stopPropagation();
       syncLevelWidth();
       dragged = false;
+      gestureCtrl = Boolean(e.ctrlKey);
       const start = e.clientX,
         initial = value,
         scale = surfaceScale(root);
@@ -776,10 +855,13 @@ export function mountMixer(
         if (!dragged && Math.abs(ev.clientX - start) < 3) return;
         if (!dragged) {
           dragged = true;
-          begin();
+          begin(undefined, node);
           node.classList.add("dragging");
         }
-        write(initial + (ev.clientX - start) / scale / 4);
+        write(
+          initial + (ev.clientX - start) / scale / 4,
+          Boolean(ev.ctrlKey || gestureCtrl || ctrlHeld),
+        );
       };
       const finish = () => {
         node.removeEventListener("pointermove", move);
@@ -787,7 +869,7 @@ export function mountMixer(
         node.removeEventListener("pointercancel", finish);
         node.removeEventListener("lostpointercapture", finish);
         node.classList.remove("dragging");
-        if (dragged) end();
+        if (dragged) end(node);
       };
       node.addEventListener("pointermove", move);
       node.addEventListener("pointerup", finish);
@@ -817,7 +899,7 @@ export function mountMixer(
           resolveChannelControls(state.raw).sendMaxDb === sendMaxDb &&
           state.channels.get(c.id)?.sends.some(send => send.discriminator === s.discriminator);
       };
-      const finish = (commit, outside = false) => {
+      const finish = (commit, outside = false, bypassLink = false) => {
         if (listeners.signal.aborted) return;
         commit = commit && entryValid();
         const parsed =
@@ -836,9 +918,9 @@ export function mountMixer(
         entryValid = undefined;
         input.replaceWith(node);
         if (commit) {
-          begin();
-          write(parsed);
-          end();
+          begin(undefined, node);
+          write(parsed, bypassLink || ctrlHeld);
+          end(node);
         } else if (!disposed) {
           // Host changes may have arrived while the input held focus.
           requestAnimationFrame(render);
@@ -849,7 +931,7 @@ export function mountMixer(
       input.onkeydown = (e) => {
         if (e.key === "Enter") {
           e.preventDefault();
-          finish(true);
+          finish(true, false, e.ctrlKey);
         }
         if (e.key === "Escape") {
           e.preventDefault();
@@ -860,7 +942,7 @@ export function mountMixer(
       document.addEventListener("pointerdown", (event) => {
         if (event.target !== input) {
           onOutsidePress(event.pointerId);
-          finish(true, true);
+          finish(true, true, event.ctrlKey);
         }
       }, { capture: true, signal: listeners.signal });
       node.replaceWith(input);
@@ -871,36 +953,48 @@ export function mountMixer(
       if (!["ArrowLeft", "ArrowRight", "ArrowDown", "ArrowUp"].includes(e.key))
         return;
       e.preventDefault();
-      begin();
+      gestureCtrl = Boolean(e.ctrlKey);
+      begin(undefined, node);
       write(
         value +
           (["ArrowLeft", "ArrowDown"].includes(e.key) ? -1 : 1) *
             (e.shiftKey ? 0.1 : 1),
+        Boolean(e.ctrlKey),
       );
     };
     node.onkeyup = (event) => {
-      if (event.key.startsWith("Arrow")) end();
+      if (event.key.startsWith("Arrow")) end(node);
     };
-    node.onblur = end;
+    node.onblur = () => end(node);
     return {
       syncLevelWidth,
       setLevel(next) {
+        if (node.classList.contains("dragging")) return;
         value = Math.round(Math.max(-60, Math.min(sendMaxDb, next)) * 10) / 10;
         levelText.textContent = `${value.toFixed(1)} dB`;
         syncFill(value);
       },
     };
   }
-  function begin(faderId) {
-    if (gesture) return;
+  function begin(faderId, owner = faderId ?? Symbol("gesture")) {
+    if (gesture) {
+      if (activeGestureOwner === owner) return;
+      end();
+    }
     gesture = true;
     activeFader = faderId;
+    activeGestureOwner = owner;
+    peerTracked.clear();
     liveEdit = beginHistoryGesture();
   }
-  function end() {
+  function end(owner) {
     if (!liveEdit) return;
+    if (owner !== undefined && owner !== activeGestureOwner) return;
     gesture = false;
+    gestureCtrl = false;
     activeFader = undefined;
+    activeGestureOwner = null;
+    peerTracked.clear();
     const group = liveEdit;
     liveEdit = undefined;
     const done = group.finish();
@@ -914,11 +1008,17 @@ export function mountMixer(
       const state = store.getState();
       if (state.ready) {
         const { faderMaxDb } = resolveChannelControls(state.raw);
-        for (const [id, { fader, gain, syncThumb }] of controls) {
+        for (const [id, { fader, gain, syncThumb, syncLastGain }] of controls) {
           const channel = state.channels.get(id);
-          if (id === activeFader || !channel) continue;
+          if (
+            id === activeFader ||
+            !channel ||
+            peerTracked.has(operationKey({ kind: "channel.gain", channel: id }))
+          )
+            continue;
           const value = Math.min(channel.gainDb, faderMaxDb);
           fader.value = String(value);
+          syncLastGain?.(value);
           syncThumb(value, faderMaxDb);
           gain.textContent = value.toFixed(1);
         }
@@ -936,7 +1036,12 @@ export function mountMixer(
       return;
     const state = store.getState(),
       p = getProject(),
-      controlsConfig = resolveChannelControls(state.raw),
+      zenMode = Boolean(isZenMode()),
+      controlsConfig = resolveEffectiveChannelControls(state.raw, {
+        zenMode,
+        controls: p.mixer?.controls,
+        zenControls: p.mixer?.zenControls,
+      }),
       showRouting = controlsConfig.effects || controlsConfig.sends,
       layout = getVerticalLayout(controlsConfig, showRouting),
       {
@@ -960,17 +1065,18 @@ export function mountMixer(
     const items = mixerItems(p, state),
       shown = items.filter((i) => i.kind === "channel").map((i) => i.channel),
       connectedSc = connectedSidechainInstances(state),
-      receivingSc = receivingSidechainInstances(state);
+      receivingSc = receivingSidechainInstances(state),
+      channelDelay = createLatencyCalculator(state.raw, state.channels);
     const structureSignature = JSON.stringify([
       state.epoch,
       getGeneration(),
       p.id,
       p.mixer,
       p.channels,
-      p.linkGroups?.map((g) => g.members),
+      p.linkGroups?.map((g) => [g.members, g.enabled !== false]),
+      zenMode,
       controlsConfig,
       layout,
-      selectedChannelId,
       t("Input"),
       [...connectedSc],
       [...receivingSc],
@@ -997,13 +1103,13 @@ export function mountMixer(
               item.channel.identity.recording_group,
               item.channel.identity.mute_shortcut,
               item.channel.identity.ignore_latency,
-              fxDelay(item.channel, state.raw),
+              channelDelay(item.channel),
               item.channel.effects.map((e) => [
                 e.instance,
                 e.name,
                 e.bypass,
                 e.offline,
-                effectLatencyMs(e, state.raw),
+                effectLatencyMs(e, state.raw, item.channel.fxBypass),
               ]),
               item.channel.sends.map((s) => [
                 s.discriminator,
@@ -1026,6 +1132,7 @@ export function mountMixer(
         if (!entry) continue;
         const clampedGain = Math.min(c.gainDb, controlsConfig.faderMaxDb);
         entry.fader.value = String(clampedGain);
+        entry.syncLastGain?.(clampedGain);
         entry.syncThumb(clampedGain, controlsConfig.faderMaxDb);
         entry.gain.textContent = clampedGain.toFixed(1);
         for (const s of c.sends) {
@@ -1038,21 +1145,70 @@ export function mountMixer(
       return;
     }
     lastStructureSignature = structureSignature;
+    const spacerContext = `${p.id}:${getGeneration()}`;
+    const currentSpacerIds = items
+      .filter((item) => item.kind === "spacer")
+      .map((item) => item.spacer.id);
+    if (knownSpacerContext !== spacerContext) {
+      knownSpacerContext = spacerContext;
+      clearSpacerFlashes();
+      knownSpacerIds = new Set(currentSpacerIds);
+    } else {
+      const now = performance.now();
+      for (const id of currentSpacerIds) {
+        if (!knownSpacerIds.has(id)) {
+          flashingSpacerDeadlines.set(id, now + 500);
+          if (spacerFlashTimers.has(id)) clearTimeout(spacerFlashTimers.get(id));
+          spacerFlashTimers.set(
+            id,
+            setTimeout(() => {
+              spacerFlashTimers.delete(id);
+              flashingSpacerDeadlines.delete(id);
+              root
+                .querySelector(`.mixer-spacer[data-spacer="${CSS.escape(id)}"]`)
+                ?.classList.remove("newly-added");
+            }, 500),
+          );
+        }
+      }
+      knownSpacerIds = new Set(currentSpacerIds);
+    }
     for (const id of rmsEnvelopes.keys()) {
       if (!state.channels.has(id)) rmsEnvelopes.delete(id);
     }
     controls.clear();
     root.replaceChildren();
+    const nowFlash = performance.now();
     for (const item of items) {
       if (item.kind === "spacer") {
+        const isFlashing =
+          (flashingSpacerDeadlines.get(item.spacer.id) ?? 0) > nowFlash;
         const gap = el("div", {
-          class: `mixer-spacer${item.alignRight ? " align-right" : ""}`,
+          class: `mixer-spacer${item.alignRight ? " align-right" : ""}${isFlashing ? " newly-added" : ""}`,
           "data-spacer": item.spacer.id,
           "data-mixer-item": `spacer:${item.spacer.id}`,
           "data-align-right": String(item.alignRight),
         });
         gap.style.width = `${item.width}px`;
         gap.style.flexBasis = `${item.width}px`;
+        const delBtn = iconButton(
+          "trash",
+          t("Delete spacer"),
+          (e) => {
+            e.stopPropagation();
+            editProject((cur) => ({
+              ...cur,
+              mixer: {
+                ...cur.mixer,
+                spacers: (cur.mixer?.spacers || []).filter(
+                  (s) => s.id !== item.spacer.id,
+                ),
+              },
+            }));
+          },
+          { class: "spacer-delete" },
+        );
+        delBtn.onpointerdown = (e) => e.stopPropagation();
         const handle = iconButton("grip", t("Configure spacer"), () => {}, {
           class: "spacer-handle",
           "aria-label": t("Move spacer"),
@@ -1064,7 +1220,7 @@ export function mountMixer(
           epoch: state.epoch,
           generation: getGeneration(),
         });
-        gap.append(handle);
+        gap.append(delBtn, handle);
         gap.oncontextmenu = (e) => {
           e.preventDefault();
           e.stopPropagation();
@@ -1135,7 +1291,7 @@ export function mountMixer(
       fx.append(fxContent, fxVirtual);
       const slots = p.channels[c.id].fxSlots,
         firstTrailingFx = slots.findLastIndex((id) => id !== null) + 1,
-        delay = fxDelay(c, state.raw),
+        delay = channelDelay(c),
         // Saved trailing gaps remain addressable when visible, but never cause overflow.
         requiredFx = firstTrailingFx + 1;
       const fxCount = Math.min(
@@ -1151,7 +1307,7 @@ export function mountMixer(
           const acceptsSc = effectAcceptsSidechain(effect, state.raw),
             scReceiving = receivingSc.has(effect.identity.instance),
             scConnected = connectedSc.has(effect.identity.instance),
-            latencyMs = !c.fxBypass ? effectLatencyMs(effect, state.raw) : 0,
+            latencyMs = effectLatencyMs(effect, state.raw, c.fxBypass),
             delayWarn = latencyMs >= 10;
           const row = el("div", {
               class: `effect-row${effect.offline ? " offline" : ""}`,
@@ -1312,21 +1468,52 @@ export function mountMixer(
           gap.append(addSlotButton(insertion("effect", i), i >= requiredFx));
           if (delay && i === firstTrailingFx) {
             delayHomeGap = gap;
-            delayNode = el(
-              "div",
-              {
-                class: `fx-delay${delay.high ? " high" : ""}`,
-                "aria-label": t(
+            const hasTotal = Boolean(delay.text);
+            const hasIgnoredTotal = delay.ignored && hasTotal;
+            const labelParts = [];
+            if (hasTotal) {
+              labelParts.push(
+                t(
                   delay.ignored
                     ? "FX delay: {delay} (compensation ignored)"
                     : "FX delay: {delay}",
                   { delay: delay.text },
                 ),
-                title: delay.ignored
-                  ? t("Delay compensation ignored")
-                  : undefined,
+              );
+            }
+            if (delay.mismatch) {
+              labelParts.push(
+                t("Uncompensated route delay mismatch: {mismatch} ms", {
+                  mismatch: delay.mismatch.slice(1),
+                }),
+              );
+            }
+            const titleParts = [];
+            if (hasIgnoredTotal) titleParts.push(t("Delay compensation ignored"));
+            if (delay.mismatch) {
+              titleParts.push(
+                t("Uncompensated route delay mismatch: {mismatch} ms", {
+                  mismatch: delay.mismatch.slice(1),
+                }),
+              );
+            }
+            delayNode = el(
+              "div",
+              {
+                class: `fx-delay${delay.high ? " high" : ""}${hasIgnoredTotal ? " ignored" : ""}${delay.mismatch ? " has-mismatch" : ""}`,
+                "aria-label": labelParts.join(", "),
+                title: titleParts.length ? titleParts.join(" · ") : undefined,
               },
-              [delay.ignored ? icon("lightning") : null, delay.text],
+              [
+                hasIgnoredTotal ? icon("lightning") : null,
+                hasTotal ? delay.text : null,
+                delay.mismatch
+                  ? el("span", {
+                      class: "fx-delay-mismatch",
+                      text: delay.mismatch,
+                    })
+                  : null,
+              ],
             );
             gap.append(delayNode);
           } else if (delay && i === firstTrailingFx + 1) {
@@ -1627,15 +1814,64 @@ export function mountMixer(
         thumb.style.setProperty("--fader-pos", fraction.toFixed(5));
       };
       syncThumb(clampedGain, controlsConfig.faderMaxDb);
-      const resetFader = () => {
-        fader.value = "0";
-        syncThumb(0, controlsConfig.faderMaxDb);
-        gain.textContent = "0.0";
-        send({ kind: "channel.gain", channel: c.id, value: 0 });
+      let lastGain = clampedGain;
+      let suppressPointerDrag = false;
+      const syncLastGain = (next) => {
+        lastGain = next;
+      };
+      const applyGain = (requestedValue, prev, bypassLink = false) => {
+        const baseOp = {
+          id: "mixer",
+          kind: "channel.gain",
+          channel: c.id,
+          value: requestedValue,
+        };
+        const step = dispatchRelativeLink(baseOp, prev, requestedValue, {
+          bypassLink,
+          trackedValues: liveEdit ? peerTracked : null,
+        });
+        const effectiveValue = step.sourceValue;
+        lastGain = effectiveValue;
+        fader.value = String(effectiveValue);
+        syncThumb(effectiveValue, controlsConfig.faderMaxDb);
+        gain.textContent = effectiveValue.toFixed(1);
+        if (Math.abs(effectiveValue - prev) < 1e-6 && !step.updates.length) {
+          return;
+        }
+        const op = { ...baseOp, value: effectiveValue };
+        takeManual(op);
+        onContinuousWrite(op, prev);
+        if (liveEdit) {
+          liveEdit
+            .write((edit) => captureDirect(op, () => edit.operation(op)), `gain:${c.id}`)
+            ?.catch(() => {});
+          queueRelativeUpdates(step.updates);
+          return;
+        }
+        for (const u of step.updates) {
+          takeManual(u.op);
+          onContinuousWrite(u.op, u.previous);
+          previewContinuous(u.op, u.value);
+        }
+        safe(() =>
+          captureDirect(op, () =>
+            runHistoryEdit(async (edit) => {
+              await edit.operation(op);
+              for (const u of step.updates) await edit.operation(u.op);
+            }),
+          ),
+        );
+      };
+      const resetFader = (bypassLink = false) => {
+        const prev = lastGain;
+        applyGain(0, prev, bypassLink);
       };
       fader.onpointerdown = (e) => {
         if (e.button !== 0) return;
         if (blockLinkedEdit(e, c.id, "gain")) return;
+        e.preventDefault();
+        fader.focus({ preventScroll: true });
+        gestureCtrl = Boolean(e.ctrlKey);
         const now = performance.now();
         if (
           lastFaderTap &&
@@ -1644,47 +1880,87 @@ export function mountMixer(
           Math.hypot(e.clientX - lastFaderTap.x, e.clientY - lastFaderTap.y) <=
             10
         ) {
-          e.preventDefault();
           e.stopPropagation();
           lastFaderTap = null;
           suppressFaderDblclickUntil = now + 500;
-          resetFader();
+          suppressPointerDrag = true;
+          resetFader(e.ctrlKey);
           return;
         }
+        suppressPointerDrag = false;
         lastFaderTap = {
           channel: c.id,
           time: now,
           x: e.clientX,
           y: e.clientY,
         };
-        begin(c.id);
+        const pointerId = e.pointerId;
+        const startY = e.clientY;
+        const startValue = Number(fader.value);
+        let dragStarted = false;
+        fader.setPointerCapture(pointerId);
+        const onMove = (ev) => {
+          if (ev.pointerId !== pointerId) return;
+          const dy = startY - ev.clientY;
+          if (!dragStarted) {
+            if (Math.abs(dy) < 3) return;
+            dragStarted = true;
+            lastFaderTap = null;
+            lastGain = startValue;
+            begin(c.id, fader);
+          }
+          const maxDb = controlsConfig.faderMaxDb;
+          const span = maxDb + 60;
+          const travelPx = Math.max(1, thumbTrack.getBoundingClientRect().height);
+          const raw = startValue + (dy / travelPx) * span;
+          const clamped = Math.max(-60, Math.min(maxDb, raw));
+          const snapped = Math.round(clamped * 10) / 10;
+          applyGain(snapped, lastGain, gestureCtrl || ctrlHeld);
+        };
+        const onFinish = (ev) => {
+          if (ev?.pointerId !== undefined && ev.pointerId !== pointerId) return;
+          fader.removeEventListener("pointermove", onMove);
+          fader.removeEventListener("pointerup", onFinish);
+          fader.removeEventListener("pointercancel", onFinish);
+          fader.removeEventListener("lostpointercapture", onFinish);
+          if (fader.hasPointerCapture(pointerId))
+            fader.releasePointerCapture(pointerId);
+          suppressPointerDrag = false;
+          if (dragStarted) end(fader);
+        };
+        fader.addEventListener("pointermove", onMove);
+        fader.addEventListener("pointerup", onFinish);
+        fader.addEventListener("pointercancel", onFinish);
+        fader.addEventListener("lostpointercapture", onFinish);
       };
-      fader.onpointerup = end;
-      fader.onpointercancel = end;
-      fader.onlostpointercapture = end;
-      fader.onblur = end;
+      fader.onblur = () => {
+        suppressPointerDrag = false;
+        end(fader);
+      };
       fader.onkeydown = (e) => {
-        if (/^(Arrow|Home|End|Page)/.test(e.key) && !blockLinkedEdit(e, c.id, "gain")) begin(c.id);
+        if (/^(Arrow|Home|End|Page)/.test(e.key) && !blockLinkedEdit(e, c.id, "gain")) {
+          gestureCtrl = Boolean(e.ctrlKey);
+          lastGain = Number(fader.value);
+          begin(c.id, fader);
+        }
       };
       fader.onkeyup = (e) => {
-        if (/^(Arrow|Home|End|Page)/.test(e.key)) end();
+        if (/^(Arrow|Home|End|Page)/.test(e.key)) end(fader);
       };
       fader.oninput = () => {
+        if (suppressPointerDrag) {
+          fader.value = String(lastGain);
+          syncThumb(lastGain, controlsConfig.faderMaxDb);
+          return;
+        }
         const value = Number(fader.value);
-        syncThumb(value, controlsConfig.faderMaxDb);
-        gain.textContent = value.toFixed(1);
-        const op = { id: "mixer", kind: "channel.gain", channel: c.id, value };
-        takeManual(op);
-        if (liveEdit)
-          liveEdit
-            .write((edit) => captureDirect(op,()=>edit.operation(op)), `gain:${c.id}`)
-            ?.catch(() => {});
-        else send(op);
+        const prev = lastGain;
+        applyGain(value, prev, gestureCtrl || ctrlHeld);
       };
       fader.ondblclick = (e) => {
         if (performance.now() < suppressFaderDblclickUntil) return;
         if (blockLinkedEdit(e, c.id, "gain")) return;
-        resetFader();
+        resetFader(e.ctrlKey);
       };
       const marks = el("div", { class: "fader-marks" });
       const stereo = c.identity.channel_mode !== 1; // 1 is the native mono input mode.
@@ -1750,11 +2026,14 @@ export function mountMixer(
             "fx",
             t("{name} FX bypass", { name: c.name }),
             (e) => !blockLinkedEdit(e, c.id, "fx") &&
-              send({
-                kind: "channel.fxBypass",
-                channel: c.id,
-                value: !c.fxBypass,
-              }),
+              send(
+                {
+                  kind: "channel.fxBypass",
+                  channel: c.id,
+                  value: !c.fxBypass,
+                },
+                { bypassLink: e.ctrlKey },
+              ),
             {
               class: `icon-button fx-bypass-button${!c.fxBypass ? " active" : ""}`,
               "data-midi-kind":"channel.fxBypass",
@@ -1770,7 +2049,10 @@ export function mountMixer(
             "solo",
             t("{name} solo", { name: c.name }),
             (e) => !blockLinkedEdit(e, c.id, "solo") &&
-              send({ kind: "channel.solo", channel: c.id, value: !c.solo }),
+              send(
+                { kind: "channel.solo", channel: c.id, value: !c.solo },
+                { bypassLink: e.ctrlKey },
+              ),
             {
               class: `icon-button solo-button${c.solo ? " active" : ""}${c.soloSafe ? " solo-safe" : ""}`,
               "data-midi-kind":"channel.solo",
@@ -1791,12 +2073,15 @@ export function mountMixer(
           iconButton(
             "polarity",
             t("{name} phase invert", { name: c.name }),
-            () =>
-              send({
-                kind: "channel.phase",
-                channel: c.id,
-                value: inverted ? 0 : 180,
-              }),
+            (e) =>
+              send(
+                {
+                  kind: "channel.phase",
+                  channel: c.id,
+                  value: inverted ? 0 : 180,
+                },
+                { bypassLink: e.ctrlKey },
+              ),
             {
               class: `icon-button phase-button${inverted ? " active" : ""}`,
               "data-midi-kind":"channel.phase",
@@ -1805,42 +2090,47 @@ export function mountMixer(
           ),
         );
       }
-      const channelLinks = groupsForChannel(p, c.id);
-      const link = iconButton(
-        "link",
-        t("{name} link", { name: c.name }),
-        () => onOpenLink(c.id),
-        {
-          class: `icon-button channel-link${channelLinks.length ? " linked" : ""}`,
-          onContextmenu: (e) => {
-            e.preventDefault();
-            e.stopPropagation();
-            onOpenLink(c.id);
+      if (controlsConfig.link) {
+        const channelLinks = groupsForChannel(p, c.id);
+        const hasActiveLink = channelLinks.some((g) => g.enabled !== false);
+        const link = iconButton(
+          "link",
+          t("{name} link", { name: c.name }),
+          () => onOpenLink(c.id),
+          {
+            class: `icon-button channel-link${hasActiveLink ? " linked" : ""}`,
+            onContextmenu: (e) => {
+              e.preventDefault();
+              e.stopPropagation();
+              onOpenLink(c.id);
+            },
           },
-        },
-      );
-      toolMap.set("link", link);
-      const shortcut = iconButton(
-        "keyboard",
-        t("{name} shortcut", { name: c.name }),
-        (e) => menu("Shortcut", c, e.currentTarget),
-        { class: "icon-button channel-shortcut" },
-      );
-      const binding = channelShortcut(c);
-      if (binding) {
-        shortcut.classList.add("bound");
-        shortcut.title = `${t("{name} shortcut", { name: c.name })}: ${binding.raw}`;
-        shortcut.replaceChildren(
-          ...(binding.modifiers
-            ? [el("span", { class: "shortcut-mods", text: binding.modifiers })]
-            : []),
-          el("span", {
-            class: `shortcut-key${binding.key.length > 2 ? " long" : ""}`,
-            text: binding.key,
-          }),
         );
+        toolMap.set("link", link);
       }
-      toolMap.set("shortcut", shortcut);
+      if (controlsConfig.shortcut) {
+        const shortcut = iconButton(
+          "keyboard",
+          t("{name} shortcut", { name: c.name }),
+          (e) => menu("Shortcut", c, e.currentTarget),
+          { class: "icon-button channel-shortcut" },
+        );
+        const binding = channelShortcut(c);
+        if (binding) {
+          shortcut.classList.add("bound");
+          shortcut.title = `${t("{name} shortcut", { name: c.name })}: ${binding.raw}`;
+          shortcut.replaceChildren(
+            ...(binding.modifiers
+              ? [el("span", { class: "shortcut-mods", text: binding.modifiers })]
+              : []),
+            el("span", {
+              class: `shortcut-key${binding.key.length > 2 ? " long" : ""}`,
+              text: binding.key,
+            }),
+          );
+        }
+        toolMap.set("shortcut", shortcut);
+      }
       if (controlsConfig.recording) {
         const recGroup = recordingGroup(c);
         const record = el(
@@ -1892,7 +2182,10 @@ export function mountMixer(
           c.muted ? "mute" : "volume",
           t("{name} mute", { name: c.name }),
           (e) => !blockLinkedEdit(e, c.id, "mute") &&
-            send({ kind: "channel.mute", channel: c.id, value: !c.muted }),
+            send(
+              { kind: "channel.mute", channel: c.id, value: !c.muted },
+              { bypassLink: e.ctrlKey },
+            ),
           {
             class: `mute-button${c.muted ? " muted" : ""}`,
             "data-midi-kind":"channel.mute",
@@ -1928,6 +2221,7 @@ export function mountMixer(
       controls.set(c.id, {
         fader,
         syncThumb,
+        syncLastGain,
         gain,
         lanes,
         clip,
@@ -2000,6 +2294,7 @@ export function mountMixer(
     if (ref.kind === "channel.gain" && activeFader !== ref.channel) {
       const clamped = Math.max(-60, Math.min(cfg.faderMaxDb, value));
       entry.fader.value = String(clamped);
+      entry.syncLastGain?.(clamped);
       entry.syncThumb(clamped, cfg.faderMaxDb);
       entry.gain.textContent = clamped.toFixed(1);
     } else if (ref.kind === "send.level") {
@@ -2029,6 +2324,7 @@ export function mountMixer(
     dispose() {
       disposed = true;
       lastStructureSignature = undefined;
+      clearSpacerFlashes();
       cancelSendEntry?.();
       epochGuard.dispose();
       sizeObserver.disconnect();
@@ -2039,6 +2335,9 @@ export function mountMixer(
       hide();
       root.removeEventListener("pointerdown", selectFromPointer, true);
       root.removeEventListener("wheel", routeWheel);
+      window.removeEventListener("keydown", onCtrlKey, true);
+      window.removeEventListener("keyup", onCtrlKey, true);
+      window.removeEventListener("blur", clearCtrl);
       window.removeEventListener("pagehide", hide);
       root.replaceChildren();
     },

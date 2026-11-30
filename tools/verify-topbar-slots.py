@@ -21,7 +21,7 @@ with sync_playwright() as p:
  def toolbar(page,frame):
   fixture(page);frame()
   bar=page.locator('#toolbar').bounding_box();work=page.locator('#workspace').bounding_box();assert bar['width']>1000 and bar['height']<65 and work['y']>=bar['y']+bar['height']-.5
-  labels=['Audcore menu','New project','Open project','Save project','Undo','Redo','Control surface','Tracks'];xs=[page.get_by_role('button',name=s,exact=True).bounding_box()['x'] for s in labels];assert xs==sorted(xs)
+  labels=['Audcore menu','New project','Open project','Save project','Undo','Redo','Pause','Temporarily disable all links','Tracks','Add channel','Add spacer','MIDI','Control surface'];xs=[page.get_by_role('button',name=s,exact=True).bounding_box()['x'] for s in labels];assert xs==sorted(xs)
   assert page.locator('#toolbar .sample-rate').count()==0
   assert page.locator('#shortcut-help .sample-rate').bounding_box()['x']>800
   assert page.locator('.surface-key').count()==3

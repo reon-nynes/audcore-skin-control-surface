@@ -1,6 +1,10 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import {
+  choosePanelHeaderLayout,
+  createDragPageTurner,
+  DRAG_PAGE_DEBOUNCE_DELAY_MS,
+  DRAG_PAGE_INITIAL_DELAY_MS,
   packButtons,
   fitPanel,
   snapButtonSpan,
@@ -273,4 +277,240 @@ test("fitGrid auto-resizes cellHeight to fill configured rows across availableHe
   });
   assert.equal(empty.cellHeight, 100);
   assert.equal(empty.overflow, false);
+});
+
+test("createDragPageTurner enforces 200ms initial delay and 600ms debounce delay", () => {
+  assert.equal(DRAG_PAGE_INITIAL_DELAY_MS, 200);
+  assert.equal(DRAG_PAGE_DEBOUNCE_DELAY_MS, 600);
+
+  let now = 0;
+  let nextId = 1;
+  const timers = new Map();
+  const switches = [];
+  let pageIndex = 0;
+
+  const turner = createDragPageTurner({
+    now: () => now,
+    setTimer: (fn, ms) => {
+      const id = nextId++;
+      timers.set(id, { fn, due: now + ms });
+      return id;
+    },
+    clearTimer: (id) => timers.delete(id),
+    canContinue: (step) => (step === "next" ? pageIndex < 2 : pageIndex > 0),
+    onSwitch: (step) => {
+      if (step === "next" && pageIndex < 2) {
+        pageIndex++;
+        switches.push([step, now, pageIndex]);
+        return true;
+      }
+      if (step === "prev" && pageIndex > 0) {
+        pageIndex--;
+        switches.push([step, now, pageIndex]);
+        return true;
+      }
+      return false;
+    },
+  });
+
+  const advance = (ms) => {
+    const target = now + ms;
+    while (true) {
+      let earliest = null;
+      for (const [id, entry] of timers) {
+        if (entry.due <= target && (!earliest || entry.due < earliest.due)) {
+          earliest = { id, ...entry };
+        }
+      }
+      if (!earliest) break;
+      now = earliest.due;
+      timers.delete(earliest.id);
+      earliest.fn();
+    }
+    now = target;
+  };
+
+  // Hovering < 200ms and leaving does not switch
+  turner.hover("next");
+  advance(150);
+  turner.hover(null);
+  advance(500);
+  assert.deepEqual(switches, []);
+
+  // Hovering >= 200ms triggers first switch, then repeats every 600ms while held
+  turner.hover("next");
+  advance(199);
+  assert.equal(switches.length, 0);
+  advance(1);
+  assert.deepEqual(switches, [["next", 850, 1]]);
+  // Not before 600ms debounce
+  advance(599);
+  assert.equal(switches.length, 1);
+  advance(1);
+  assert.deepEqual(switches, [
+    ["next", 850, 1],
+    ["next", 1450, 2],
+  ]);
+  // Stops repeating when canContinue returns false
+  advance(1000);
+  assert.equal(switches.length, 2);
+
+  // Moving off and back on within 600ms of last switch enforces 600ms debounce
+  turner.hover(null);
+  advance(100);
+  turner.hover("prev");
+  advance(200); // fresh since > 600ms elapsed from 1450 -> switches immediately at 200ms!
+  assert.equal(switches.length, 3);
+  const lastAt = switches[2][1];
+  turner.hover(null);
+  advance(100); // only 100ms since last switch
+  turner.hover("prev");
+  advance(499); // total 599ms since last switch -> must NOT switch yet
+  assert.equal(switches.length, 3);
+  advance(1); // total 600ms since last switch -> switches now!
+  assert.equal(switches.length, 4);
+  assert.equal(switches[3][1] - lastAt, 600);
+
+  turner.stop();
+  assert.equal(timers.size, 0);
+});
+
+test("choosePanelHeaderLayout selects single-centered, single-flow, two-row-top-dims, two-row-bottom-dims, and compact tiers", () => {
+  // Edit mode: leftBase=169, dims=106 -> fullLeft=279; right=140; pager=150 (with delete slot reserved)
+  // 1. single-centered: 2*279 + 150 + 16 = 724
+  assert.equal(
+    choosePanelHeaderLayout({
+      availableWidth: 724,
+      leftBaseWidth: 169,
+      dimsWidth: 106,
+      pagerWidth: 150,
+      rightWidth: 140,
+      editWidth: 36,
+      gap: 8,
+      spacerWidth: 20,
+    }),
+    "single-centered",
+  );
+  // 2. single-flow: 279 + 20 + 150 + 8 + 140 = 597
+  assert.equal(
+    choosePanelHeaderLayout({
+      availableWidth: 723,
+      leftBaseWidth: 169,
+      dimsWidth: 106,
+      pagerWidth: 150,
+      rightWidth: 140,
+      editWidth: 36,
+      gap: 8,
+      spacerWidth: 20,
+    }),
+    "single-flow",
+  );
+  // 3. two-row-top-dims (keeps cols x rows on Row 1, pager centered on Row 2): 279 + 8 + 140 = 427
+  assert.equal(
+    choosePanelHeaderLayout({
+      availableWidth: 596,
+      leftBaseWidth: 169,
+      dimsWidth: 106,
+      pagerWidth: 150,
+      rightWidth: 140,
+      editWidth: 36,
+      gap: 8,
+      spacerWidth: 20,
+    }),
+    "two-row-top-dims",
+  );
+  assert.equal(
+    choosePanelHeaderLayout({
+      availableWidth: 427,
+      leftBaseWidth: 169,
+      dimsWidth: 106,
+      pagerWidth: 150,
+      rightWidth: 140,
+      editWidth: 36,
+      gap: 8,
+      spacerWidth: 20,
+    }),
+    "two-row-top-dims",
+  );
+  // 4. two-row-bottom-dims (drops cols x rows to Row 2): Row 1 needs 169+8+140=317, Row 2 needs 150+8+106=264
+  assert.equal(
+    choosePanelHeaderLayout({
+      availableWidth: 426,
+      leftBaseWidth: 169,
+      dimsWidth: 106,
+      pagerWidth: 150,
+      rightWidth: 140,
+      editWidth: 36,
+      gap: 8,
+      spacerWidth: 20,
+    }),
+    "two-row-bottom-dims",
+  );
+  assert.equal(
+    choosePanelHeaderLayout({
+      availableWidth: 317,
+      leftBaseWidth: 169,
+      dimsWidth: 106,
+      pagerWidth: 150,
+      rightWidth: 140,
+      editWidth: 36,
+      gap: 8,
+      spacerWidth: 20,
+    }),
+    "two-row-bottom-dims",
+  );
+  // 5a. two-row-compact-mode: Row 1 needs (44+4+36)+8+140=232, Row 2 needs 264 -> fits at 264..316
+  assert.equal(
+    choosePanelHeaderLayout({
+      availableWidth: 316,
+      leftBaseWidth: 169,
+      dimsWidth: 106,
+      pagerWidth: 150,
+      rightWidth: 140,
+      editWidth: 36,
+      gap: 8,
+      spacerWidth: 20,
+    }),
+    "two-row-compact-mode",
+  );
+  assert.equal(
+    choosePanelHeaderLayout({
+      availableWidth: 264,
+      leftBaseWidth: 169,
+      dimsWidth: 106,
+      pagerWidth: 150,
+      rightWidth: 140,
+      editWidth: 36,
+      gap: 8,
+      spacerWidth: 20,
+    }),
+    "two-row-compact-mode",
+  );
+  // 5b. two-row-compact-menu: extreme narrow (< 264 in edit mode, down to 120px)
+  assert.equal(
+    choosePanelHeaderLayout({
+      availableWidth: 263,
+      leftBaseWidth: 169,
+      dimsWidth: 106,
+      pagerWidth: 150,
+      rightWidth: 140,
+      editWidth: 36,
+      gap: 8,
+      spacerWidth: 20,
+    }),
+    "two-row-compact-menu",
+  );
+  assert.equal(
+    choosePanelHeaderLayout({
+      availableWidth: 120,
+      leftBaseWidth: 169,
+      dimsWidth: 106,
+      pagerWidth: 150,
+      rightWidth: 140,
+      editWidth: 36,
+      gap: 8,
+      spacerWidth: 20,
+    }),
+    "two-row-compact-menu",
+  );
 });

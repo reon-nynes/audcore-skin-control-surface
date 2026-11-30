@@ -11,6 +11,8 @@ import { el, icon, iconButton, surfaceScale } from "../ui/dom.mjs";
 import { createDropdown, hasOpenDropdown } from "../ui/dropdown.mjs";
 import { bringFloatingToFront } from "../editor/view.mjs";
 import {
+  choosePanelHeaderLayout,
+  createDragPageTurner,
   packButtons,
   fitPanel,
   minGridBounds,
@@ -47,6 +49,7 @@ export function mountPanel(
     onError = () => {},
     isEditing = () => false,
     setEditing = () => {},
+    isZenMode = () => false,
     getMode = () => getProject().panel.mode,
     getGeneration = () => 0,
   },
@@ -54,6 +57,28 @@ export function mountPanel(
   let body,
     canvas,
     grid,
+    headerEl,
+    headerControlsEl,
+    headerSpacerEl,
+    headerRightEl,
+    navigationEl,
+    pagerEl,
+    pagerLabelEl,
+    pagerLabelFull = "",
+    pagerLabelCompact = "",
+    dimsEl,
+    modeGroupEl,
+    compactModeBtnEl,
+    compactMenuBtnEl,
+    editBtnEl,
+    recoveryBtnEl,
+    gridToggleBtnEl,
+    scaleSelectEl,
+    closeBtnEl,
+    measuredWidths = null,
+    headerLayout = null,
+    compactPopoverKind = null,
+    compactPopoverAnchor = null,
     gesture,
     frame,
     disposed = false,
@@ -61,9 +86,71 @@ export function mountPanel(
     lastMode,
     gap = 6,
     cellWidth = 80,
-    cellHeight = 88;
+    cellHeight = 88,
+    suppressClickUntil = 0;
   const keyNodes = new Map();
   const area = root.parentElement;
+  const appRoot = document.querySelector("#app") || document.body;
+  const compactPopover = el("div", {
+    class: "panel-compact-popover",
+    role: "dialog",
+    hidden: true,
+  });
+  appRoot.append(compactPopover);
+  const closeCompactPopover = () => {
+    if (!compactPopoverKind && compactPopover.hidden) return;
+    compactPopoverAnchor?.setAttribute("aria-expanded", "false");
+    compactPopoverAnchor?.classList.remove("is-open");
+    compactPopoverKind = null;
+    compactPopoverAnchor = null;
+    compactPopover.hidden = true;
+    compactPopover.replaceChildren();
+  };
+  const positionCompactPopover = () => {
+    if (compactPopover.hidden || !compactPopoverAnchor?.isConnected) return;
+    const appRect = appRoot.getBoundingClientRect();
+    const scale = appRect.width / (appRoot.offsetWidth || 1) || 1;
+    const tRect = compactPopoverAnchor.getBoundingClientRect();
+    const left = (tRect.left - appRect.left) / scale;
+    const bottom = (tRect.bottom - appRect.top) / scale;
+    const viewW = appRoot.clientWidth;
+    const viewH = appRoot.clientHeight;
+    const margin = 8;
+    const popW = compactPopover.offsetWidth;
+    const popH = compactPopover.offsetHeight;
+    compactPopover.style.left = `${Math.round(Math.max(margin, Math.min(viewW - popW - margin, left)))}px`;
+    compactPopover.style.top = `${Math.round(Math.max(margin, Math.min(viewH - popH - margin, bottom + 4)))}px`;
+  };
+  const onDocPointerDown = (event) => {
+    if (!compactPopoverKind) return;
+    if (
+      compactPopover.contains(event.target) ||
+      event.target.closest?.(".ui-dropdown-menu") ||
+      compactPopoverAnchor?.contains(event.target)
+    )
+      return;
+    closeCompactPopover();
+  };
+  const onDocKeyDown = (event) => {
+    if (
+      event.key === "Escape" &&
+      compactPopoverKind &&
+      !hasOpenDropdown(compactPopover)
+    ) {
+      const anchor = compactPopoverAnchor;
+      closeCompactPopover();
+      anchor?.focus();
+    }
+  };
+  document.addEventListener("pointerdown", onDocPointerDown, true);
+  document.addEventListener("keydown", onDocKeyDown);
+  const swallowDragClick = (event) => {
+    if (performance.now() < suppressClickUntil) {
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+  };
+  root.addEventListener("click", swallowDragClick, true);
   const bringPanelFront = () => {
     const mode = getMode();
     if (mode === "fullscreen" || mode === "floating") bringFloatingToFront(root);
@@ -101,9 +188,155 @@ export function mountPanel(
     gesture = { kind, pageId };
     if (kind === "button" || kind === "tile") grid?.classList.add("dragging");
     const initialCell = { cellWidth, cellHeight };
-    const target = e.currentTarget;
+    const isTile = kind === "tile";
+    const target = isTile ? root : e.currentTarget;
     target.setPointerCapture(e.pointerId);
-    let result, rejected;
+    let result,
+      rejected,
+      currentPageId = pageId,
+      workingProject = isTile ? structuredClone(p) : p,
+      dragged = false,
+      switchedPages = false;
+    const createdPageIds = new Set();
+    const draggedButton = isTile
+      ? p.buttons.find((b) => b.id === button.id) || button
+      : button;
+    let tileGhost = null;
+    if (isTile) {
+      const ghostParts = [];
+      if (draggedButton.emojiId && buttonIcons[draggedButton.emojiId]) {
+        ghostParts.push(
+          el("span", {
+            text: buttonIcons[draggedButton.emojiId],
+            "aria-hidden": "true",
+          }),
+        );
+      }
+      ghostParts.push(
+        el("span", { text: draggedButton.text || t("Button") }),
+      );
+      tileGhost = el(
+        "div",
+        { class: "tile-drag-ghost", hidden: true, "aria-hidden": "true" },
+        ghostParts,
+      );
+      document.body.append(tileGhost);
+    }
+    const projectWithoutButton = () => ({
+      ...workingProject,
+      buttons: workingProject.buttons.filter((b) => b.id !== button.id),
+    });
+    const projectWithButtonOn = (targetPageId, cellOverride = null) => ({
+      ...workingProject,
+      buttons: workingProject.buttons.map((b) =>
+        b.id === button.id
+          ? { ...b, pageId: targetPageId, ...(cellOverride || {}) }
+          : b,
+      ),
+    });
+    const applyHoverHighlight = (step) => {
+      root
+        .querySelector('[data-page-step="prev"]')
+        ?.classList.toggle("drag-hover", step === "prev");
+      root
+        .querySelector('[data-page-step="next"]')
+        ?.classList.toggle("drag-hover", step === "next");
+    };
+    const canStep = (step) => {
+      const idx = workingProject.pages.findIndex(
+        (item) => item.id === currentPageId,
+      );
+      if (idx < 0) return false;
+      if (step === "prev") return idx > 0;
+      if (step === "next") {
+        if (workingProject.pages[idx + 1]) return true;
+        return isEditing() && !createdPageIds.has(currentPageId);
+      }
+      return false;
+    };
+    const hitPageStep = (clientX, clientY) => {
+      for (const step of ["prev", "next"]) {
+        const btn = root.querySelector(`[data-page-step="${step}"]`);
+        if (!btn || btn.disabled || !canStep(step)) continue;
+        const r = btn.getBoundingClientRect();
+        if (
+          clientX >= r.left &&
+          clientX <= r.right &&
+          clientY >= r.top &&
+          clientY <= r.bottom
+        )
+          return step;
+      }
+      return null;
+    };
+    const placeFallbackOnPage = (targetPageId) => {
+      if (targetPageId === pageId) {
+        result = workingProject;
+        rejected = undefined;
+        return;
+      }
+      const cell = firstFreeCell(
+        projectWithoutButton(),
+        targetPageId,
+        draggedButton,
+      );
+      if (cell) {
+        result = projectWithButtonOn(targetPageId, cell);
+        rejected = undefined;
+      } else {
+        result = undefined;
+        rejected = Error(
+          t("No room on page {name}", {
+            name:
+              workingProject.pages.find((pg) => pg.id === targetPageId)?.name ??
+              "",
+          }),
+        );
+      }
+    };
+    const switchDragPage = (step) => {
+      const idx = workingProject.pages.findIndex(
+        (item) => item.id === currentPageId,
+      );
+      if (idx < 0) return false;
+      let nextPageId;
+      if (step === "prev") {
+        if (idx <= 0) return false;
+        nextPageId = workingProject.pages[idx - 1].id;
+      } else if (step === "next") {
+        if (workingProject.pages[idx + 1]) {
+          nextPageId = workingProject.pages[idx + 1].id;
+        } else if (canStep("next")) {
+          const added = addPage(workingProject, workingProject.pages[idx]);
+          const newPage = added.pages.at(-1);
+          workingProject = added;
+          createdPageIds.add(newPage.id);
+          nextPageId = newPage.id;
+        } else {
+          return false;
+        }
+      } else {
+        return false;
+      }
+      currentPageId = nextPageId;
+      switchedPages = true;
+      gesture.pageId = currentPageId;
+      placeFallbackOnPage(currentPageId);
+      render({
+        project: result ?? projectWithoutButton(),
+        pageId: currentPageId,
+        draggingTileId: button.id,
+      });
+      grid?.classList.add("dragging");
+      applyHoverHighlight(canStep(step) ? step : null);
+      return true;
+    };
+    const pageTurner = isTile
+      ? createDragPageTurner({
+          onSwitch: switchDragPage,
+          canContinue: canStep,
+        })
+      : null;
     const preview = (patch) => {
       try {
         result = placeButton(p, button.id, patch);
@@ -114,6 +347,14 @@ export function mountPanel(
       }
       layoutGrid((result ?? p).buttons.filter((b) => b.pageId === pageId));
     };
+    const onDragKeyDown = (event) => {
+      if (event.key === "Escape") {
+        event.preventDefault();
+        event.stopPropagation();
+        end({ type: "pointercancel" });
+      }
+    };
+    if (isTile) window.addEventListener("keydown", onDragKeyDown, true);
     const moving = (ev) => {
       const dx = (ev.clientX - start.x) / pointerScale,
         dy = (ev.clientY - start.y) / pointerScale;
@@ -232,29 +473,108 @@ export function mountPanel(
         }
       }
       if (kind === "tile") {
-        if (Math.hypot(dx, dy) < 4 && !result) return;
-        preview({
-          column: Math.max(
+        if (!dragged && Math.hypot(dx, dy) < 4) return;
+        if (!dragged) {
+          dragged = true;
+          keyNodes.get(button.id)?.classList.add("is-dragging");
+        }
+        const hoveredStep = hitPageStep(ev.clientX, ev.clientY);
+        applyHoverHighlight(hoveredStep);
+        pageTurner?.hover(hoveredStep);
+        const bodyRect = body?.getBoundingClientRect();
+        const overBody =
+          bodyRect &&
+          ev.clientX >= bodyRect.left &&
+          ev.clientX <= bodyRect.right &&
+          ev.clientY >= bodyRect.top &&
+          ev.clientY <= bodyRect.bottom;
+        if (tileGhost) {
+          tileGhost.style.left = `${ev.clientX + 12}px`;
+          tileGhost.style.top = `${ev.clientY + 12}px`;
+          tileGhost.hidden = Boolean(overBody && !hoveredStep && !rejected);
+        }
+        if (hoveredStep) return;
+        if (!switchedPages && currentPageId === pageId) {
+          preview({
+            column: Math.max(
+              0,
+              Math.min(
+                dims.columns - button.columnSpan,
+                button.column + Math.round(dx / (initialCell.cellWidth + gap)),
+              ),
+            ),
+            row: Math.max(
+              0,
+              Math.min(
+                4095,
+                button.row +
+                  Math.round(
+                    (dy + body.scrollTop - button.scrollTop) /
+                      (initialCell.cellHeight + gap),
+                  ),
+              ),
+            ),
+          });
+        } else if (overBody && grid) {
+          const curDims = pageDimensions(workingProject, currentPageId);
+          const gRect = grid.getBoundingClientRect();
+          const scale = surfaceScale(root);
+          const pad = parseFloat(grid.style.padding) || 0;
+          const relX = (ev.clientX - gRect.left) / scale - pad;
+          const relY = (ev.clientY - gRect.top) / scale - pad;
+          const col = Math.max(
             0,
             Math.min(
-              dims.columns - button.columnSpan,
-              button.column + Math.round(dx / (initialCell.cellWidth + gap)),
+              curDims.columns - draggedButton.columnSpan,
+              Math.round(
+                relX / Math.max(1, cellWidth + gap) -
+                  draggedButton.columnSpan / 2,
+              ),
             ),
-          ),
-          row: Math.max(
+          );
+          const row = Math.max(
             0,
             Math.min(
-              4095,
-              button.row +
-                Math.round(
-                  (dy + body.scrollTop - button.scrollTop) /
-                    (initialCell.cellHeight + gap),
-                ),
+              curDims.rows - draggedButton.rowSpan,
+              Math.round(
+                relY / Math.max(1, cellHeight + gap) -
+                  draggedButton.rowSpan / 2,
+              ),
             ),
-          ),
-        });
+          );
+          try {
+            const candidate = placeButton(
+              projectWithButtonOn(currentPageId),
+              button.id,
+              { column: col, row },
+            );
+            result = candidate;
+            rejected = undefined;
+            if (!keyNodes.has(button.id)) {
+              render({
+                project: result,
+                pageId: currentPageId,
+                draggingTileId: button.id,
+              });
+              grid?.classList.add("dragging");
+            } else {
+              layoutGrid(
+                result.buttons.filter((b) => b.pageId === currentPageId),
+                result,
+                currentPageId,
+              );
+            }
+            if (tileGhost) tileGhost.hidden = true;
+          } catch (error) {
+            rejected = error;
+            if (tileGhost) tileGhost.hidden = false;
+          }
+        }
       }
-      if (kind !== "button" && kind !== "tile") layoutGrid();
+      if (kind !== "button" && kind !== "tile") {
+        syncHeaderLayout();
+        layoutGrid();
+      }
       if (kind === "move" || kind === "panel") onGeometryChange();
     };
     const end = (event) => {
@@ -262,14 +582,20 @@ export function mountPanel(
       target.removeEventListener("pointerup", end);
       target.removeEventListener("pointercancel", end);
       target.removeEventListener("lostpointercapture", end);
+      if (isTile) window.removeEventListener("keydown", onDragKeyDown, true);
+      pageTurner?.stop();
+      applyHoverHighlight(null);
+      tileGhost?.remove();
       gesture = undefined;
       grid?.classList.remove("dragging");
       rendered = undefined;
       if (target.hasPointerCapture(e.pointerId))
         target.releasePointerCapture(e.pointerId);
-      if (event.type === "pointerup" && rejected) onError(rejected);
+      if (isTile && dragged) suppressClickUntil = performance.now() + 250;
+      if (event.type === "pointerup" && rejected && !result) onError(rejected);
       if (
         kind === "tile" &&
+        !dragged &&
         !result &&
         !rejected &&
         pageId === getPage().id &&
@@ -281,31 +607,49 @@ export function mountPanel(
       if (
         result &&
         event.type === "pointerup" &&
-        pageId === getPage().id &&
+        (isTile || pageId === getPage().id) &&
         generation === getGeneration() &&
         p.id === getProject().id
       ) {
         if (kind === "button" || kind === "tile") {
+          const targetPageId = isTile ? currentPageId : pageId;
+          const createdPage =
+            isTile && createdPageIds.has(targetPageId)
+              ? workingProject.pages.find((pg) => pg.id === targetPageId)
+              : null;
           const positions = new Map(
             result.buttons
-              .filter((b) => b.pageId === pageId)
+              .filter((b) => b.pageId === targetPageId)
               .map((b) => [b.id, b]),
           );
-          editProject((cur) => ({
-            ...cur,
-            buttons: cur.buttons.map((b) => {
-              const place = positions.get(b.id);
-              return place && b.pageId === pageId
-                ? {
+          editProject((cur) => {
+            const pages =
+              createdPage && !cur.pages.some((pg) => pg.id === createdPage.id)
+                ? [...cur.pages, createdPage]
+                : cur.pages;
+            return {
+              ...cur,
+              pages,
+              buttons: cur.buttons.map((b) => {
+                const place = positions.get(b.id);
+                if (!place) return b;
+                if (b.id === button.id || b.pageId === targetPageId) {
+                  return {
                     ...b,
+                    pageId: targetPageId,
                     row: place.row,
                     column: place.column,
                     rowSpan: place.rowSpan,
                     columnSpan: place.columnSpan,
-                  }
-                : b;
-            }),
-          }));
+                  };
+                }
+                return b;
+              }),
+            };
+          });
+          if (isTile && targetPageId !== getPage().id) {
+            selectPage(targetPageId);
+          }
         } else changePanel(result);
       }
       render();
@@ -316,10 +660,307 @@ export function mountPanel(
     target.addEventListener("pointerup", end, { once: true });
     target.addEventListener("pointercancel", end, { once: true });
   }
-  function layoutGrid(buttons = buttonsOnPage(getProject(), getPage().id)) {
-    if (!grid || !body) return;
+  const PANEL_MODES = [
+    ["floating", "float", "Float panel"],
+    ["docked-left", "dockLeft", "Dock left"],
+    ["docked", "dock", "Dock right"],
+    ["fullscreen", "full", "Fill window"],
+  ];
+  function buildCompactPopoverContent(kind) {
     const p = getProject();
-    const { columns, rows } = pageDimensions(p, getPage());
+    const mode = getMode();
+    const page = getPage();
+    const dims = pageDimensions(p, page);
+    const editingNow = isEditing();
+    const showGrid = Boolean(p.panel.showGrid);
+    const currentScale = p.panel.scale ?? 1;
+    const recoveryCount = getRecoveries().length;
+    compactPopover.replaceChildren();
+    if (kind === "mode") {
+      compactPopover.setAttribute("aria-label", t("Panel mode"));
+      for (const [m, glyph, label] of PANEL_MODES) {
+        compactPopover.append(
+          el(
+            "button",
+            {
+              type: "button",
+              class: `panel-compact-item${mode === m ? " selected" : ""}`,
+              "data-compact-mode": m,
+              "aria-pressed": mode === m,
+              onClick: () => {
+                closeCompactPopover();
+                changePanel({ mode: m });
+              },
+            },
+            [icon(glyph), el("span", { text: t(label) })],
+          ),
+        );
+      }
+      return;
+    }
+    compactPopover.setAttribute("aria-label", t("Panel options"));
+    const modeRow = el("div", { class: "panel-compact-modes", role: "group" });
+    for (const [m, glyph, label] of PANEL_MODES) {
+      modeRow.append(
+        iconButton(
+          glyph,
+          t(label),
+          () => {
+            closeCompactPopover();
+            changePanel({ mode: m });
+          },
+          {
+            class: `icon-button${mode === m ? " selected" : ""}`,
+            "data-compact-mode": m,
+            "aria-pressed": mode === m,
+          },
+        ),
+      );
+    }
+    const gridRow = el(
+      "button",
+      {
+        type: "button",
+        class: `panel-compact-item${showGrid ? " selected" : ""}`,
+        "data-compact-grid": "true",
+        "aria-pressed": showGrid,
+        onClick: () => {
+          changePanel({ showGrid: !showGrid });
+          if (compactPopoverKind === "options")
+            buildCompactPopoverContent("options");
+        },
+      },
+      [icon("chart-treemap"), el("span", { text: t("Gridlines") })],
+    );
+    const scaleOptions = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, currentScale]
+      .filter((v, i, a) => a.indexOf(v) === i)
+      .sort((a, b) => a - b);
+    const scaleRow = el("div", { class: "panel-compact-field" }, [
+      el("span", { text: t("Scale") }),
+      createDropdown({
+        label: t("Surface scale (%)"),
+        title: t("Surface scale (%)"),
+        className: "panel-scale-select",
+        options: scaleOptions.map((v) => [String(v), `${Math.round(v * 100)}%`]),
+        value: String(currentScale),
+        onChange: (v) => changePanel({ scale: Number(v) }),
+      }),
+    ]);
+    compactPopover.append(modeRow, gridRow, scaleRow);
+    if (editingNow) {
+      const makeDim = (key, label, value) => {
+        const node = createDropdown({
+          label: t(label),
+          title: t(label),
+          className: "page-dim-select",
+          options: Array.from({ length: 32 }, (_, i) => [
+            String(i + 1),
+            String(i + 1),
+          ]),
+          value: String(value),
+          onChange: (v) => {
+            const latest = getProject();
+            const currentPage = latest.pages.find((item) => item.id === page.id);
+            if (!currentPage) return;
+            const curDims = pageDimensions(latest, currentPage);
+            const nextVal = Number(v);
+            const pageButtons = buttonsOnPage(latest, page.id);
+            const bounds = minGridBounds(pageButtons, curDims.columns);
+            const minAllowed =
+              key === "columns"
+                ? Math.max(
+                    1,
+                    bounds.minColumns,
+                    ...pageButtons.map((b) => b.columnSpan || 1),
+                  )
+                : Math.max(1, bounds.minRows);
+            const clampedVal = Math.max(nextVal, minAllowed);
+            node.value = String(clampedVal);
+            if (clampedVal === curDims[key] && currentPage[key] === clampedVal)
+              return;
+            editProject((proj) => ({
+              ...proj,
+              pages: proj.pages.map((item) =>
+                item.id === page.id
+                  ? {
+                      ...item,
+                      columns: curDims.columns,
+                      rows: curDims.rows,
+                      [key]: clampedVal,
+                    }
+                  : item,
+              ),
+            }));
+          },
+        });
+        return node;
+      };
+      compactPopover.append(
+        el("div", { class: "panel-compact-field" }, [
+          el("span", { text: t("Grid") }),
+          el("div", { class: "page-nav-grid" }, [
+            makeDim("columns", "Page columns", dims.columns),
+            el("span", { class: "page-dim-sep", text: "×", "aria-hidden": "true" }),
+            makeDim("rows", "Page rows", dims.rows),
+          ]),
+        ]),
+      );
+    }
+    if (recoveryCount > 0) {
+      compactPopover.append(
+        el(
+          "button",
+          {
+            type: "button",
+            class: "panel-compact-item",
+            onClick: () => {
+              closeCompactPopover();
+              onLayout();
+            },
+          },
+          [icon("settings"), el("span", { text: t("Recovery available in Layout") })],
+        ),
+      );
+    }
+  }
+  function toggleCompactPopover(kind, anchor) {
+    if (compactPopoverKind === kind && compactPopoverAnchor === anchor) {
+      closeCompactPopover();
+      return;
+    }
+    closeCompactPopover();
+    compactPopoverKind = kind;
+    compactPopoverAnchor = anchor;
+    buildCompactPopoverContent(kind);
+    compactPopover.hidden = false;
+    anchor.setAttribute("aria-expanded", "true");
+    anchor.classList.add("is-open");
+    positionCompactPopover();
+  }
+  function syncHeaderLayout() {
+    if (
+      !headerEl ||
+      !headerControlsEl ||
+      !headerRightEl ||
+      !navigationEl ||
+      !pagerEl ||
+      !measuredWidths
+    )
+      return;
+    const headerStyle = getComputedStyle(headerEl);
+    const padX =
+      (parseFloat(headerStyle.paddingLeft) || 0) +
+      (parseFloat(headerStyle.paddingRight) || 0);
+    const availableWidth = headerEl.clientWidth - padX;
+    const leftBaseWidth =
+      measuredWidths.modeGroup +
+      (measuredWidths.editBtn > 0 ? 4 + measuredWidths.editBtn : 0);
+    const nextLayout = choosePanelHeaderLayout({
+      availableWidth,
+      leftBaseWidth,
+      dimsWidth: measuredWidths.dims,
+      pagerWidth: measuredWidths.pager,
+      rightWidth: measuredWidths.right,
+      compactModeWidth: 44,
+      editWidth: measuredWidths.editBtn,
+      gap: 8,
+      spacerWidth: 20,
+    });
+    if (pagerLabelEl) {
+      const wantCompactLabel =
+        nextLayout === "two-row-compact-menu" && availableWidth < 175;
+      pagerLabelEl.textContent = wantCompactLabel
+        ? pagerLabelCompact
+        : pagerLabelFull;
+    }
+    if (nextLayout === headerLayout) {
+      if (compactPopoverKind) positionCompactPopover();
+      return;
+    }
+    if (
+      (compactPopoverKind === "mode" && nextLayout !== "two-row-compact-mode") ||
+      (compactPopoverKind === "options" && nextLayout !== "two-row-compact-menu")
+    ) {
+      closeCompactPopover();
+    }
+    headerLayout = nextLayout;
+    headerEl.dataset.layout = nextLayout;
+    const fullRightNodes = [
+      recoveryBtnEl,
+      gridToggleBtnEl,
+      scaleSelectEl,
+      closeBtnEl,
+    ].filter(Boolean);
+    if (nextLayout === "single-centered" || nextLayout === "single-flow") {
+      navigationEl.hidden = true;
+      navigationEl.replaceChildren();
+      headerControlsEl.replaceChildren(
+        modeGroupEl,
+        ...(editBtnEl ? [editBtnEl] : []),
+        ...(dimsEl ? [dimsEl] : []),
+      );
+      headerRightEl.replaceChildren(...fullRightNodes);
+      headerEl.replaceChildren(
+        headerControlsEl,
+        headerSpacerEl,
+        pagerEl,
+        headerRightEl,
+      );
+    } else if (nextLayout === "two-row-top-dims") {
+      navigationEl.hidden = false;
+      navigationEl.classList.add("pager-only");
+      headerControlsEl.replaceChildren(
+        modeGroupEl,
+        ...(editBtnEl ? [editBtnEl] : []),
+        ...(dimsEl ? [dimsEl] : []),
+      );
+      headerRightEl.replaceChildren(...fullRightNodes);
+      headerEl.replaceChildren(headerControlsEl, headerRightEl);
+      navigationEl.replaceChildren(pagerEl);
+    } else if (nextLayout === "two-row-bottom-dims") {
+      navigationEl.hidden = false;
+      navigationEl.classList.remove("pager-only");
+      headerControlsEl.replaceChildren(
+        modeGroupEl,
+        ...(editBtnEl ? [editBtnEl] : []),
+      );
+      headerRightEl.replaceChildren(...fullRightNodes);
+      headerEl.replaceChildren(headerControlsEl, headerRightEl);
+      navigationEl.replaceChildren(pagerEl, ...(dimsEl ? [dimsEl] : []));
+    } else if (nextLayout === "two-row-compact-mode") {
+      navigationEl.hidden = false;
+      navigationEl.classList.toggle("pager-only", !dimsEl);
+      headerControlsEl.replaceChildren(
+        compactModeBtnEl,
+        ...(editBtnEl ? [editBtnEl] : []),
+      );
+      headerRightEl.replaceChildren(...fullRightNodes);
+      headerEl.replaceChildren(headerControlsEl, headerRightEl);
+      navigationEl.replaceChildren(pagerEl, ...(dimsEl ? [dimsEl] : []));
+    } else {
+      navigationEl.hidden = false;
+      navigationEl.classList.add("pager-only");
+      headerControlsEl.replaceChildren(
+        ...(editBtnEl ? [editBtnEl] : []),
+        compactMenuBtnEl,
+      );
+      headerRightEl.replaceChildren(closeBtnEl);
+      headerEl.replaceChildren(headerControlsEl, headerRightEl);
+      navigationEl.replaceChildren(pagerEl);
+    }
+    if (compactPopoverKind) positionCompactPopover();
+  }
+  function layoutGrid(
+    buttons = buttonsOnPage(getProject(), getPage().id),
+    projectOverride = null,
+    pageIdOverride = null,
+  ) {
+    if (!grid || !body) return;
+    const p = projectOverride ?? getProject();
+    const pageObj =
+      (pageIdOverride && p.pages.find((item) => item.id === pageIdOverride)) ||
+      getPage();
+    const { columns, rows } = pageDimensions(p, pageObj);
     const scale = p.panel.scale ?? 1;
     const { placements } = packButtons(buttons, columns);
     const width = body.clientWidth,
@@ -338,10 +979,13 @@ export function mountPanel(
       gridTemplateRows: "repeat(" + rows + ", minmax(0,1fr))",
       gridTemplateColumns: "repeat(" + columns + ", minmax(0,1fr))",
     });
+    grid.style.setProperty("--grid-pad", padding + "px");
+    grid.style.setProperty("--grid-gap", gap + "px");
     grid.style.setProperty("--grid-cell-width", cellWidth + gap + "px");
     grid.style.setProperty("--grid-cell-height", cellHeight + gap + "px");
     grid.style.setProperty("--button-content-scale", scale);
     grid.classList.toggle("editing", isEditing());
+    grid.classList.toggle("show-gridlines", Boolean(p.panel.showGrid));
     grid.classList.toggle("hide-icons", cellHeight < 30 * scale);
     for (const place of placements) {
       const node = keyNodes.get(place.id);
@@ -358,15 +1002,29 @@ export function mountPanel(
       }
     }
   }
-  function render() {
-    if (gesture && gesture.pageId !== getPage().id) return gesture.cancel();
-    if (disposed || gesture || hasOpenDropdown(root)) return;
-    const p = getProject(),
+  function render(override = null) {
+    if (!override) {
+      if (gesture && gesture.kind !== "tile" && gesture.pageId !== getPage().id)
+        return gesture.cancel();
+      if (
+        disposed ||
+        gesture ||
+        hasOpenDropdown(root) ||
+        hasOpenDropdown(compactPopover)
+      )
+        return;
+    } else if (disposed) {
+      return;
+    }
+    const p = override?.project ?? getProject(),
       mode = getMode(),
       panel = { ...p.panel, mode },
       view = viewport(),
       rect = fitPanel(panel, view);
-    const page = getPage(),
+    const page =
+        (override?.pageId &&
+          p.pages.find((item) => item.id === override.pageId)) ||
+        getPage(),
       dims = pageDimensions(p, page),
       buttons = buttonsOnPage(p, page.id),
       recoveryCount = getRecoveries().length;
@@ -380,12 +1038,14 @@ export function mountPanel(
       p.pages.length,
       buttons,
       isEditing(),
+      Boolean(isZenMode()),
       getLanguage(),
       surfaceScale(root),
       recoveryCount,
+      override?.draggingTileId ?? null,
     ]);
-    if (rendered === signature) return;
-    rendered = signature;
+    if (!override && rendered === signature) return;
+    rendered = override ? undefined : signature;
     area.dataset.panelMode = p.panel.visible === false ? "hidden" : mode;
     root.hidden = p.panel.visible === false;
     area.style.setProperty("--dock-width", `${rect.width}px`);
@@ -406,28 +1066,65 @@ export function mountPanel(
     root.style.removeProperty("--ui-scale");
     root.replaceChildren();
     const header = el("header", { class: "panel-header" }),
-      headerControls = el("div", { class: "panel-controls" });
-    header.append(headerControls);
+      headerControls = el("div", { class: "panel-controls" }),
+      headerSpacer = el("span", {
+        class: "panel-header-spacer",
+        "aria-hidden": "true",
+      });
     const modeGroup = el("div", { class: "panel-mode-group", role: "group" });
-    for (const [m, name, label] of [
-      ["floating", "float", t("Float panel")],
-      ["docked-left", "dockLeft", t("Dock left")],
-      ["docked", "dock", t("Dock right")],
-      ["fullscreen", "full", t("Fill window")],
-    ])
+    for (const [m, name, label] of PANEL_MODES)
       modeGroup.append(
-        iconButton(name, label, () => changePanel({ mode: m }), {
+        iconButton(name, t(label), () => changePanel({ mode: m }), {
           "aria-pressed": mode === m,
           "data-panel-mode-btn": m,
           class: `icon-button${mode === m ? " selected" : ""}`,
         }),
       );
-    headerControls.append(
-      modeGroup,
-      iconButton("edit", t("Edit surface"), () => setEditing(!isEditing()), {
-        class: `icon-button panel-edit${isEditing() ? " selected" : ""}`,
-        "aria-pressed": isEditing(),
-      }),
+    const activeModeMeta =
+      PANEL_MODES.find(([m]) => m === mode) || PANEL_MODES[2];
+    const compactModeBtn = el(
+      "button",
+      {
+        type: "button",
+        class: "icon-button panel-mode-dropdown",
+        title: t("Panel mode"),
+        "aria-label": t("Panel mode"),
+        "aria-haspopup": "dialog",
+        "aria-expanded": compactPopoverKind === "mode" ? "true" : "false",
+        onClick: () => toggleCompactPopover("mode", compactModeBtn),
+      },
+      [
+        icon(activeModeMeta[1]),
+        el("span", { class: "panel-compact-caret", text: "▾", "aria-hidden": "true" }),
+      ],
+    );
+    const compactMenuBtn = iconButton(
+      "more",
+      t("Panel options"),
+      () => toggleCompactPopover("options", compactMenuBtn),
+      {
+        class: "icon-button panel-more-btn",
+        "aria-haspopup": "dialog",
+        "aria-expanded": compactPopoverKind === "options" ? "true" : "false",
+      },
+    );
+    headerControls.append(modeGroup);
+    const editBtn = !isZenMode()
+      ? iconButton("edit", t("Edit surface"), () => setEditing(!isEditing()), {
+          class: `icon-button panel-edit${isEditing() ? " selected" : ""}`,
+          "aria-pressed": isEditing(),
+        })
+      : null;
+    if (editBtn) headerControls.append(editBtn);
+    const showGrid = Boolean(p.panel.showGrid);
+    const gridToggleBtn = iconButton(
+      "chart-treemap",
+      t("Toggle gridlines"),
+      () => changePanel({ showGrid: !showGrid }),
+      {
+        class: `icon-button panel-grid-toggle${showGrid ? " selected" : ""}`,
+        "aria-pressed": showGrid,
+      },
     );
     const currentScale = p.panel.scale ?? 1;
     const scaleOptions = [0.5, 0.75, 1, 1.25, 1.5, 1.75, 2, currentScale]
@@ -441,8 +1138,7 @@ export function mountPanel(
       value: String(currentScale),
       onChange: (v) => changePanel({ scale: Number(v) }),
     });
-
-    const headerRight = el("div", { class: "panel-header-right" }, [
+    const recoveryBtn =
       recoveryCount > 0
         ? iconButton(
             "settings",
@@ -450,16 +1146,20 @@ export function mountPanel(
             () => onLayout(),
             { class: "icon-button panel-layout has-recovery" },
           )
-        : null,
+        : null;
+    const closeBtn = iconButton(
+      "close",
+      t("Close control surface panel"),
+      () => changePanel({ visible: false }),
+      { class: "icon-button panel-close" },
+    );
+
+    const headerRight = el("div", { class: "panel-header-right" }, [
+      recoveryBtn,
+      gridToggleBtn,
       scaleSelect,
-      iconButton(
-        "close",
-        t("Close control surface panel"),
-        () => changePanel({ visible: false }),
-        { class: "icon-button panel-close" },
-      ),
+      closeBtn,
     ]);
-    header.append(headerRight);
 
     body = el("div", { class: "panel-body" });
     canvas = el("div", { class: "panel-canvas" });
@@ -470,7 +1170,10 @@ export function mountPanel(
     keyNodes.clear();
     for (const b of buttons) {
       const place = placements.find((x) => x.id === b.id),
-        wrap = el("div", { class: "key-wrap", "data-key": b.id });
+        wrap = el("div", {
+          class: `key-wrap${override?.draggingTileId === b.id ? " is-dragging" : ""}`,
+          "data-key": b.id,
+        });
       Object.assign(wrap.style, {
         gridColumn: `${place.column + 1} / span ${place.columnSpan}`,
         gridRow: `${place.row + 1} / span ${place.rowSpan}`,
@@ -494,31 +1197,13 @@ export function mountPanel(
         },
         onContextmenu: (e) => {
           e.preventDefault();
-          onEditButton(b.id);
+          if (!isZenMode()) onEditButton(b.id);
         },
       });
       if (isEditing()) {
         key.onpointerdown = (e) => {
           if (e.button !== 0) return;
           move(e, "tile", { ...place, scrollTop: body.scrollTop });
-          const swallow = (event) => {
-            if (gesture?.kind === "tile") return;
-            event.preventDefault();
-            event.stopImmediatePropagation();
-          };
-          const sx = e.clientX,
-            sy = e.clientY;
-          key.addEventListener(
-            "pointerup",
-            (ev) => {
-              if (Math.hypot(ev.clientX - sx, ev.clientY - sy) > 4)
-                key.addEventListener("click", swallow, {
-                  once: true,
-                  capture: true,
-                });
-            },
-            { once: true },
-          );
         };
         key.onkeydown = (e) => {
           if (
@@ -714,18 +1399,6 @@ export function mountPanel(
           grid.append(cellBtn);
         }
       }
-    } else if (!buttons.length) {
-      grid.append(
-        el(
-          "button",
-          {
-            type: "button",
-            class: "empty-add",
-            onClick: () => onAddButton(),
-          },
-          [icon("plus"), el("span", { text: t("Add button") })],
-        ),
-      );
     }
     const index = p.pages.findIndex((item) => item.id === page.id);
     const editingNow = isEditing();
@@ -834,31 +1507,64 @@ export function mountPanel(
       return node;
     };
 
-    const navigation = el(
-      "nav",
-      { class: "page-nav", "aria-label": t("Pages") },
-      [
-        el("div", { class: "page-nav-pager" }, [
-          prevBtn,
-          el("span", {
-            class: "page-nav-label",
-            text: t("Page {current}/{total}", {
-              current: index + 1,
-              total: p.pages.length,
-            }),
-            title: page.name,
-          }),
-          nextBtn,
-          deletePageBtn,
-        ]),
-        el("div", { class: "page-nav-grid" }, [
+    pagerLabelFull = t("Page {current}/{total}", {
+      current: index + 1,
+      total: p.pages.length,
+    });
+    pagerLabelCompact = `${index + 1}/${p.pages.length}`;
+    const pagerLabel = el("span", {
+      class: "page-nav-label",
+      text: pagerLabelFull,
+      title: page.name,
+    });
+    const pager = el(
+      "div",
+      { class: "page-nav-pager", role: "navigation", "aria-label": t("Pages") },
+      [prevBtn, pagerLabel, nextBtn, deletePageBtn],
+    );
+    const dimsGroup = editingNow
+      ? el("div", { class: "page-nav-grid" }, [
           dimSelect("columns", "Page columns", dims.columns),
           el("span", { class: "page-dim-sep", text: "×", "aria-hidden": "true" }),
           dimSelect("rows", "Page rows", dims.rows),
-        ]),
-      ],
-    );
+        ])
+      : null;
+    if (dimsGroup) headerControls.append(dimsGroup);
+    header.append(headerControls, headerSpacer, pager, headerRight);
+    const navigation = el("nav", {
+      class: "page-nav",
+      "aria-label": t("Pages"),
+      hidden: true,
+    });
+    headerEl = header;
+    headerControlsEl = headerControls;
+    headerSpacerEl = headerSpacer;
+    headerRightEl = headerRight;
+    navigationEl = navigation;
+    pagerEl = pager;
+    pagerLabelEl = pagerLabel;
+    dimsEl = dimsGroup;
+    modeGroupEl = modeGroup;
+    compactModeBtnEl = compactModeBtn;
+    compactMenuBtnEl = compactMenuBtn;
+    editBtnEl = editBtn;
+    recoveryBtnEl = recoveryBtn;
+    gridToggleBtnEl = gridToggleBtn;
+    scaleSelectEl = scaleSelect;
+    closeBtnEl = closeBtn;
+    headerLayout = null;
     root.append(header, navigation, body);
+    // Measure intrinsic widths once while all header controls are mounted, reserving
+    // delete-page button space in edit mode so switching pages never jumps rows.
+    measuredWidths = {
+      modeGroup: modeGroupEl.offsetWidth || 129,
+      editBtn: editBtnEl ? (editBtnEl.offsetWidth || 32) + 4 : 0,
+      dims: dimsEl ? dimsEl.offsetWidth || 106 : 0,
+      pager:
+        (pagerEl.offsetWidth || 120) +
+        (editingNow && !deletePageBtn ? 31 : 0),
+      right: headerRightEl.offsetWidth || 140,
+    };
     if (mode === "docked" || mode === "docked-left") {
       const divider = el("div", {
         class: "dock-divider",
@@ -903,7 +1609,20 @@ export function mountPanel(
         root.append(handle);
       }
     }
-    layoutGrid();
+    syncHeaderLayout();
+    if (compactPopoverKind) {
+      compactPopoverAnchor =
+        compactPopoverKind === "mode" ? compactModeBtnEl : compactMenuBtnEl;
+      if (compactPopoverAnchor?.isConnected) {
+        buildCompactPopoverContent(compactPopoverKind);
+        compactPopoverAnchor.setAttribute("aria-expanded", "true");
+        compactPopoverAnchor.classList.add("is-open");
+        positionCompactPopover();
+      } else {
+        closeCompactPopover();
+      }
+    }
+    layoutGrid(buttons, p, page.id);
   }
   const observer = new ResizeObserver(() => {
     cancelAnimationFrame(frame);
@@ -921,6 +1640,11 @@ export function mountPanel(
       disposed = true;
       cancelAnimationFrame(frame);
       observer.disconnect();
+      closeCompactPopover();
+      compactPopover.remove();
+      document.removeEventListener("pointerdown", onDocPointerDown, true);
+      document.removeEventListener("keydown", onDocKeyDown);
+      root.removeEventListener("click", swallowDragClick, true);
       root.removeEventListener("pointerdown", bringPanelFront, true);
       root.replaceChildren();
     },

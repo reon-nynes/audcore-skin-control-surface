@@ -471,12 +471,21 @@
 .fx-bypass-button {
   position: relative;
 }
+.channel-tools-upper .fx-bypass-button {
+  width: 38px;
+  height: 34px;
+  min-height: 34px;
+}
+.channel-tools-upper .fx-bypass-button svg {
+  width: 32px;
+  height: 32px;
+}
 .fx-bypass-button:not(.active)::after {
   content: "";
   position: absolute;
   left: 50%;
   top: 50%;
-  width: 24px;
+  width: 30px;
   height: 2px;
   border-radius: 1px;
   background: currentColor;
@@ -978,12 +987,25 @@
   background: transparent;
   border-color: var(--muted);
 }
+.channel-tools-upper .channel-link {
+  width: 36px;
+  height: 34px;
+  min-height: 34px;
+}
+.channel-tools-upper .channel-link svg {
+  width: 32px;
+  height: 32px;
+}
 .channel-link.linked {
   color: var(--track-color);
 }
 .channel-tools-upper .channel-shortcut {
   height: 37px;
   min-height: 37px;
+}
+.channel-tools-upper .channel-shortcut svg {
+  width: 32px;
+  height: 32px;
 }
 .channel-tools-upper .channel-shortcut.bound {
   display: flex;
@@ -1032,9 +1054,56 @@
   flex-shrink: 0;
   position: relative;
   background: transparent;
+  outline: 2px solid transparent;
+  outline-offset: -2px;
+  transition:
+    outline-color 120ms ease,
+    background-color 120ms ease;
+}
+.mixer-spacer.newly-added {
+  outline-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 12%, transparent);
 }
 .mixer-spacer:hover {
   background: color-mix(in srgb, var(--muted) 5%, transparent);
+}
+.spacer-delete {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: 100%;
+  height: 34px;
+  min-width: 0;
+  min-height: 0;
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  border-bottom: 1px solid color-mix(in srgb, var(--danger) 35%, transparent);
+  background: color-mix(in srgb, var(--danger) 16%, var(--surface));
+  color: var(--danger);
+  opacity: 0;
+  display: grid;
+  place-content: center;
+  cursor: pointer;
+  z-index: 2;
+  transition:
+    opacity 100ms ease,
+    background-color 100ms ease,
+    color 100ms ease;
+}
+.spacer-delete svg {
+  width: 15px;
+  height: 15px;
+  pointer-events: none;
+}
+.spacer-delete:hover,
+.spacer-delete:focus-visible {
+  opacity: 1;
+  background: color-mix(in srgb, var(--danger) 24%, var(--surface));
+}
+.mixer[data-dragging] .spacer-delete {
+  pointer-events: none;
+  opacity: 0;
 }
 .effect-row,
 .send-row {

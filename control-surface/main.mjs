@@ -12,7 +12,11 @@ import { createActionHistory } from "./operations/history.mjs";
 import { createRecorder } from "./operations/recorder.mjs";
 import { getOperationDefinitions } from "./operations/catalog.mjs";
 import { reconcileMixer } from "./mixer/model.mjs";
-import {createMixerDispatcher} from "./mixer/link-dispatch.mjs";
+import {
+  createExternalLinkFollower,
+  createMixerDispatcher,
+  createRelativeLinkDispatcher,
+} from "./mixer/link-dispatch.mjs";
 import { mountMixer } from "./mixer/view.mjs";
 import { mountShortcutHelp } from "./mixer/shortcut-help.mjs";
 import { mountPanel } from "./panel/view.mjs";
@@ -25,6 +29,11 @@ import { createFileActions } from "./ui/files.mjs";
 import { el, iconButton, loadIcons } from "./ui/dom.mjs";
 import { setLanguage, getLanguage, t } from "./ui/i18n.mjs";
 import { uiScale } from "./ui/scale.mjs";
+import {
+  computeEnterZenBounds,
+  computeExitZenBounds,
+} from "./ui/zen-window.mjs";
+import { resolveEffectiveChannelControls } from "./mixer/strip-layout.mjs";
 import {
   createDocumentPersistence,
   prepareEmbeddedProject,
@@ -88,6 +97,10 @@ if (!host) {
     activePageId,
     restoringUi = false,
     editing = false,
+    linksDisabled = false,
+    zenMode = false,
+    zenWindowRestore = null,
+    zenToggleToken = 0,
     transientMode = null,
     frame,
     closed = false,
@@ -96,6 +109,7 @@ if (!host) {
     recorder,
     editorModel,
     linkEditorModel,
+    externalLinks,
     surfaceGeneration = 0;
   const views = [],
     recoveries = [],
@@ -157,7 +171,7 @@ if (!host) {
       editorView?.syncWindowState();
       linkEditorView?.syncWindowState();
       midi?.syncWindowState();
-      if (!linksBlocked()) {
+      if (!linksBlocked() && !zenMode) {
         const wins = project.panel?.windows;
         if (
           wins?.editor?.open &&
@@ -176,7 +190,7 @@ if (!host) {
             wins.link.groupId ?? undefined,
           );
         }
-        if (wins?.midi?.open) {
+        if (wins?.midi?.open && !midi?.isDisabled?.()) {
           midi?.open({ silent: true });
         }
       }
@@ -190,7 +204,6 @@ if (!host) {
       for (const view of views) view.pageChanged?.();
       savePanelUi({ activePageId: id });
     }
-    editorModel?.close();
     schedule();
   };
   const render = () => {
@@ -252,6 +265,7 @@ if (!host) {
   };
   const beginDocumentTransition = () => {
     midi?.reset();
+    externalLinks?.reset();
     documentLoading = true;
     activePageId = undefined;
     surfaceGeneration++;
@@ -281,6 +295,7 @@ if (!host) {
   };
   const loadNativeSurface = async () => {
     midi?.reset();
+    externalLinks?.reset();
     const binding = loadBinding;
     documentLoading = true;
     storageBlocked = false;
@@ -322,7 +337,10 @@ if (!host) {
           actionHistory?.bindDocument(binding);
           loadBinding = undefined;
         }
-        if (!storageBlocked) restoreSavedUiState();
+        if (!storageBlocked) {
+          restoreSavedUiState();
+          if (stopStarted) midi?.connectIfNeeded?.();
+        }
         schedule();
       }
     }
@@ -428,6 +446,15 @@ if (!host) {
           onError: showError,
         });
         await loadNativeSurface();
+        try {
+          const savedZen = await host.local?.storage?.get?.("zenMode");
+          if (savedZen && typeof savedZen === "object" && savedZen.active === true) {
+            zenMode = true;
+            zenWindowRestore = savedZen.restore || null;
+          }
+        } catch {
+          /* ignore local storage read errors on startup */
+        }
         commands = createProjectCommands({
           document: host.document,
           flush: (kind) => {
@@ -471,14 +498,13 @@ if (!host) {
           },
         });
         const historyStorage =
-          host.local?.storage ||
-          (typeof sessionStorage !== "undefined"
+          typeof sessionStorage !== "undefined"
             ? {
                 get: async (key) => sessionStorage.getItem(key),
                 set: async (key, value) => sessionStorage.setItem(key, value),
                 remove: async (key) => sessionStorage.removeItem(key),
               }
-            : undefined);
+            : host.local?.storage;
         actionHistory = createActionHistory({
           adapter,
           store,
@@ -526,6 +552,7 @@ if (!host) {
           editProject,
           store,
           recorder,
+          onCommit: (_col, id) => executor?.cancelButton?.(id),
           onChange: () => {
             const st = editorModel.getState();
             saveWindowState("editor", {
@@ -547,6 +574,7 @@ if (!host) {
           editProject,
           store,
           recorder,
+          onCommit: (_col, id) => executor?.cancelButton?.(id),
           onChange: () => {
             const st = linkEditorModel.getState();
             saveWindowState("link", {
@@ -574,6 +602,7 @@ if (!host) {
           restoringUi = true;
           try {
             midi?.reset();
+            externalLinks?.reset();
             editorModel.close();
             linkEditorModel.close();
           } finally {
@@ -599,6 +628,7 @@ if (!host) {
           getGeneration: () => surfaceGeneration,
         });
         const onAddButton = (targetCell = null) => {
+          if (zenMode) return;
           const currentPage = getPage();
           const button = createButton("toggle", currentPage.id);
           let cell =
@@ -625,6 +655,7 @@ if (!host) {
           editorView?.bringToFront();
         };
         const onDeleteButton = (id) => {
+          executor?.cancelButton?.(id);
           if (editorModel.getState().buttonId === id) editorModel.close();
           editProject((p) => ({
             ...p,
@@ -647,6 +678,9 @@ if (!host) {
             mixer?.previewContinuous?.(ref, value),
           getWindowState: () => project?.panel?.windows?.midi ?? null,
           onWindowChange: (patch) => saveWindowState("midi", patch),
+          onOpenChange: () => schedule(),
+          onDisabledChange: () => schedule(),
+          deferConnect: true,
           blocked: () =>
             closed ||
             !store.getState().ready ||
@@ -656,6 +690,130 @@ if (!host) {
             commands.busy,
         });
         views.push(midi);
+        const isLinksDisabled = () => linksDisabled;
+        const toggleLinksDisabled = () => {
+          linksDisabled = !linksDisabled;
+          if (linksDisabled) externalLinks?.reset();
+          schedule();
+        };
+        const isZenMode = () => zenMode;
+        const applyWindowBounds = async (nextBounds) => {
+          if (!nextBounds || typeof adapter.window?.setBounds !== "function")
+            return;
+          try {
+            await adapter.window.setBounds(nextBounds);
+          } catch {
+            if (nextBounds.height !== undefined) {
+              try {
+                await adapter.window.setBounds({
+                  ...(nextBounds.width !== undefined
+                    ? { width: nextBounds.width }
+                    : {}),
+                  height: nextBounds.height,
+                });
+              } catch {
+                /* ignore if host rejects window resize */
+              }
+            }
+          }
+        };
+        const toggleZenMode = async () => {
+          const token = ++zenToggleToken;
+          const entering = !zenMode;
+          const state = store.getState();
+          const scale = uiScale(state.raw?.appearance?.scale);
+          const controls = resolveEffectiveChannelControls(state.raw, {
+            zenMode: false,
+            controls: project?.mixer?.controls,
+          });
+          const zenControls = resolveEffectiveChannelControls(state.raw, {
+            zenMode: true,
+            zenControls: project?.mixer?.zenControls,
+          });
+          const fallbackDpi =
+            state.display?.dpi || (window.devicePixelRatio || 1) * 96;
+          let measured = null;
+          if (entering) {
+            editing = false;
+            recorder?.stop();
+            midi?.close?.();
+            editorModel?.close();
+            linkEditorModel?.close();
+            const toolbarEl = document.querySelector("#toolbar");
+            const footerEl = document.querySelector("#shortcut-help");
+            const mixerEl = document.querySelector("#mixer");
+            const firstLower = !mixerEl?.classList.contains("compact-height")
+              ? mixerEl?.querySelector(".channel-lower")
+              : null;
+            measured = {
+              toolbarHeightApp: toolbarEl?.offsetHeight || 0,
+              footerHeightApp:
+                footerEl && !footerEl.hidden ? footerEl.offsetHeight : 0,
+              mixerHeightApp: mixerEl?.clientHeight || 0,
+              lowerTopInMixerApp:
+                firstLower && firstLower.offsetHeight > 0
+                  ? firstLower.offsetTop
+                  : undefined,
+            };
+          }
+          let bounds = null;
+          let displays = [];
+          try {
+            if (typeof adapter.window?.getBounds === "function") {
+              bounds = await adapter.window.getBounds();
+            }
+          } catch {
+            bounds = null;
+          }
+          try {
+            if (typeof adapter.window?.getDisplays === "function") {
+              displays = (await adapter.window.getDisplays()) || [];
+            }
+          } catch {
+            displays = [];
+          }
+          if (token !== zenToggleToken || closed) return;
+          if (entering) {
+            const { nextBounds, restore } = computeEnterZenBounds({
+              bounds,
+              displays,
+              scale,
+              controls,
+              zenControls,
+              desiredLowerHeight: project?.mixer?.lowerHeight,
+              measured,
+              fallbackDpi,
+            });
+            zenMode = true;
+            editing = false;
+            recorder?.stop();
+            midi?.close?.();
+            editorModel?.close();
+            linkEditorModel?.close();
+            zenWindowRestore = restore;
+            host.local?.storage
+              ?.set?.("zenMode", { active: true, restore })
+              ?.catch?.(() => {});
+            render();
+            await applyWindowBounds(nextBounds);
+          } else {
+            const { nextBounds } = computeExitZenBounds({
+              bounds,
+              displays,
+              scale,
+              controls,
+              zenControls,
+              restore: zenWindowRestore,
+              fallbackDpi,
+            });
+            zenMode = false;
+            zenWindowRestore = null;
+            host.local?.storage?.remove?.("zenMode")?.catch?.(() => {});
+            render();
+            await applyWindowBounds(nextBounds);
+          }
+          if (token === zenToggleToken && !closed) schedule();
+        };
         mixer = mountMixer(document.querySelector("#mixer"), {
           store,
           getProject,
@@ -668,17 +826,48 @@ if (!host) {
           onOutsidePress: holdClickTarget,
           holdingClickTarget: () => !!outsidePress,
           blocked: linksBlocked,
-          dispatchLink: createMixerDispatcher({getProject, activate: executor.activateLink,
-            capturing: recorder.isCapturingLink}),
+          dispatchLink: createMixerDispatcher({
+            getProject,
+            activate: executor.activateLink,
+            capturing: recorder.isCapturingLink,
+            disabled: isLinksDisabled,
+          }),
+          dispatchRelativeLink: createRelativeLinkDispatcher({
+            getProject,
+            getState: store.getState,
+            capturing: recorder.isCapturingLink,
+            disabled: isLinksDisabled,
+          }),
+          onContinuousWrite: (op, previous) =>
+            externalLinks?.suppressEcho?.(op, previous),
           captureDirect: recorder.captureDirect,
           onOpenLink: (id) => {
+            const st = linkEditorModel.getState();
+            if (st.link && st.button && st.linkChannelId === id) {
+              linkEditorModel.close();
+              return;
+            }
             linkEditorModel.openLink(id);
             linkEditorView?.bringToFront();
           },
           onEditSpacer: (id, anchor) => shellView?.openSpacer(id, anchor),
+          isZenMode,
           getGeneration: () => surfaceGeneration,
         });
         views.push(mixer);
+        externalLinks = createExternalLinkFollower({
+          store,
+          adapter,
+          getProject,
+          runWrite: actionHistory.runUntracked,
+          blocked: linksBlocked,
+          disabled: isLinksDisabled,
+          capturing: recorder.isCapturingLink,
+          isOwnedChange: actionHistory.isOwnedChange,
+          onPreview: (op, value) => mixer?.previewContinuous?.(op, value),
+          onError: showError,
+        });
+        await resources.add(() => externalLinks?.dispose());
         const panel = document.querySelector("#panel");
         panel.addEventListener("pointerdown", mixer.clearSelection, true);
         panel.addEventListener("focusin", mixer.clearSelection);
@@ -695,6 +884,8 @@ if (!host) {
             executor,
             adapter,
             onEditButton: (id) => {
+              if (zenMode) return;
+              executor?.cancelButton?.(id);
               editorModel.open(id);
               editorView?.bringToFront();
             },
@@ -706,8 +897,9 @@ if (!host) {
             getRecoveries: () => recoveries,
             onGeometryChange: () => shellView?.repositionPopover(),
             onError: showError,
-            isEditing: () => editing && !recorder.isRecording(),
+            isEditing: () => editing && !zenMode && !recorder.isRecording(),
             setEditing,
+            isZenMode,
             getMode: () => transientMode || project.panel.mode,
             getGeneration: () => surfaceGeneration,
           }),
@@ -736,7 +928,13 @@ if (!host) {
         views.push(
           (shellView = mountShell(document.querySelector("#toolbar"), {
             onMidi: midi.open,
-            fileActions: files, getPage, selectPage, isEditing: () => editing,
+            isMidiOpen: () => Boolean(midi?.isOpen?.()),
+            isMidiDisabled: () => Boolean(midi?.isDisabled?.()),
+            isLinksDisabled,
+            onToggleLinksDisabled: toggleLinksDisabled,
+            isZenMode,
+            onToggleZenMode: toggleZenMode,
+            fileActions: files, getPage, selectPage, isEditing: () => editing && !zenMode,
             getSelectedChannelId: mixer.getSelectedChannelId,
             dispatchMixerOperation:mixer.dispatchMixerOperation,
             projectCommands: commands,
@@ -778,6 +976,7 @@ if (!host) {
             if (!after.ready || (hasNativeMixerLinks(after) && !hasNativeMixerLinks(before))) midi.reset();
             if (hasNativeMixerLinks(after) && !hasNativeMixerLinks(before)) {
               surfaceGeneration++;
+              externalLinks?.reset();
               actionHistory.invalidatePending();
               executor.cancel("Native mixer links");
               mixer.cancelGestures();
@@ -858,6 +1057,7 @@ if (!host) {
       },
     });
     stopStarted = stop;
+    if (!closed) midi?.connectIfNeeded?.();
   } catch (error) {
     showError(error);
     closeSurface();

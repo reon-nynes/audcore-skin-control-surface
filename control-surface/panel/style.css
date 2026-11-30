@@ -15,6 +15,24 @@
   border-color: color-mix(in srgb, var(--border) 80%, var(--muted));
   overflow: hidden;
 }
+.surface-panel.docked {
+  border-top: 0;
+  border-right: 0;
+  border-bottom: 0;
+  box-shadow: -8px 0 24px rgb(0 0 0 / 32%);
+}
+.surface-panel.docked-left {
+  border-top: 0;
+  border-left: 0;
+  border-bottom: 0;
+  box-shadow: 8px 0 24px rgb(0 0 0 / 32%);
+}
+:root[data-theme="light"] .surface-panel.docked {
+  box-shadow: -6px 0 18px rgb(0 0 0 / 15%);
+}
+:root[data-theme="light"] .surface-panel.docked-left {
+  box-shadow: 6px 0 18px rgb(0 0 0 / 15%);
+}
 .surface-panel.fullscreen {
   border: 0;
   z-index: 50;
@@ -34,6 +52,156 @@
   background: color-mix(in srgb, var(--surface) 72%, var(--raised));
   border-bottom: 1px solid var(--border);
   user-select: none;
+}
+.panel-header[data-layout="single-centered"] {
+  display: grid;
+  grid-template-columns: 1fr auto 1fr;
+  align-items: center;
+  gap: 8px;
+}
+.panel-header[data-layout="single-centered"] .panel-controls {
+  flex: none;
+  justify-self: start;
+}
+.panel-header[data-layout="single-centered"] .panel-header-spacer {
+  display: none;
+}
+.panel-header[data-layout="single-centered"] .page-nav-pager {
+  justify-self: center;
+}
+.panel-header[data-layout="single-centered"] .panel-header-right {
+  justify-self: end;
+}
+.panel-header[data-layout="single-flow"] {
+  display: flex;
+  flex-wrap: nowrap;
+  align-items: center;
+  gap: 4px;
+}
+.panel-header[data-layout="single-flow"] .panel-controls {
+  flex: 0 0 auto;
+}
+.panel-header[data-layout="single-flow"] .panel-header-spacer {
+  display: block;
+  width: 12px;
+  flex: 0 0 12px;
+  pointer-events: none;
+}
+.panel-header[data-layout="single-flow"] .panel-header-right {
+  margin-left: auto;
+}
+.panel-header-spacer {
+  display: none;
+  pointer-events: none;
+}
+.panel-header .page-nav-grid {
+  margin-inline-start: 2px;
+}
+.panel-header .panel-mode-dropdown {
+  width: auto;
+  min-width: 42px;
+  padding: 0 6px;
+  gap: 3px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--background) 78%, var(--surface));
+  color: var(--text);
+}
+.panel-header .panel-mode-dropdown svg {
+  width: 18px;
+  height: 18px;
+}
+.panel-compact-caret {
+  font-size: 11px;
+  line-height: 1;
+  color: var(--muted);
+}
+.panel-header .panel-more-btn.is-open,
+.panel-header .panel-mode-dropdown.is-open {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.panel-compact-popover {
+  position: absolute;
+  z-index: 200;
+  min-width: 176px;
+  padding: 6px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  border-radius: 8px;
+  border: 1px solid color-mix(in srgb, var(--border) 78%, var(--muted));
+  background: var(--surface);
+  color: var(--text);
+  box-shadow: 0 10px 28px rgb(0 0 0 / 38%);
+}
+.panel-compact-popover[hidden] {
+  display: none;
+}
+.panel-compact-modes {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: 2px;
+  padding: 2px;
+  border-radius: 7px;
+  border: 1px solid var(--border);
+  background: color-mix(in srgb, var(--background) 78%, var(--surface));
+}
+.panel-compact-modes .icon-button {
+  width: 100%;
+  height: 30px;
+  min-height: 30px;
+  border-radius: 5px;
+  color: var(--muted);
+}
+.panel-compact-modes .icon-button svg {
+  width: 18px;
+  height: 18px;
+}
+.panel-compact-modes .icon-button.selected {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 18%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.panel-compact-item {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+  min-height: 30px;
+  padding: 4px 8px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text);
+  font-size: 13px;
+  text-align: left;
+}
+.panel-compact-item svg {
+  width: 18px;
+  height: 18px;
+  flex-shrink: 0;
+  color: var(--muted);
+}
+.panel-compact-item:hover {
+  background: var(--hover);
+}
+.panel-compact-item.selected {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 16%, var(--surface));
+  border-color: color-mix(in srgb, var(--accent) 45%, transparent);
+}
+.panel-compact-item.selected svg {
+  color: var(--accent);
+}
+.panel-compact-field {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  padding: 2px 4px;
+  font-size: 13px;
+  color: var(--muted);
 }
 .panel-controls {
   display: flex;
@@ -118,6 +286,10 @@
   background: color-mix(in srgb, var(--accent) 16%, var(--surface));
   border-color: color-mix(in srgb, var(--accent) 45%, transparent);
 }
+.panel-header .icon-button.selected:hover {
+  color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 24%, var(--surface));
+}
 .panel-header .icon-button svg {
   width: 20px;
   height: 20px;
@@ -142,11 +314,18 @@
   flex: none;
   min-width: 0;
 }
+.page-nav[hidden] {
+  display: none;
+}
+.page-nav.pager-only {
+  justify-content: center;
+}
 .page-nav-pager {
   display: flex;
   align-items: center;
   gap: 5px;
   min-width: 0;
+  flex-shrink: 0;
 }
 .page-step-btn {
   display: inline-flex;
@@ -170,23 +349,57 @@
   border-color: color-mix(in srgb, var(--accent) 50%, var(--border));
   background: color-mix(in srgb, var(--accent) 12%, var(--surface));
 }
+.page-step-btn.drag-hover {
+  color: var(--accent);
+  border-color: var(--accent);
+  background: color-mix(in srgb, var(--accent) 26%, var(--surface));
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--accent) 32%, transparent);
+}
+.key-wrap.is-dragging {
+  opacity: 0.72;
+  z-index: 3;
+}
+.tile-drag-ghost {
+  position: fixed;
+  z-index: 9999;
+  pointer-events: none;
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 180px;
+  padding: 5px 10px;
+  border-radius: 7px;
+  border: 1px solid var(--accent);
+  background: color-mix(in srgb, var(--surface) 92%, var(--accent));
+  color: var(--text);
+  font-size: 13px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  box-shadow: 0 8px 22px rgb(0 0 0 / 32%);
+}
 .page-nav-label {
   font-size: 13px;
   font-weight: 600;
   color: var(--muted);
   padding-inline: 3px;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
-.page-delete-btn {
+.page-delete-btn,
+.panel-header .page-delete-btn {
   width: 26px;
   height: 26px;
   min-height: 26px;
   padding: 2px;
   border-radius: 5px;
 }
-.page-delete-btn svg {
+.page-delete-btn svg,
+.panel-header .page-delete-btn svg {
   width: 15px;
   height: 15px;
 }
@@ -245,24 +458,33 @@
 }
 .key-wrap {
   position: relative;
+  z-index: 1;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
 }
-.button-grid.editing {
+.button-grid.show-gridlines::before {
+  content: "";
+  position: absolute;
+  inset: max(0px, calc(var(--grid-pad, 10px) - var(--grid-gap, 6px) / 2));
+  pointer-events: none;
+  z-index: 0;
+  box-sizing: border-box;
+  border-radius: 6px;
+  border: 1px solid color-mix(in srgb, var(--muted) 22%, transparent);
   background-image:
     linear-gradient(
       to right,
-      color-mix(in srgb, var(--muted) 12%, transparent) 1px,
+      color-mix(in srgb, var(--muted) 22%, transparent) 1px,
       transparent 1px
     ),
     linear-gradient(
       to bottom,
-      color-mix(in srgb, var(--muted) 12%, transparent) 1px,
+      color-mix(in srgb, var(--muted) 22%, transparent) 1px,
       transparent 1px
     );
   background-size: var(--grid-cell-width) var(--grid-cell-height);
-  background-position: 10px 10px;
+  background-position: -1px -1px;
 }
 .button-grid.editing .surface-key {
   cursor: grab;
@@ -449,6 +671,8 @@
   background: color-mix(in srgb, var(--danger) 18%, var(--surface));
 }
 .empty-cell {
+  position: relative;
+  z-index: 1;
   width: 100%;
   height: 100%;
   min-width: 0;
@@ -537,6 +761,8 @@
   top: 0;
 }
 .empty-add {
+  position: relative;
+  z-index: 1;
   display: inline-flex;
   align-items: center;
   justify-content: center;

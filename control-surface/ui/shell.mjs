@@ -3,7 +3,20 @@ import { t } from "./i18n.mjs";
 import { el, field, iconButton } from "./dom.mjs";
 import { createDropdown, hasOpenDropdown } from "./dropdown.mjs";
 import { SPACER_WIDTHS, insertTrackSpacer } from "../mixer/presentation.mjs";
+import { resolveControlVisibility } from "../mixer/strip-layout.mjs";
 import { minGridBounds } from "../panel/layout.mjs";
+
+const CONTROL_VISIBILITY_ITEMS = [
+  ["input", "Input"],
+  ["fx", "FX"],
+  ["send", "Send"],
+  ["solo", "Solo"],
+  ["phase", "Phase"],
+  ["link", "Link"],
+  ["shortcut", "Shortcut"],
+  ["rec", "REC"],
+  ["statusBar", "Status bar"],
+];
 export function placeContextMenu(anchor, menuSize, viewport, gap = 4) {
   const margin = 8,
     maxLeft = Math.max(margin, viewport.width - menuSize.width - margin),
@@ -31,6 +44,12 @@ export function mountShell(
   {
     fileActions, getPage, selectPage, isEditing = () => false,
     dispatchMixerOperation, onMidi,
+    isMidiOpen = () => false,
+    isMidiDisabled = () => false,
+    isLinksDisabled = () => false,
+    onToggleLinksDisabled = () => {},
+    isZenMode = () => false,
+    onToggleZenMode = () => {},
     getSelectedChannelId = () => null,
     projectCommands,
     getProject,
@@ -66,9 +85,14 @@ export function mountShell(
   };
   const toolbarTrigger = () =>
     root.querySelector(
-      popup === "tracks" ? "[data-track-list]" : "[data-add-spacer]",
+      popup === "tracks"
+        ? "[data-track-list]"
+        : popup === "controls"
+          ? "[data-control-list]"
+          : "[data-add-spacer]",
     );
-  const toolbarPopup = () => popup === "tracks" || popup === "spacer-add";
+  const toolbarPopup = () =>
+    popup === "tracks" || popup === "controls" || popup === "spacer-add";
   const dismissPopover = (event) => {
     if (event.target.closest?.(".ui-dropdown-menu")) return;
     const insidePopover = popover.contains(event.target),
@@ -162,27 +186,20 @@ export function mountShell(
     positionPopover();
     if (!popup) return;
     const p = getProject();
-    popover.setAttribute(
-      "aria-label",
-      t(
-        popup === "tracks"
-          ? "Tracks"
+    const popupTitle =
+      popup === "tracks"
+        ? "Tracks"
+        : popup === "controls"
+          ? "Controls"
           : popup.startsWith("spacer")
             ? "Spacer"
-            : "Layout",
-      ),
-    );
+            : "Layout";
+    popover.setAttribute("aria-label", t(popupTitle));
     if (!contextMenu)
       popover.append(
         el("header", { class: "popover-header" }, [
           el("strong", {
-            text: t(
-              popup === "tracks"
-                ? "Tracks"
-                : popup.startsWith("spacer")
-                  ? "Spacer"
-                  : "Layout",
-            ),
+            text: t(popupTitle),
           }),
           iconButton("close", t("Close settings"), () => {
             popup = null;
@@ -196,16 +213,27 @@ export function mountShell(
     });
     popover.append(body);
     if (popup === "tracks") {
-      for (const c of store.getState().channels.values())
+      for (const c of store.getState().channels.values()) {
+        let bypassLink = false;
         body.append(
           el("label", { class: "check-field" }, [
             el("input", {
               type: "checkbox",
               checked: !c.hidden,
+              onClick: (e) => {
+                bypassLink = Boolean(e.ctrlKey);
+              },
               onChange: (e) => {
                 const hidden = !e.target.checked;
+                const ctrl = bypassLink;
+                bypassLink = false;
                 if (dispatchMixerOperation) {
-                  safe(() => dispatchMixerOperation({kind:"channel.hidden",channel:c.id,value:hidden}));
+                  safe(() =>
+                    dispatchMixerOperation(
+                      { kind: "channel.hidden", channel: c.id, value: hidden },
+                      { bypassLink: ctrl },
+                    ),
+                  );
                   return;
                 }
                 safe(() =>
@@ -225,6 +253,42 @@ export function mountShell(
             c.name,
           ]),
         );
+      }
+      positionPopover();
+      return;
+    }
+    if (popup === "controls") {
+      const zenMode = Boolean(isZenMode());
+      const fieldKey = zenMode ? "zenControls" : "controls";
+      const vis = resolveControlVisibility(p.mixer?.[fieldKey], {
+        zenMode,
+        raw: store.getState().raw,
+      });
+      for (const [key, label] of CONTROL_VISIBILITY_ITEMS) {
+        body.append(
+          el("label", { class: "check-field" }, [
+            el("input", {
+              type: "checkbox",
+              checked: vis[key],
+              "data-control-key": key,
+              onChange: (e) => {
+                const checked = e.target.checked;
+                safe(() => {
+                  const latest = getProject();
+                  const curVis = resolveControlVisibility(
+                    latest.mixer?.[fieldKey],
+                    { zenMode, raw: store.getState().raw },
+                  );
+                  editMixer(() => ({
+                    [fieldKey]: { ...curVis, [key]: checked },
+                  }));
+                });
+              },
+            }),
+            t(label),
+          ]),
+        );
+      }
       positionPopover();
       return;
     }
@@ -431,6 +495,17 @@ export function mountShell(
           : "—";
     const history = actionHistory.getStatus();
     const recoveryCount = getRecoveries().length;
+    const midiOpen = Boolean(isMidiOpen());
+    const midiDisabled = Boolean(isMidiDisabled());
+    const zenMode = Boolean(isZenMode());
+    const controlVis = resolveControlVisibility(
+      getProject().mixer?.[zenMode ? "zenControls" : "controls"],
+      { zenMode, raw: state.raw },
+    );
+    const showStatusBar = controlVis.statusBar;
+    if (zenMode && (popup === "spacer" || popup === "spacer-add")) {
+      popup = null;
+    }
     const nextSignature = JSON.stringify([
       t("Tracks"),
       audio.sampleRate,
@@ -439,11 +514,17 @@ export function mountShell(
       audio.running,
       state.playing,
       state.ready,
+      state.raw?.channelControls,
       history,
       projectCommands.busy,
       appearance.theme,
       appearance.scale,
       getProject().panel.visible !== false,
+      midiOpen,
+      midiDisabled,
+      isLinksDisabled(),
+      zenMode,
+      showStatusBar,
       recoveryCount,
     ]);
     if (nextSignature === toolbarSignature) {
@@ -464,102 +545,150 @@ export function mountShell(
     input.onchange = () => {
       if (input.files[0]) safe(() => fileActions.importFile(input.files[0]));
     };
-    const actions = el("div", { class: "toolbar-actions" }, [
-      command("new", "New project", () => projectCommands.run("new"), false, {
-        "data-toolbar-action": "new",
-      }),
-      command("open", "Open project", () => projectCommands.run("open"), false, {
-        "data-toolbar-action": "open",
-      }),
-      command(
-        "save",
-        "Save project",
-        () => {
-          document.activeElement?.blur();
-          return projectCommands.run("save");
-        },
-        false,
-        { "data-toolbar-action": "save" },
+    const playButton = command(
+      state.playing ? "pause" : "play",
+      state.playing ? "Pause" : "Play",
+      () => adapter.bridge.transport.setPlaying(!store.getState().playing),
+      false,
+      { "data-toolbar-action": state.playing ? "pause" : "play" },
+    );
+    const linkButton = iconButton(
+      isLinksDisabled() ? "linkBreak" : "link",
+      t(
+        isLinksDisabled()
+          ? "Links temporarily disabled"
+          : "Temporarily disable all links",
       ),
-      command(
-        "undo",
-        "Undo",
-        () => actionHistory.undo(),
-        !history.canUndo || projectCommands.busy || !state.ready,
-        { "data-toolbar-action": "undo" },
-      ),
-      command(
-        "redo",
-        "Redo",
-        () => actionHistory.redo(),
-        !history.canRedo || projectCommands.busy || !state.ready,
-        { "data-toolbar-action": "redo" },
-      ),
-      iconButton(
-        "plus",
-        t("Add channel"),
-        (e) =>
-          safe(() =>
-            adapter.openMenu("AddChannel", {
-              anchor: e.currentTarget.getBoundingClientRect(),
+      () => onToggleLinksDisabled?.(),
+      {
+        class: `icon-button link-break-toolbar${isLinksDisabled() ? " active" : ""}`,
+        "aria-pressed": isLinksDisabled(),
+        "data-toolbar-action": "link-break",
+      },
+    );
+    const tracksButton = iconButton(
+      "tracks",
+      t("Tracks"),
+      () => {
+        popupAnchor = undefined;
+        popup = popup === "tracks" ? null : "tracks";
+        renderPopover();
+      },
+      { "data-track-list": "" },
+    );
+    const controlsButton = iconButton(
+      "controls",
+      t("Controls"),
+      () => {
+        popupAnchor = undefined;
+        popup = popup === "controls" ? null : "controls";
+        renderPopover();
+      },
+      { "data-control-list": "" },
+    );
+    const surfaceButton = iconButton(
+      "surface",
+      t("Control surface"),
+      () =>
+        editProject((p) => ({
+          ...p,
+          panel: { ...p.panel, visible: p.panel.visible === false },
+        })),
+      {
+        "aria-pressed": getProject().panel.visible !== false,
+        "data-toolbar-action": "surface",
+        class: `icon-button${getRecoveries().length ? " has-recovery" : ""}`,
+        "aria-description": getRecoveries().length
+          ? t("Recovery available in Layout")
+          : undefined,
+      },
+    );
+    const actions = el(
+      "div",
+      { class: "toolbar-actions" },
+      zenMode
+        ? [playButton, linkButton, tracksButton, controlsButton, surfaceButton]
+        : [
+            command("new", "New project", () => projectCommands.run("new"), false, {
+              "data-toolbar-action": "new",
             }),
-          ),
-        { "data-toolbar-action": "add-channel" },
-      ),
-      iconButton(
-        "spacer",
-        t("Add spacer"),
-        () => {
-          popupAnchor = undefined;
-          popup = popup === "spacer-add" ? null : "spacer-add";
-          renderPopover();
-        },
-        { "data-add-spacer": "" },
-      ),
-      command(
-        state.playing ? "pause" : "play",
-        state.playing ? "Pause" : "Play",
-        () => adapter.bridge.transport.setPlaying(!store.getState().playing),
-        false,
-        { "data-toolbar-action": state.playing ? "pause" : "play" },
-      ),
-      iconButton(
-        "surface",
-        t("Control surface"),
-        () =>
-          editProject((p) => ({
-            ...p,
-            panel: { ...p.panel, visible: p.panel.visible === false },
-          })),
-        {
-          "aria-pressed": getProject().panel.visible !== false,
-          "data-toolbar-action": "surface",
-          class: `icon-button${getRecoveries().length ? " has-recovery" : ""}`,
-          "aria-description": getRecoveries().length
-            ? t("Recovery available in Layout")
-            : undefined,
-        },
-      ),
-      iconButton(
-        "tracks",
-        t("Tracks"),
-        () => {
-          popupAnchor = undefined;
-          popup = popup === "tracks" ? null : "tracks";
-          renderPopover();
-        },
-        { "data-track-list": "" },
-      ),
-      iconButton(
-        "midi",
-        t("MIDI"),
-        () => {
-          closeLayout();
-          onMidi?.();
-        },
-        { class: "icon-button midi-toolbar", "aria-label": "MIDI" },
-      ),
-    ]);
+            command("open", "Open project", () => projectCommands.run("open"), false, {
+              "data-toolbar-action": "open",
+            }),
+            command(
+              "save",
+              "Save project",
+              () => {
+                document.activeElement?.blur();
+                return projectCommands.run("save");
+              },
+              false,
+              { "data-toolbar-action": "save" },
+            ),
+            command(
+              "undo",
+              "Undo",
+              () => actionHistory.undo(),
+              !history.canUndo || projectCommands.busy || !state.ready,
+              { "data-toolbar-action": "undo" },
+            ),
+            command(
+              "redo",
+              "Redo",
+              () => actionHistory.redo(),
+              !history.canRedo || projectCommands.busy || !state.ready,
+              { "data-toolbar-action": "redo" },
+            ),
+            playButton,
+            linkButton,
+            tracksButton,
+            controlsButton,
+            el("span", {
+              class: "toolbar-btn-spacer",
+              "aria-hidden": "true",
+            }),
+            iconButton(
+              "plus",
+              t("Add channel"),
+              (e) =>
+                safe(() =>
+                  adapter.openMenu("AddChannel", {
+                    anchor: e.currentTarget.getBoundingClientRect(),
+                  }),
+                ),
+              { "data-toolbar-action": "add-channel" },
+            ),
+            iconButton(
+              "spacer",
+              t("Add spacer"),
+              () => {
+                popupAnchor = undefined;
+                popup = popup === "spacer-add" ? null : "spacer-add";
+                renderPopover();
+              },
+              { "data-add-spacer": "" },
+            ),
+            iconButton(
+              "midi",
+              midiDisabled ? t("MIDI devices could not be retrieved") : t("MIDI"),
+              () => {
+                if (midiDisabled) return;
+                closeLayout();
+                onMidi?.();
+              },
+              {
+                class: `icon-button midi-toolbar${midiOpen && !midiDisabled ? " active" : ""}`,
+                disabled: midiDisabled,
+                "aria-label": midiDisabled
+                  ? t("MIDI devices could not be retrieved")
+                  : "MIDI",
+                "aria-pressed": midiOpen && !midiDisabled,
+                "data-toolbar-action": "midi",
+              },
+            ),
+            surfaceButton,
+          ],
+    );
     const readout = el(
       "div",
       {
@@ -585,18 +714,34 @@ export function mountShell(
     );
     const footer = document.querySelector("#shortcut-help"),
       existingReadout = footer?.querySelector(".sample-rate");
-    if (existingReadout) existingReadout.replaceWith(readout);
-    else footer?.append(readout);
-    if (footer) {
-      if (!historyWarning.isConnected) readout.before(historyWarning);
-      footer.classList.toggle("has-history-warning", history.disabled);
-      historyWarning.hidden = !history.disabled;
-      const message = history.disabled
-        ? t("Skin edits can no longer be undone. Restart the skin.")
-        : "";
-      if (historyWarning.textContent !== message)
-        historyWarning.textContent = message;
+    if (!showStatusBar) {
+      existingReadout?.remove();
+      if (footer) footer.hidden = true;
+    } else {
+      if (footer) footer.hidden = false;
+      if (existingReadout) existingReadout.replaceWith(readout);
+      else footer?.append(readout);
+      if (footer) {
+        if (!historyWarning.isConnected) readout.before(historyWarning);
+        footer.classList.toggle("has-history-warning", history.disabled);
+        historyWarning.hidden = !history.disabled;
+        const message = history.disabled
+          ? t("Skin edits can no longer be undone. Restart the skin.")
+          : "";
+        if (historyWarning.textContent !== message)
+          historyWarning.textContent = message;
+      }
     }
+    const zenButton = iconButton(
+      "zen",
+      t(zenMode ? "Exit zen mode" : "Zen mode"),
+      () => safe(() => onToggleZenMode?.()),
+      {
+        class: `icon-button zen-toolbar${zenMode ? " active" : ""}`,
+        "aria-pressed": zenMode,
+        "data-toolbar-action": "zen",
+      },
+    );
     const currentTheme = appearance.theme === "light" ? "light" : "dark",
       targetTheme = currentTheme === "light" ? "dark" : "light",
       currentScale = Number.isFinite(appearance.scale) ? appearance.scale : 1,
@@ -605,6 +750,7 @@ export function mountShell(
         safe(() => adapter.bridge.appearance.setScale(Number(next.toFixed(2))));
       },
       appearanceControls = [
+        zenButton,
         iconButton(
           targetTheme === "light" ? "sun" : "moon",
           t(
@@ -640,6 +786,7 @@ export function mountShell(
       actions,
       el("span", { class: "toolbar-space" }),
       el("div", { class: "toolbar-right" }, [
+        ...(!showStatusBar ? [readout] : []),
         ...appearanceControls,
         iconButton(
           "settings",
@@ -675,7 +822,9 @@ export function mountShell(
         e.button === 0 &&
         (e.target === root ||
           e.target.classList.contains("toolbar-space") ||
-          e.target.classList.contains("toolbar-actions"))
+          e.target.classList.contains("toolbar-actions") ||
+          e.target.classList.contains("toolbar-btn-spacer") ||
+          e.target.closest(".toolbar-right .sample-rate"))
       )
         safe(() => adapter.window.startDrag());
     };

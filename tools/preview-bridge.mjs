@@ -213,20 +213,47 @@ export async function bootPreview() {
         });
       },
     },
-    window: {
-      requiresStartup: () => false,
-      async startDrag() {
-        calls.push({ method: "window.startDrag" });
-      },
-      async minimize() {},
-      async toggleMaximize() {},
-      async close() {
-        calls.push({ method: "window.close" });
-      },
-      async getBounds() {
-        return { width: innerWidth, height: innerHeight };
-      },
-    },
+    window: (() => {
+      let simulatedBounds = null;
+      return {
+        requiresStartup: () => false,
+        async startDrag() {
+          calls.push({ method: "window.startDrag" });
+        },
+        async minimize() {},
+        async toggleMaximize() {},
+        async close() {
+          calls.push({ method: "window.close" });
+        },
+        async getBounds() {
+          return {
+            x: simulatedBounds?.x ?? 100,
+            y: simulatedBounds?.y ?? 100,
+            width: simulatedBounds?.width ?? innerWidth,
+            height: simulatedBounds?.height ?? innerHeight,
+            dpi: 96,
+          };
+        },
+        async setBounds(next) {
+          calls.push({ method: "window.setBounds", bounds: structuredClone(next) });
+          simulatedBounds = {
+            x: next.x ?? simulatedBounds?.x ?? 100,
+            y: next.y ?? simulatedBounds?.y ?? 100,
+            width: next.width ?? simulatedBounds?.width ?? innerWidth,
+            height: next.height ?? simulatedBounds?.height ?? innerHeight,
+          };
+        },
+        async getDisplays() {
+          return [
+            {
+              bounds: { x: 0, y: 0, width: 1920, height: 1080 },
+              workArea: { x: 0, y: 0, width: 1920, height: 1040 },
+              dpi: 96,
+            },
+          ];
+        },
+      };
+    })(),
     menu: {},
   };
   for (const [method, field, graph] of [

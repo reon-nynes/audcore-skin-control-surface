@@ -201,3 +201,120 @@ export function fitGrid({
     overflow: cellHeight * rows + (rows - 1) * 6 > availableHeight,
   };
 }
+
+export const DRAG_PAGE_INITIAL_DELAY_MS = 200;
+export const DRAG_PAGE_DEBOUNCE_DELAY_MS = 600;
+
+export function createDragPageTurner({
+  onSwitch,
+  canContinue = () => true,
+  initialDelayMs = DRAG_PAGE_INITIAL_DELAY_MS,
+  debounceDelayMs = DRAG_PAGE_DEBOUNCE_DELAY_MS,
+  now = () => performance.now(),
+  setTimer = (fn, ms) => setTimeout(fn, ms),
+  clearTimer = (id) => clearTimeout(id),
+}) {
+  let hovered = null;
+  let timer = null;
+  let lastSwitchAt = -Infinity;
+
+  const clear = () => {
+    if (timer !== null) {
+      clearTimer(timer);
+      timer = null;
+    }
+  };
+
+  const schedule = (step, delay) => {
+    clear();
+    timer = setTimer(() => {
+      timer = null;
+      if (hovered !== step) return;
+      const switched = onSwitch(step);
+      if (switched) {
+        lastSwitchAt = now();
+        if (hovered === step && canContinue(step)) {
+          schedule(step, debounceDelayMs);
+        }
+      }
+    }, delay);
+  };
+
+  return {
+    hover(step) {
+      const next = step || null;
+      if (next === hovered) return;
+      clear();
+      hovered = next;
+      if (!hovered) return;
+      const sinceLast = now() - lastSwitchAt;
+      const delay =
+        sinceLast >= debounceDelayMs
+          ? initialDelayMs
+          : Math.max(initialDelayMs, debounceDelayMs - sinceLast);
+      schedule(hovered, delay);
+    },
+    get hovered() {
+      return hovered;
+    },
+    stop() {
+      clear();
+      hovered = null;
+    },
+  };
+}
+
+export function choosePanelHeaderLayout({
+  availableWidth,
+  leftBaseWidth,
+  dimsWidth = 0,
+  leftWidth,
+  pagerWidth,
+  rightWidth,
+  compactModeWidth = 44,
+  editWidth = 0,
+  gap = 8,
+  spacerWidth = 20,
+}) {
+  if (!Number.isFinite(availableWidth) || availableWidth <= 0) {
+    return "two-row-top-dims";
+  }
+  const hasDims = Number.isFinite(dimsWidth) && dimsWidth > 0;
+  const baseLeft = Number.isFinite(leftBaseWidth)
+    ? leftBaseWidth
+    : (leftWidth ?? 0);
+  const fullLeft = Number.isFinite(leftBaseWidth)
+    ? baseLeft + (hasDims ? 4 + dimsWidth : 0)
+    : (leftWidth ?? 0);
+
+  // 1. Single row, pager dead center
+  if (2 * Math.max(fullLeft, rightWidth) + pagerWidth + 2 * gap <= availableWidth) {
+    return "single-centered";
+  }
+  // 2. Single row, flow with spacer after edit/dims
+  if (fullLeft + spacerWidth + pagerWidth + gap + rightWidth <= availableWidth) {
+    return "single-flow";
+  }
+  // 3. Two rows, keep cols x rows on Row 1 next to edit; pager centered on Row 2
+  if (fullLeft + gap + rightWidth <= availableWidth && pagerWidth <= availableWidth) {
+    return "two-row-top-dims";
+  }
+  // 4. Two rows, drop cols x rows to Row 2 alongside pager (edit mode only)
+  if (
+    hasDims &&
+    baseLeft + gap + rightWidth <= availableWidth &&
+    pagerWidth + gap + dimsWidth <= availableWidth
+  ) {
+    return "two-row-bottom-dims";
+  }
+  // 5a. Two rows, collapse 4-button mode group into a compact mode dropdown on Row 1
+  const compactLeft = compactModeWidth + (editWidth > 0 ? 4 + editWidth : 0);
+  const row2Fits = hasDims
+    ? pagerWidth + gap + dimsWidth <= availableWidth
+    : pagerWidth <= availableWidth;
+  if (compactLeft + gap + rightWidth <= availableWidth && row2Fits) {
+    return "two-row-compact-mode";
+  }
+  // 5b. Extreme narrow: compact overflow options menu on Row 1, clean pager on Row 2
+  return "two-row-compact-menu";
+}

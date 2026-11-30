@@ -240,8 +240,16 @@ with sync_playwright() as playwright:
     mic_fx2 = mic.locator('.effect-row[data-effect-instance="2"]')
     mic_fx3 = mic.locator('.effect-row[data-effect-instance="3"]')
 
-    # Probe mic starts with fxBypass: true in resync.json -> no active delay warning until un-bypassed
+    # Probe mic starts with fxBypass: true in resync.json.
+    # Under Audcore's default keepBypassLatency: true, bypassed FX still keep their latency!
     expect(mic.locator(".fx-list.fx-bypassed")).to_have_count(1)
+    expect(mic_fx2.locator(".effect-delay-warn")).to_have_count(1)
+
+    # With latencyPolicy.keepBypassLatency = false, bypassed FX chain hides its delay warning
+    page.evaluate(
+        "() => previewHost.patch({ latencyPolicy: { keepBypassLatency: false } })"
+    )
+    wait_frames(page)
     expect(mic_fx2.locator(".effect-delay-warn")).to_have_count(0)
     mic.locator(".fx-bypass-button").click()
     wait_frames(page)
@@ -270,10 +278,16 @@ with sync_playwright() as playwright:
         == before_editor + 1
     ), "double-clicking over .effect-delay-warn must invoke effect.openEditor"
 
-    # Bypassing channel FX chain hides the active delay warning badge
+    # Bypassing channel FX chain hides the active delay warning badge when keepBypassLatency is false
     fx_btn.click()
     wait_frames(page)
     expect(yi_row.locator(".effect-delay-warn")).to_have_count(0)
+    # Re-enabling keepBypassLatency restores the warning badge even while bypassed
+    page.evaluate(
+        "() => previewHost.patch({ latencyPolicy: { keepBypassLatency: true } })"
+    )
+    wait_frames(page)
+    expect(yi_row.locator(".effect-delay-warn")).to_have_count(1)
     fx_btn.click()
     wait_frames(page)
     expect(yi_row.locator(".effect-delay-warn")).to_have_count(1)
