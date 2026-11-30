@@ -1,25 +1,6 @@
+import { fxDelay } from "./latency.mjs";
+export { fxDelay };
 export const SPACER_WIDTHS = [1 / 6, 1 / 5, 1 / 4, 1 / 3, 1 / 2, 1];
-export function fxDelay(channel, raw) {
-  const rate = raw.audio?.sampleRate;
-  if (channel.fxBypass || !(rate > 0)) return null;
-  const samples = channel.effects.reduce((sum, e) => {
-    const value = raw.effectInfo?.[e.identity.instance]?.latencySamples;
-    return (
-      sum +
-      (!e.bypass && !e.offline && Number.isFinite(value) && value > 0
-        ? value
-        : 0)
-    );
-  }, 0);
-  if (!samples) return null;
-  const milliseconds = (samples * 1000) / rate;
-  return {
-    milliseconds,
-    text: `${Number(milliseconds.toFixed(1)) || "<0.1"}ms`,
-    high: milliseconds >= 10,
-    ignored: channel.identity?.ignore_latency === true,
-  };
-}
 const itemKey = (item) =>
   item.kind === "channel"
     ? `channel:${item.channel.id}`

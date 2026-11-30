@@ -9,6 +9,7 @@ import {
   TOOL_ORDER,
   DEFAULT_TOOL_METRICS,
   resolveChannelControls,
+  resolveEffectiveChannelControls,
   resolveStripVerticalLayout,
   clampOperationValue,
   visibleToolButtons,
@@ -105,11 +106,39 @@ test("clampOperationValue caps channel.gain and send.level at 0 dB only when gai
     clampOperationValue({ kind: "channel.phase", channel: "c1", value: 180 }, limited),
     { kind: "channel.phase", channel: "c1", value: 180 },
   );
+  assert.deepEqual(
+    clampOperationValue(
+      { kind: "effect.primary", channel: "c1", instance: "fx1", parameter: "0", value: 1.4 },
+      unlimited,
+    ),
+    { kind: "effect.primary", channel: "c1", instance: "fx1", parameter: "0", value: 1 },
+  );
+  assert.deepEqual(
+    clampOperationValue(
+      { kind: "effect.primary", channel: "c1", instance: "fx1", parameter: "0", value: -0.2 },
+      unlimited,
+    ),
+    { kind: "effect.primary", channel: "c1", instance: "fx1", parameter: "0", value: 0 },
+  );
+  assert.deepEqual(
+    clampOperationValue(
+      { kind: "effect.wet", channel: "c1", instance: "fx1", value: 1.5 },
+      unlimited,
+    ),
+    { kind: "effect.wet", channel: "c1", instance: "fx1", value: 1 },
+  );
+  assert.deepEqual(
+    clampOperationValue(
+      { kind: "effect.wet", channel: "c1", instance: "fx1", value: -0.1 },
+      unlimited,
+    ),
+    { kind: "effect.wet", channel: "c1", instance: "fx1", value: 0 },
+  );
 });
 
 test("visibleToolButtons drops from top down (FX first) and adapts to enabled subset", () => {
-  // 6 buttons need 26 + 36 + 36 + 26 + 37 + 26 + 5*3 = 202px budget -> 202 + 56 + 52 = 310px
-  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 310), [
+  // 6 buttons need 34 + 36 + 36 + 34 + 37 + 26 + 5*3 = 218px budget -> 218 + 56 + 52 = 326px
+  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 326), [
     "fx",
     "solo",
     "phase",
@@ -117,7 +146,7 @@ test("visibleToolButtons drops from top down (FX first) and adapts to enabled su
     "shortcut",
     "record",
   ]);
-  // At DEFAULT_LOWER_HEIGHT = 290, 5 buttons fit (solo..record need 173 + 108 = 281px).
+  // At DEFAULT_LOWER_HEIGHT = 290, 5 buttons fit (solo..record need 181 + 108 = 289px).
   assert.deepEqual(visibleToolButtons(TOOL_ORDER, DEFAULT_LOWER_HEIGHT), [
     "solo",
     "phase",
@@ -125,14 +154,14 @@ test("visibleToolButtons drops from top down (FX first) and adapts to enabled su
     "shortcut",
     "record",
   ]);
-  // A bound or unbound shortcut reserves 37px; enlarged solo & phase reserve 36px each.
-  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 242), [
+  // A bound or unbound shortcut reserves 37px; solo & phase reserve 36px; link reserves 34px.
+  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 250), [
     "phase",
     "link",
     "shortcut",
     "record",
   ]);
-  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 210), [
+  assert.deepEqual(visibleToolButtons(TOOL_ORDER, 211), [
     "link",
     "shortcut",
     "record",
@@ -143,8 +172,8 @@ test("visibleToolButtons drops from top down (FX first) and adapts to enabled su
   assert.deepEqual(visibleToolButtons(TOOL_ORDER, 150), ["record"]);
   assert.deepEqual(visibleToolButtons(TOOL_ORDER, 132), []);
 
-  // Three buttons including the taller shortcut fit at 203px.
-  assert.deepEqual(visibleToolButtons(["link", "shortcut", "record"], 203), [
+  // Three buttons including the enlarged link and taller shortcut fit at 211px.
+  assert.deepEqual(visibleToolButtons(["link", "shortcut", "record"], 211), [
     "link",
     "shortcut",
     "record",
@@ -199,12 +228,17 @@ test("effectLatencyMs and hasHighEffectDelay flag active >= 10 ms plugins only",
   assert.ok(effectLatencyMs(fxLow, raw) < 10);
   assert.equal(hasHighEffectDelay(fxLow, raw), false);
 
-  assert.equal(effectLatencyMs({ ...fxHigh, bypass: true }, raw), 0);
-  assert.equal(hasHighEffectDelay({ ...fxHigh, bypass: true }, raw), false);
+  // Default Audcore policy keeps bypassed plugin latency; keepBypassLatency: false drops it.
+  assert.equal(effectLatencyMs({ ...fxHigh, bypass: true }, raw), 10);
+  assert.equal(hasHighEffectDelay({ ...fxHigh, bypass: true }, raw), true);
+  const dropBypass = { ...raw, latencyPolicy: { keepBypassLatency: false } };
+  assert.equal(effectLatencyMs({ ...fxHigh, bypass: true }, dropBypass), 0);
+  assert.equal(hasHighEffectDelay({ ...fxHigh, bypass: true }, dropBypass), false);
   assert.equal(effectLatencyMs({ ...fxHigh, offline: true }, raw), 0);
   assert.equal(hasHighEffectDelay({ ...fxHigh, offline: true }, raw), false);
-  assert.equal(effectLatencyMs(fxHigh, { effectInfo: raw.effectInfo }), 0);
-  assert.equal(hasHighEffectDelay(fxHigh, { effectInfo: raw.effectInfo }), false);
+  // Missing audio.sampleRate falls back to graph.sample_rate or 48000 Hz.
+  assert.equal(effectLatencyMs(fxHigh, { effectInfo: raw.effectInfo }), 10);
+  assert.equal(hasHighEffectDelay(fxHigh, { effectInfo: raw.effectInfo }), true);
 });
 
 test("resolveStripVerticalLayout fits Audcore minimum heights without overflowing footer behind status bar", () => {
@@ -278,4 +312,111 @@ test("resolveStripVerticalLayout fits Audcore minimum heights without overflowin
   assert.equal(noRouting.minStripHeight, 130);
   assert.equal(noRouting.effectiveLowerHeight, 126);
   assert.equal(noRouting.routingHeight, 0);
+});
+
+test("resolveEffectiveChannelControls syncs initial normal-mode visibility from Audcore and keeps Zen mode independent", () => {
+  const rawHidden = {
+    channelControls: {
+      input: false,
+      effects: false,
+      sends: false,
+      fx: false,
+      solo: false,
+      phase: false,
+      recording: false,
+      gainLimit: true,
+    },
+  };
+  // First-time load (no saved skin controls): normal mode syncs Audcore channelControls while skin-only controls default on
+  const syncedHidden = resolveEffectiveChannelControls(rawHidden, {
+    zenMode: false,
+  });
+  assert.deepEqual(syncedHidden, {
+    input: false,
+    effects: false,
+    sends: false,
+    fx: false,
+    solo: false,
+    phase: false,
+    link: true,
+    shortcut: true,
+    recording: false,
+    statusBar: true,
+    gainLimit: true,
+    faderMaxDb: 0,
+    sendMaxDb: 0,
+  });
+
+  // Audcore default-like snapshot (effects on, fx bypass off, solo off, phase off) keeps FX visible and hides solo/phase
+  const rawTypical = {
+    channelControls: {
+      input: true,
+      effects: true,
+      sends: true,
+      fx: false,
+      solo: false,
+      phase: false,
+      recording: true,
+      gainLimit: false,
+    },
+  };
+  const syncedTypical = resolveEffectiveChannelControls(rawTypical, {
+    zenMode: false,
+  });
+  assert.equal(syncedTypical.input, true);
+  assert.equal(syncedTypical.effects, true);
+  assert.equal(syncedTypical.fx, true);
+  assert.equal(syncedTypical.sends, true);
+  assert.equal(syncedTypical.solo, false);
+  assert.equal(syncedTypical.phase, false);
+  assert.equal(syncedTypical.recording, true);
+
+  // Without Audcore channelControls, normal mode defaults all 9 controls on
+  const fallbackNormal = resolveEffectiveChannelControls(undefined, {
+    zenMode: false,
+  });
+  assert.equal(fallbackNormal.solo, true);
+  assert.equal(fallbackNormal.phase, true);
+  assert.equal(fallbackNormal.statusBar, true);
+
+  // Zen mode defaults to only solo, shortcut, and rec (independent of Audcore channelControls)
+  const zen = resolveEffectiveChannelControls(rawHidden, { zenMode: true });
+  assert.deepEqual(zen, {
+    input: false,
+    effects: false,
+    sends: false,
+    fx: false,
+    solo: true,
+    phase: false,
+    link: false,
+    shortcut: true,
+    recording: true,
+    statusBar: false,
+    gainLimit: true,
+    faderMaxDb: 0,
+    sendMaxDb: 0,
+  });
+
+  // Explicit skin overrides take precedence over Audcore defaults independently for normal vs Zen modes
+  const customNormal = resolveEffectiveChannelControls(rawHidden, {
+    zenMode: false,
+    controls: { fx: true, solo: true, statusBar: false },
+    zenControls: { phase: true },
+  });
+  assert.equal(customNormal.fx, true);
+  assert.equal(customNormal.effects, true);
+  assert.equal(customNormal.solo, true);
+  assert.equal(customNormal.phase, false);
+  assert.equal(customNormal.statusBar, false);
+
+  const customZen = resolveEffectiveChannelControls(rawHidden, {
+    zenMode: true,
+    controls: { fx: true, statusBar: false },
+    zenControls: { phase: true, rec: false },
+  });
+  assert.equal(customZen.phase, true);
+  assert.equal(customZen.recording, false);
+  assert.equal(customZen.solo, true);
+  assert.equal(customZen.shortcut, true);
+  assert.equal(customZen.fx, false);
 });

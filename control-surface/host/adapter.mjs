@@ -139,6 +139,8 @@ export function readEvent(event, previous) {
         throw Error("Invalid channel rack");
       const value = structuredClone(change.value);
       channel[change.field] = value;
+      if (change.field === "fx_bypass") channel.fxBypass = Boolean(value);
+      else if (change.field === "fxBypass") channel.fx_bypass = Boolean(value);
       if (change.displayColor !== undefined) {
         channel.displayColor = change.displayColor;
       } else if (change.graphField === "color" || change.field === "color") {
@@ -178,9 +180,7 @@ export function readEvent(event, previous) {
     Number.isSafeInteger(event.instance) &&
     event.parameter &&
     Number.isSafeInteger(event.parameter.id) &&
-    Number.isFinite(event.parameter.normalized) &&
-    event.parameter.normalized >= 0 &&
-    event.parameter.normalized <= 1
+    Number.isFinite(event.parameter.normalized)
   ) {
     if (
       !raw.channels.some((c) =>
@@ -188,9 +188,11 @@ export function readEvent(event, previous) {
       )
     )
       throw Error("Primary effect identity is missing");
+    const parameter = structuredClone(event.parameter);
+    parameter.normalized = Math.max(0, Math.min(1, parameter.normalized));
     raw.primary = {
       ...raw.primary,
-      [event.instance]: structuredClone(event.parameter),
+      [event.instance]: parameter,
     };
   } else throw Error(`Unverified host event: ${event.type}`);
   if (!Array.isArray(raw.channels)) throw Error("Invalid channel list");
@@ -213,11 +215,11 @@ export function readEvent(event, previous) {
       )
         delete map[instance];
   };
-  if (!(event.type === "patch" && Object.hasOwn(event.changes, "primary")))
+  if (!(event.type === "change" && event.key === "primary") && !(event.type === "patch" && Object.hasOwn(event.changes, "primary")))
     pruneStale(raw.primary);
-  if (!(event.type === "patch" && Object.hasOwn(event.changes, "missingEffects")))
+  if (!(event.type === "change" && event.key === "missingEffects") && !(event.type === "patch" && Object.hasOwn(event.changes, "missingEffects")))
     pruneStale(raw.missingEffects);
-  if (!(event.type === "patch" && Object.hasOwn(event.changes, "effectInfo")))
+  if (!(event.type === "change" && event.key === "effectInfo") && !(event.type === "patch" && Object.hasOwn(event.changes, "effectInfo")))
     pruneStale(raw.effectInfo);
   return raw;
 }
@@ -352,7 +354,7 @@ export function normalizeState(raw, revision, epoch) {
       recording: !!c.recording,
       recordingStopping: !!c.recording_stopping,
       phase: c.phase ?? 0,
-      fxBypass: !!c.fxBypass,
+      fxBypass: !!(c.fxBypass ?? c.fx_bypass),
       alignRight: !!c.align_right,
       identity: c,
       effectIdentityPending: rack.length !== c.rack.length,
@@ -365,7 +367,7 @@ export function normalizeState(raw, revision, epoch) {
         name: raw.effectLabels?.[e.instance] || e.alias || e.name,
         bypass: !!e.bypass,
         offline: !!e.offline,
-        wet: e.wet ?? 1,
+        wet: Number.isFinite(e.wet) ? Math.max(0, Math.min(1, e.wet)) : 1,
         primaries:
           raw.primary?.[e.instance] &&
           Number.isSafeInteger(raw.primary[e.instance].id) &&
@@ -374,7 +376,7 @@ export function normalizeState(raw, revision, epoch) {
                 {
                   id: String(raw.primary[e.instance].id),
                   name: raw.primary[e.instance].label,
-                  normalized: raw.primary[e.instance].normalized,
+                  normalized: Math.max(0, Math.min(1, raw.primary[e.instance].normalized)),
                   defaultNormalized: raw.primary[e.instance].default_normalized,
                   metadata: raw.primary[e.instance],
                 },

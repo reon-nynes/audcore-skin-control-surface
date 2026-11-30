@@ -79,6 +79,76 @@ export const DEFAULT_TOOL_METRICS = {
   gap: 3,
 };
 
+export const CONTROL_VISIBILITY_KEYS = [
+  "input",
+  "fx",
+  "send",
+  "solo",
+  "phase",
+  "link",
+  "shortcut",
+  "rec",
+  "statusBar",
+];
+
+export const DEFAULT_CONTROL_VISIBILITY = {
+  input: true,
+  fx: true,
+  send: true,
+  solo: true,
+  phase: true,
+  link: true,
+  shortcut: true,
+  rec: true,
+  statusBar: true,
+};
+
+export const DEFAULT_ZEN_CONTROL_VISIBILITY = {
+  input: false,
+  fx: false,
+  send: false,
+  solo: true,
+  phase: false,
+  link: false,
+  shortcut: true,
+  rec: true,
+  statusBar: false,
+};
+
+export function defaultNormalControlVisibility(raw) {
+  if (!raw?.channelControls || typeof raw.channelControls !== "object") {
+    return { ...DEFAULT_CONTROL_VISIBILITY };
+  }
+  const base = resolveChannelControls(raw);
+  return {
+    input: base.input,
+    fx: base.effects || base.fx,
+    send: base.sends,
+    solo: base.solo,
+    phase: base.phase,
+    link: true,
+    shortcut: true,
+    rec: base.recording,
+    statusBar: true,
+  };
+}
+
+export function resolveControlVisibility(
+  overrides,
+  { zenMode = false, raw = null } = {},
+) {
+  const defaults = zenMode
+    ? DEFAULT_ZEN_CONTROL_VISIBILITY
+    : defaultNormalControlVisibility(raw);
+  const out = { ...defaults };
+  if (overrides && typeof overrides === "object") {
+    for (const key of CONTROL_VISIBILITY_KEYS) {
+      if (typeof overrides[key] === "boolean") out[key] = overrides[key];
+    }
+  }
+  return out;
+}
+
 export function resolveChannelControls(raw) {
   const cc = raw?.channelControls || {};
   const gainLimit = cc.gainLimit === true;
@@ -96,8 +166,43 @@ export function resolveChannelControls(raw) {
   };
 }
 
+export function resolveEffectiveChannelControls(
+  raw,
+  { zenMode = false, controls = null, zenControls = null } = {},
+) {
+  const base = resolveChannelControls(raw);
+  const vis = resolveControlVisibility(zenMode ? zenControls : controls, {
+    zenMode,
+    raw,
+  });
+  return {
+    input: vis.input,
+    effects: vis.fx,
+    sends: vis.send,
+    fx: vis.fx,
+    solo: vis.solo,
+    phase: vis.phase,
+    link: vis.link,
+    shortcut: vis.shortcut,
+    recording: vis.rec,
+    statusBar: vis.statusBar,
+    gainLimit: base.gainLimit,
+    faderMaxDb: base.faderMaxDb,
+    sendMaxDb: base.sendMaxDb,
+  };
+}
+
 export function clampOperationValue(op, state) {
-  if (!op || state?.raw?.channelControls?.gainLimit !== true) return op;
+  if (!op) return op;
+  if (
+    (op.kind === "effect.primary" || op.kind === "effect.wet") &&
+    Number.isFinite(op.value)
+  ) {
+    const clamped = Math.max(0, Math.min(1, op.value));
+    if (clamped !== op.value) return { ...op, value: clamped };
+    return op;
+  }
+  if (state?.raw?.channelControls?.gainLimit !== true) return op;
   if (
     (op.kind === "channel.gain" || op.kind === "send.level") &&
     Number.isFinite(op.value) &&
@@ -129,13 +234,15 @@ export function visibleToolButtons(
   let start = enabledKeys.length;
   while (start > 0) {
     const key = enabledKeys[start - 1];
-    // Two shortcut text lines (37px); enlarged native-sized solo & phase circles (36px).
+    // Two shortcut text lines (37px); enlarged solo & phase (36px); enlarged link & fx (34px).
     const height =
       key === "shortcut"
         ? 37
         : key === "solo" || key === "phase"
           ? 36
-          : buttonHeight;
+          : key === "link" || key === "fx"
+            ? 34
+            : buttonHeight;
     if (remaining < height) break;
     remaining -= height + gap;
     start--;
@@ -164,15 +271,4 @@ export function faderScaleTicks({
   return ticks;
 }
 
-export function effectLatencyMs(effect, raw) {
-  if (!effect || effect.bypass || effect.offline) return 0;
-  const sampleRate = raw?.audio?.sampleRate;
-  if (!(sampleRate > 0)) return 0;
-  const samples = raw?.effectInfo?.[effect.identity?.instance]?.latencySamples;
-  if (!Number.isFinite(samples) || samples <= 0) return 0;
-  return (samples * 1000) / sampleRate;
-}
-
-export function hasHighEffectDelay(effect, raw) {
-  return effectLatencyMs(effect, raw) >= 10;
-}
+export { effectLatencyMs, hasHighEffectDelay } from "./latency.mjs";

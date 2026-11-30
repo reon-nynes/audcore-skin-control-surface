@@ -217,3 +217,35 @@ test("new toggle matching tolerates native float32 parameter roundoff", async ()
   };
   assert.equal(initializeToggle(button, state).state, true);
 });
+
+test("readEvent and normalizeState clamp out-of-range FX primary and wet values to 0-1", () => {
+  const highEvent = {
+    type: "primary",
+    revision: snapshot.revision + 1,
+    instance: 2,
+    parameter: {
+      ...snapshot.state.primary["2"],
+      normalized: 1.15,
+    },
+  };
+  const rawHigh = readEvent(highEvent, snapshot.state);
+  assert.equal(rawHigh.primary[2].normalized, 1);
+
+  const lowEvent = {
+    type: "primary",
+    revision: snapshot.revision + 2,
+    instance: 2,
+    parameter: {
+      ...snapshot.state.primary["2"],
+      normalized: -0.05,
+    },
+  };
+  const rawLow = readEvent(lowEvent, rawHigh);
+  assert.equal(rawLow.primary[2].normalized, 0);
+
+  rawLow.channels[1].rack[0].wet = 1.4;
+  const normalized = normalizeState(rawLow, snapshot.revision + 2, 1);
+  const fx = [...normalized.channels.values()][1].effects[0];
+  assert.equal(fx.wet, 1);
+  assert.equal(fx.primaries[0].normalized, 0);
+});
