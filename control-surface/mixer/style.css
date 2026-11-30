@@ -129,11 +129,15 @@
   opacity: 0.55;
 }
 .channel-lower {
+  --meter-width: 12px;
   height: var(--lower-height, 290px);
   min-height: 96px;
   flex: none;
   position: relative;
   background: var(--surface);
+}
+.channel-lower:has(> .meter-rail.stereo) {
+  --meter-width: 15px;
 }
 .channel-strip.routing-hidden .channel-lower {
   flex: 1 1 auto;
@@ -334,14 +338,18 @@
   line-height: 1;
   font-variant-numeric: tabular-nums;
 }
+.meter-rail,
+.meter-clip {
+  left: 14.5px;
+  transform: translateX(-50%);
+}
 .meter-rail {
   z-index: 0;
   pointer-events: none;
   position: absolute;
-  left: 9px;
   top: 14px;
   bottom: 14px;
-  width: 12px;
+  width: var(--meter-width);
   background: var(--meter);
   border-radius: 5px;
   overflow: hidden;
@@ -349,8 +357,6 @@
   grid-template-columns: 1fr;
 }
 .meter-rail.stereo {
-  width: 15px;
-  left: 7px;
   grid-template-columns: 1fr 1fr;
   gap: 1px;
 }
@@ -414,7 +420,6 @@
 .meter-clip:hover {
   position: absolute;
   z-index: 4;
-  left: 5px;
   top: 0;
   width: 20px;
   height: 14px;
@@ -427,7 +432,7 @@
 .meter-clip::before {
   content: "";
   display: block;
-  width: 12px;
+  width: var(--meter-width);
   height: 6px;
   margin: auto;
   background: var(--danger);

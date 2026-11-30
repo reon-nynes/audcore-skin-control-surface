@@ -883,6 +883,9 @@ textarea,
   color: var(--danger);
   background: color-mix(in srgb, var(--danger) 24%, transparent);
 }
+.toolbar .zen-toolbar svg {
+  transform: scale(1.08);
+}
 .toolbar .zen-toolbar[aria-pressed="true"] {
   color: var(--zen);
   background: color-mix(in srgb, var(--zen) 16%, transparent);
