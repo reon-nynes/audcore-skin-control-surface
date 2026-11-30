@@ -49,3 +49,4 @@ The colorful Audcore menu mark stays inline and does not use `mixer.svg`. Close 
 | `polarity.svg`     | Custom single-path phase invert glyph    |
 | `record.svg`       | Custom single-path `REC` glyph           |
 | `alert.svg`        | Custom single-path `!` delay badge glyph |
+| `zen.svg`          | Custom single-path potted plant glyph    |

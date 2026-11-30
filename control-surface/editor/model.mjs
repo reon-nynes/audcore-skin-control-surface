@@ -3,8 +3,10 @@ import {
   createLinkGroup,
   deleteGroup,
   groupsForChannel,
+  isRealValuedLinkKind,
   removeMember,
   replaceGroup,
+  roundMultiplier,
   syncGroupMembers,
 } from "../project/link-groups.mjs";
 import { moveToPage, placeButton } from "../project/pages.mjs";
@@ -44,20 +46,37 @@ export function createEditorModel({
   recorder,
   onChange = () => {},
   onRecordingChange = () => {},
+  onCommit = () => {},
 }) {
   let collection = "buttons",
+    working,
+    dirty = false,
     draft,
     linkChannelId,
     buttonId,
     list = "actions";
+
+  const activeProject = () => (dirty && working ? working : getProject());
   const current = () =>
-    draft ?? getProject()[collection]?.find((b) => b.id === buttonId);
+    draft ?? activeProject()[collection]?.find((b) => b.id === buttonId);
+  const defaultListFor = (item) =>
+    item?.type === "relative"
+      ? "targets"
+      : item?.type === "toggle"
+        ? "on"
+        : "actions";
+  const isLinkGroupEmpty = (group) =>
+    group?.type === "relative"
+      ? !(group.targets?.length)
+      : !(group?.on?.length) && !(group?.off?.length);
   const stop = () => {
     recorder.stop("editor");
     onRecordingChange(false);
   };
   const apply = (change) => {
-    editProject(change);
+    const base = dirty && working ? working : structuredClone(getProject());
+    working = change(base);
+    dirty = true;
     onChange();
   };
 
@@ -80,6 +99,7 @@ export function createEditorModel({
   }
 
   return {
+    getProject: activeProject,
     effectSlot(channelId, instance) {
       const slots =
         getProject().channels[channelId]?.fxSlots ??
@@ -90,81 +110,117 @@ export function createEditorModel({
       stop();
       collection = "linkGroups";
       linkChannelId = channelId;
-      const groups = groupsForChannel(getProject(), channelId);
+      working = structuredClone(getProject());
+      dirty = false;
+      const groups = groupsForChannel(working, channelId);
       const selected =
         (groupId && groups.find((g) => g.id === groupId)) || groups[0];
       draft = selected ? undefined : createLinkGroup(channelId);
       buttonId = (selected ?? draft).id;
-      list = "on";
+      list = defaultListFor(selected ?? draft);
       onChange();
     },
     selectLinkGroup(groupId) {
       if (collection !== "linkGroups") return;
       stop();
-      const group = getProject().linkGroups?.find((g) => g.id === groupId);
+      const group = activeProject().linkGroups?.find((g) => g.id === groupId);
       if (!group) return;
       draft = undefined;
       buttonId = group.id;
-      list = "on";
+      list = defaultListFor(group);
       onChange();
     },
-    createGroup() {
-      const group = draft ?? createLinkGroup(linkChannelId);
+    createGroup(type = "toggle") {
+      const group = draft
+        ? type === "relative"
+          ? createLinkGroup(linkChannelId, "relative")
+          : draft
+        : createLinkGroup(linkChannelId, type);
       if (!group?.members?.length) return;
       apply((p) => ({ ...p, linkGroups: [...(p.linkGroups || []), group] }));
       draft = undefined;
       buttonId = group.id;
-      list = "on";
+      list = defaultListFor(group);
       onChange();
     },
-    createNewGroup() {
+    createNewGroup(type = "toggle") {
       if (collection !== "linkGroups" || !linkChannelId) return;
       stop();
-      const group = createLinkGroup(linkChannelId);
+      const group = createLinkGroup(linkChannelId, type);
       apply((p) => ({ ...p, linkGroups: [...(p.linkGroups || []), group] }));
       draft = undefined;
       buttonId = group.id;
-      list = "on";
+      list = defaultListFor(group);
       onChange();
     },
     addMember,
     removeMember(channel) {
       const id = buttonId;
+      const beforeGroups = linkChannelId
+        ? groupsForChannel(activeProject(), linkChannelId)
+        : [];
+      const removedIndex = beforeGroups.findIndex((g) => g.id === id);
       apply((p) => removeMember(p, id, channel));
       if (!current()) {
         const remaining = linkChannelId
-          ? groupsForChannel(getProject(), linkChannelId)
+          ? groupsForChannel(activeProject(), linkChannelId)
           : [];
         if (remaining.length) {
           draft = undefined;
-          buttonId = remaining[0].id;
-          list = "on";
+          const nextIndex =
+            removedIndex >= 0
+              ? Math.min(removedIndex, remaining.length - 1)
+              : 0;
+          buttonId = remaining[nextIndex].id;
+          list = defaultListFor(remaining[nextIndex]);
           onChange();
         } else if (linkChannelId) {
           draft = createLinkGroup(linkChannelId);
           buttonId = draft.id;
-          list = "on";
+          list = defaultListFor(draft);
           onChange();
         } else {
           this.close();
         }
       }
     },
+    setGroupEnabled(targetId, enabled) {
+      const nextEnabled = Boolean(enabled);
+      apply((p) => ({
+        ...p,
+        linkGroups: (p.linkGroups || []).map((g) => {
+          if (g.id !== targetId) return g;
+          if (nextEnabled) {
+            const { enabled: _e, ...rest } = g;
+            return rest;
+          }
+          return { ...g, enabled: false };
+        }),
+      }));
+    },
     deleteGroup(targetId = buttonId) {
+      const beforeGroups = linkChannelId
+        ? groupsForChannel(activeProject(), linkChannelId)
+        : [];
+      const deletedIndex = beforeGroups.findIndex((g) => g.id === targetId);
       apply((p) => deleteGroup(p, targetId));
       const remaining = linkChannelId
-        ? groupsForChannel(getProject(), linkChannelId)
+        ? groupsForChannel(activeProject(), linkChannelId)
         : [];
       if (targetId === buttonId) {
         if (remaining.length) {
           draft = undefined;
-          buttonId = remaining[0].id;
-          list = "on";
+          const nextIndex =
+            deletedIndex >= 0
+              ? Math.min(deletedIndex, remaining.length - 1)
+              : 0;
+          buttonId = remaining[nextIndex].id;
+          list = defaultListFor(remaining[nextIndex]);
           onChange();
         } else if (linkChannelId) {
           draft = createLinkGroup(linkChannelId);
           buttonId = draft.id;
-          list = "on";
+          list = defaultListFor(draft);
           onChange();
         } else {
           this.close();
@@ -177,7 +233,7 @@ export function createEditorModel({
       if (collection !== "linkGroups" || !linkChannelId) return;
       stop();
       const ids = new Set(
-        groupsForChannel(getProject(), linkChannelId).map((g) => g.id),
+        groupsForChannel(activeProject(), linkChannelId).map((g) => g.id),
       );
       if (ids.size) {
         apply((p) => ({
@@ -187,17 +243,17 @@ export function createEditorModel({
       }
       draft = createLinkGroup(linkChannelId);
       buttonId = draft.id;
-      list = "on";
+      list = defaultListFor(draft);
       onChange();
     },
     getState() {
       const button = current();
       if (button && !Array.isArray(button[list]))
-        list = button.type === "toggle" ? "on" : "actions";
+        list = defaultListFor(button);
       const link = collection === "linkGroups";
       const channelGroups =
         link && linkChannelId
-          ? groupsForChannel(getProject(), linkChannelId)
+          ? groupsForChannel(activeProject(), linkChannelId)
           : [];
       const linkGroups =
         link &&
@@ -224,7 +280,9 @@ export function createEditorModel({
       draft = undefined;
       linkChannelId = undefined;
       buttonId = id;
-      list = current()?.type === "toggle" ? "on" : "actions";
+      working = structuredClone(getProject());
+      dirty = false;
+      list = defaultListFor(current());
       onChange();
     },
     selectList(next) {
@@ -234,8 +292,80 @@ export function createEditorModel({
       list = next;
       onChange();
     },
+    commit() {
+      stop();
+      const staged = dirty ? working : undefined;
+      const col = collection;
+      const targetId = buttonId;
+      let movedPageId = null;
+      if (staged && col === "linkGroups") {
+        const nextGroups = structuredClone(staged.linkGroups || []);
+        const prevGroups = getProject().linkGroups || [];
+        if (JSON.stringify(nextGroups) !== JSON.stringify(prevGroups)) {
+          const prevById = new Map(prevGroups.map((g) => [g.id, g]));
+          const nextById = new Map(nextGroups.map((g) => [g.id, g]));
+          for (const id of new Set([...prevById.keys(), ...nextById.keys()])) {
+            if (JSON.stringify(prevById.get(id)) !== JSON.stringify(nextById.get(id))) {
+              onCommit(col, id);
+            }
+          }
+          editProject((p) => ({ ...p, linkGroups: nextGroups }));
+        }
+      } else if (staged && col === "buttons" && targetId) {
+        const edited = staged.buttons?.find((b) => b.id === targetId);
+        const live = getProject().buttons?.find((b) => b.id === targetId);
+        if (edited && live) {
+          const assetsChanged =
+            edited.icon &&
+            staged.assets?.[edited.icon] &&
+            !getProject().assets?.[edited.icon];
+          if (
+            assetsChanged ||
+            JSON.stringify(edited) !== JSON.stringify(live)
+          ) {
+            onCommit(col, targetId);
+            if (edited.pageId !== live.pageId) movedPageId = edited.pageId;
+            editProject((p) => {
+              let next = {
+                ...p,
+                assets: assetsChanged
+                  ? { ...p.assets, [edited.icon]: staged.assets[edited.icon] }
+                  : p.assets,
+                buttons: p.buttons.map((b) =>
+                  b.id === targetId ? structuredClone(edited) : b,
+                ),
+              };
+              const liveBtn = p.buttons.find((b) => b.id === targetId);
+              if (liveBtn && edited.pageId !== liveBtn.pageId) {
+                next = moveToPage(
+                  {
+                    ...next,
+                    buttons: next.buttons.map((b) =>
+                      b.id === targetId ? { ...b, pageId: liveBtn.pageId } : b,
+                    ),
+                  },
+                  targetId,
+                  edited.pageId,
+                );
+              }
+              return next;
+            });
+          }
+        }
+      }
+      working = undefined;
+      dirty = false;
+      buttonId = undefined;
+      collection = "buttons";
+      draft = undefined;
+      linkChannelId = undefined;
+      onChange();
+      return { movedPageId };
+    },
     close() {
       stop();
+      working = undefined;
+      dirty = false;
       buttonId = undefined;
       collection = "buttons";
       draft = undefined;
@@ -258,9 +388,45 @@ export function createEditorModel({
         ].includes(field)
       )
         throw Error("Invalid button field");
-      if (collection === "linkGroups" && field !== "autoGenerateOpposite")
+      if (
+        collection === "linkGroups" &&
+        !["autoGenerateOpposite", "type"].includes(field)
+      )
         throw Error("Invalid link group field");
       if (Object.is(current()?.[field], value)) return;
+      if (collection === "linkGroups" && field === "type") {
+        if (!["toggle", "relative"].includes(value))
+          throw Error("Invalid link group field");
+        const cur = current();
+        if (!cur || draft) throw Error("Link group is missing");
+        if (!isLinkGroupEmpty(cur))
+          throw Error("Remove existing actions before changing link type");
+        stop();
+        apply((p) =>
+          replaceGroup(
+            p,
+            value === "relative"
+              ? {
+                  id: cur.id,
+                  type: "relative",
+                  members: cur.members,
+                  targets: [],
+                }
+              : {
+                  id: cur.id,
+                  type: "toggle",
+                  members: cur.members,
+                  state: false,
+                  autoGenerateOpposite: true,
+                  on: [],
+                  off: [],
+                },
+          ),
+        );
+        list = value === "relative" ? "targets" : "on";
+        onChange();
+        return;
+      }
       if (field === "pageId") return apply((p) => moveToPage(p, buttonId, value));
       if (field === "rowSpan" || field === "columnSpan")
         return apply((p) => placeButton(p, buttonId, { [field]: value }));
@@ -375,22 +541,86 @@ export function createEditorModel({
         ),
       }));
     },
-    addOperation(operation, capturedBefore, targetList = list) {
+    addOperation(
+      operation,
+      capturedBefore,
+      targetList = list,
+      { recorded = false } = {},
+    ) {
       const b = current();
       if (!b) throw Error("Button is missing");
-      const activeList = Array.isArray(b[targetList]) ? targetList : list;
-      const existing = b[activeList].find(
-        (row) => operationKey(row) === operationKey(operation),
-      );
-      const op = {
-        ...(existing || defaultTiming(supportsRamp(operation, store.getState()))),
-        ...operation,
-        id: operation.id || crypto.randomUUID(),
-      };
-      const before = capturedBefore ?? readOperationValue(op, store.getState());
       if (collection === "linkGroups") {
-        if (draft || op.kind === "channel.recording")
+        if (draft || operation.kind === "channel.recording")
           throw Error("Invalid link target");
+        if (b.type === "relative") {
+          if (!isRealValuedLinkKind(operation.kind)) {
+            if (recorded) return;
+            throw Error(
+              "Only continuous parameters can be added to a value link group",
+            );
+          }
+          if (!operation.channel) throw Error("Invalid link target");
+          const key = operationKey(operation);
+          apply((p) => {
+            const cur = p.linkGroups.find((g) => g.id === buttonId);
+            if (!cur) throw Error("Link group is missing");
+            const targets = [...(cur.targets || [])];
+            const index = targets.findIndex((row) => operationKey(row) === key);
+            const existing = index >= 0 ? targets[index] : null;
+            const multiplier =
+              recorded && existing
+                ? existing.multiplier
+                : Number.isFinite(operation.multiplier)
+                  ? roundMultiplier(operation.multiplier)
+                  : 1;
+            const row = {
+              id: existing?.id || operation.id || crypto.randomUUID(),
+              kind: operation.kind,
+              channel: operation.channel,
+              ...(operation.instance !== undefined
+                ? { instance: operation.instance }
+                : {}),
+              ...(operation.parameter !== undefined
+                ? { parameter: operation.parameter }
+                : {}),
+              ...(operation.sendDiscriminator !== undefined
+                ? { sendDiscriminator: operation.sendDiscriminator }
+                : {}),
+              ...(operation.sendTarget !== undefined
+                ? { sendTarget: operation.sendTarget }
+                : {}),
+              multiplier,
+            };
+            if (index < 0) targets.push(row);
+            else targets[index] = row;
+            const nextGroup = syncGroupMembers(
+              {
+                id: cur.id,
+                type: "relative",
+                members: cur.members.includes(operation.channel)
+                  ? cur.members
+                  : [...cur.members, operation.channel],
+                targets,
+              },
+              linkChannelId,
+            );
+            return replaceGroup(p, nextGroup);
+          });
+          list = "targets";
+          return;
+        }
+        // State link (type === "toggle"): allows both switches (triggers) and continuous values (controlled only).
+        const activeList = Array.isArray(b[targetList]) ? targetList : "on";
+        const existing = b[activeList].find(
+          (row) => operationKey(row) === operationKey(operation),
+        );
+        const op = {
+          ...(existing ||
+            defaultTiming(supportsRamp(operation, store.getState()))),
+          ...operation,
+          id: operation.id || crypto.randomUUID(),
+        };
+        const before = capturedBefore ?? readOperationValue(op, store.getState());
         const row = { ...operation, id: operation.id ?? crypto.randomUUID() };
         if (op.channel) return addMember(op.channel, row, before, activeList);
         return apply((p) =>
@@ -405,6 +635,16 @@ export function createEditorModel({
           }),
         );
       }
+      const activeList = Array.isArray(b[targetList]) ? targetList : list;
+      const existing = b[activeList].find(
+        (row) => operationKey(row) === operationKey(operation),
+      );
+      const op = {
+        ...(existing || defaultTiming(supportsRamp(operation, store.getState()))),
+        ...operation,
+        id: operation.id || crypto.randomUUID(),
+      };
+      const before = capturedBefore ?? readOperationValue(op, store.getState());
       const empty = b.type === "toggle" && !b.on.length && !b.off.length;
       apply((p) => {
         const next = authorOperation(p, {
@@ -412,7 +652,7 @@ export function createEditorModel({
           list: activeList,
           operation: op,
           before,
-          source: "manual",
+          source: recorded ? "recorded" : "manual",
         });
         if (empty)
           next.buttons = next.buttons.map((item) =>
@@ -424,7 +664,22 @@ export function createEditorModel({
       });
     },
     editOperation(id, value, targetList = list) {
-      const operation = current()?.[targetList]?.find((op) => op.id === id);
+      const cur = current();
+      if (collection === "linkGroups" && cur?.type === "relative") {
+        if (!Number.isFinite(value)) throw Error("Invalid link multiplier");
+        const rounded = roundMultiplier(value);
+        apply((p) => {
+          const g = p.linkGroups.find((item) => item.id === buttonId);
+          return replaceGroup(p, {
+            ...g,
+            targets: (g?.targets || []).map((row) =>
+              row.id === id ? { ...row, multiplier: rounded } : row,
+            ),
+          });
+        });
+        return;
+      }
+      const operation = cur?.[targetList]?.find((op) => op.id === id);
       let before = operation?.value;
       try {
         before = readOperationValue(operation, store.getState());
@@ -443,6 +698,30 @@ export function createEditorModel({
         }),
       );
     },
+    setTargetTiming(key, patch) {
+      const cur = current();
+      if (!cur || cur.type === "relative") return;
+      if (cur.type !== "toggle") {
+        const op = cur.actions?.find((row) => operationKey(row) === key);
+        if (op) this.setOperationTiming(op.id, patch, "actions");
+        return;
+      }
+      apply((p) => ({
+        ...p,
+        [collection]: p[collection].map((item) => {
+          if (item.id !== buttonId) return item;
+          return {
+            ...item,
+            on: item.on.map((row) =>
+              operationKey(row) === key ? { ...row, ...patch } : row,
+            ),
+            off: item.off.map((row) =>
+              operationKey(row) === key ? { ...row, ...patch } : row,
+            ),
+          };
+        }),
+      }));
+    },
     setOperationTiming(id, patch, targetList = list) {
       const op = current()?.[targetList]?.find((row) => row.id === id);
       if (op)
@@ -458,6 +737,16 @@ export function createEditorModel({
     },
     removeOperation(id, targetList = list) {
       apply((p) => {
+        const cur = p[collection]?.find((g) => g.id === buttonId);
+        if (collection === "linkGroups" && cur?.type === "relative") {
+          return replaceGroup(
+            p,
+            syncGroupMembers(
+              { ...cur, targets: (cur.targets || []).filter((r) => r.id !== id) },
+              linkChannelId,
+            ),
+          );
+        }
         const next = removeOperation(p, {
           collection,
           buttonId,
@@ -474,6 +763,11 @@ export function createEditorModel({
     removeTarget(key) {
       const b = current();
       if (!b) return;
+      if (b.type === "relative") {
+        const target = b.targets?.find((row) => operationKey(row) === key);
+        if (target) this.removeOperation(target.id, "targets");
+        return;
+      }
       if (b.type !== "toggle") {
         const op = b.actions?.find((row) => operationKey(row) === key);
         if (op) this.removeOperation(op.id, "actions");
@@ -510,6 +804,11 @@ export function createEditorModel({
     moveTargetTo(key, toIndex) {
       const b = current();
       if (!b) return;
+      if (b.type === "relative") {
+        const op = b.targets?.find((row) => operationKey(row) === key);
+        if (op) this.moveOperationTo(op.id, toIndex, "targets");
+        return;
+      }
       if (b.type !== "toggle") {
         const op = b.actions?.find((row) => operationKey(row) === key);
         if (op) this.moveOperationTo(op.id, toIndex, "actions");
@@ -544,20 +843,33 @@ export function createEditorModel({
     },
     setRecording(enabled) {
       if (enabled) {
+        const target = current();
+        const activeList = defaultListFor(target);
         if (collection === "linkGroups")
           recorder.start({
             buttonId,
-            list,
+            list: activeList,
             collection,
-            capture: (op, before) => this.addOperation(op, before, list),
+            target,
+            hasTarget: () => Boolean(current()),
+            capture: (op, before) =>
+              this.addOperation(op, before, list, { recorded: true }),
           });
-        else recorder.start({ buttonId, list });
+        else
+          recorder.start({
+            buttonId,
+            list: Array.isArray(target?.[list]) ? list : activeList,
+            target,
+            hasTarget: () => Boolean(current()),
+            onRecord: (op, before) =>
+              this.addOperation(op, before, list, { recorded: true }),
+          });
         onRecordingChange(true);
       } else stop();
       onChange();
     },
     setIcon({ id, asset }, targetButtonId = buttonId) {
-      if (!getProject().buttons.some((b) => b.id === targetButtonId))
+      if (!activeProject().buttons.some((b) => b.id === targetButtonId))
         throw Error("Button was removed before the icon finished loading");
       apply((p) => ({
         ...p,

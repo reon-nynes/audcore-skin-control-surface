@@ -2186,3 +2186,425 @@ test("history persists across UI recreation in session storage without saving in
   assert.equal(backing.size, 0);
   ui3.history.dispose();
 });
+
+test("continuous link and MIDI writes to quantized or out-of-range FX parameters clamp to 0-1 and never suspend history", async () => {
+  let host = state();
+  const c0 = [...host.channels.keys()][0];
+  const ch0 = host.channels.get(c0);
+  const fx = ch0.effects[0];
+  // Real Audcore plugin primary: 0..100 with step 1 (quantizes normalized to 0.01 increments).
+  fx.primaries = [
+    {
+      id: "0",
+      name: "Intensity",
+      normalized: 0.15,
+      defaultNormalized: 0.15,
+      metadata: {
+        id: 0,
+        label: "Intensity",
+        minimum: 0,
+        maximum: 100,
+        step: 1,
+        skew: 1,
+        inverted: false,
+        default_normalized: 0.15,
+      },
+    },
+  ];
+  let project = createProject(host);
+  const past = [];
+  const future = [];
+  let start = null;
+  const listeners = new Set();
+  const publish = (next, type = "primary") => {
+    const before = host;
+    host = next;
+    for (const f of listeners)
+      f({ before, after: host, reason: "change", hostEvent: { type } });
+  };
+  const store = {
+    getState: () => host,
+    subscribe: (f) => (listeners.add(f), () => listeners.delete(f)),
+  };
+  const executed = [];
+  const adapter = {
+    capabilities: { primary: true },
+    beginEdit: async () => {
+      start = structuredClone(host);
+    },
+    endEdit: async () => {
+      if (JSON.stringify([...start.channels]) === JSON.stringify([...host.channels]))
+        return;
+      past.push(start);
+      future.length = 0;
+    },
+    execute: async (op) => {
+      executed.push({ kind: op.kind, value: op.value });
+      const next = structuredClone(host);
+      if (op.kind === "channel.gain") {
+        next.channels.get(op.channel).gainDb = op.value;
+        publish(next, "channel");
+        return;
+      }
+      if (op.kind === "effect.primary") {
+        // Simulate real VST/CLAP plugin quantization to 0.01 steps + float32 jitter.
+        const quantized = Math.fround(
+          Math.max(0, Math.min(1, Math.round(op.value * 100) / 100)),
+        );
+        const targetFx = next.channels
+          .get(op.channel)
+          .effects.find((e) => e.instance === op.instance);
+        const param = targetFx.primaries.find((p) => p.id === op.parameter);
+        if (Math.abs(param.normalized - quantized) < 1e-6) {
+          // Real plugins emit no host event when quantized value is unchanged.
+          return;
+        }
+        param.normalized = quantized;
+        publish(next, "primary");
+        return;
+      }
+      if (op.kind === "effect.wet") {
+        const targetFx = next.channels
+          .get(op.channel)
+          .effects.find((e) => e.instance === op.instance);
+        targetFx.wet = Math.max(0, Math.min(1, Math.round(op.value * 100) / 100));
+        publish(next, "channel");
+      }
+    },
+    bridge: {
+      history: {
+        undo: async () => {
+          if (past.length) {
+            future.push(structuredClone(host));
+            publish(past.pop(), "patch");
+          }
+        },
+        redo: async () => {
+          if (future.length) {
+            past.push(structuredClone(host));
+            publish(future.pop(), "patch");
+          }
+        },
+      },
+    },
+  };
+  const history = createActionHistory({
+    adapter,
+    store,
+    getProject: () => project,
+    commitProject: (p) => (project = p),
+    timeoutMs: 120,
+  });
+
+  // 1) Continuous link gesture: fader + stepped FX parameter where 0.155 quantizes to 0.16,
+  //    and 0.164 quantizes back to 0.16 (no-op step).
+  const gesture = history.beginGesture();
+  gesture.write((edit) =>
+    edit.operation({ id: "g", kind: "channel.gain", channel: c0, value: -1 }),
+  );
+  gesture.write((edit) =>
+    edit.operation({
+      id: "link",
+      kind: "effect.primary",
+      channel: c0,
+      instance: fx.instance,
+      parameter: "0",
+      value: 0.155,
+    }),
+  );
+  gesture.write((edit) =>
+    edit.operation({
+      id: "link",
+      kind: "effect.primary",
+      channel: c0,
+      instance: fx.instance,
+      parameter: "0",
+      value: 0.164,
+    }),
+  );
+  // Out-of-range FX value (> 1) must clamp cleanly to 1 without throwing or suspending.
+  gesture.write((edit) =>
+    edit.operation({
+      id: "link",
+      kind: "effect.primary",
+      channel: c0,
+      instance: fx.instance,
+      parameter: "0",
+      value: 1.35,
+    }),
+  );
+  await gesture.finish();
+  assert.equal(history.getStatus().disabled, false);
+  assert.equal(host.channels.get(c0).gainDb, -1);
+  assert.equal(
+    host.channels.get(c0).effects[0].primaries[0].normalized,
+    1,
+  );
+
+  // Undo & Redo must work cleanly after quantized FX link gesture.
+  await history.undo();
+  assert.equal(history.getStatus().disabled, false);
+  assert.equal(host.channels.get(c0).gainDb, 0);
+  assert.ok(
+    Math.abs(host.channels.get(c0).effects[0].primaries[0].normalized - 0.15) < 1e-4,
+  );
+  await history.redo();
+  assert.equal(history.getStatus().disabled, false);
+  assert.equal(host.channels.get(c0).gainDb, -1);
+  assert.equal(host.channels.get(c0).effects[0].primaries[0].normalized, 1);
+
+  // 2) MIDI untracked writes to skewed/quantized FX primary & out-of-range negative value.
+  host.channels.get(c0).effects[0].primaries[0].metadata.skew = 0.65;
+  await history.runUntracked((edit) =>
+    edit.operation({
+      id: "midi",
+      kind: "effect.primary",
+      channel: c0,
+      instance: fx.instance,
+      parameter: "0",
+      value: 0.504,
+    }),
+  );
+  assert.equal(history.getStatus().disabled, false);
+  await history.runUntracked((edit) =>
+    edit.operation({
+      id: "midi",
+      kind: "effect.primary",
+      channel: c0,
+      instance: fx.instance,
+      parameter: "0",
+      value: -0.25,
+    }),
+  );
+  assert.equal(history.getStatus().disabled, false);
+  assert.equal(host.channels.get(c0).effects[0].primaries[0].normalized, 0);
+  assert.ok(
+    executed
+      .filter((e) => e.kind === "effect.primary")
+      .every((e) => e.value >= 0 && e.value <= 1),
+  );
+  history.dispose();
+});
+
+test("New surface replacement changing project.id undoes and redoes cleanly without disabling history", async () => {
+  const host = state();
+  let project = createProject(host, { name: "Original" });
+  const originalId = project.id;
+  const c0 = [...host.channels.keys()][0];
+  const btn = createButton("normal");
+  btn.text = "Keep Me";
+  project.buttons = [btn];
+
+  const store = {
+    getState: () => host,
+    subscribe: () => () => {},
+  };
+  const adapter = {
+    capabilities: {},
+    beginEdit: async () => {},
+    endEdit: async () => {},
+    execute: async () => {},
+    bridge: { history: { undo: async () => {}, redo: async () => {} } },
+  };
+  const history = createActionHistory({
+    adapter,
+    store,
+    getProject: () => project,
+    commitProject: (p) => (project = p),
+    restoreProject: (p) => (project = reconcileMixer(p, host)),
+  });
+
+  // Replace surface with a fresh New surface (new project.id).
+  const previous = project;
+  const fresh = createProject(host, { name: "Fresh" });
+  assert.notEqual(fresh.id, originalId);
+  history.invalidatePending();
+  project = fresh;
+  history.recordProject(previous, project);
+  assert.equal(project.buttons.length, 0);
+
+  await history.undo();
+  assert.equal(history.getStatus().disabled, false);
+  assert.equal(project.id, originalId);
+  assert.equal(project.buttons.length, 1);
+  assert.equal(project.buttons[0].text, "Keep Me");
+
+  await history.redo();
+  assert.equal(history.getStatus().disabled, false);
+  assert.equal(project.id, fresh.id);
+  assert.equal(project.buttons.length, 0);
+
+  // Subsequent edits on the restored surface still work.
+  await history.undo();
+  const prevBtn = project;
+  project = {
+    ...project,
+    buttons: [...project.buttons, { ...createButton("normal"), id: "b2" }],
+  };
+  history.recordProject(prevBtn, project);
+  assert.equal(project.buttons.length, 2);
+  await history.undo();
+  assert.equal(project.buttons.length, 1);
+  assert.equal(history.getStatus().disabled, false);
+  history.dispose();
+});
+
+test("untracked MIDI timed button overlapping tracked UI timed button preserves tracked UI session", async () => {
+  let host = state();
+  let project = createProject(host);
+  const [c0, c1] = [...host.channels.keys()];
+  const listeners = new Set();
+  const store = {
+    getState: () => host,
+    subscribe: (f) => (listeners.add(f), () => listeners.delete(f)),
+  };
+  const adapter = {
+    capabilities: {},
+    beginEdit: async () => {},
+    endEdit: async () => {},
+    execute: async (op) => {
+      const before = host;
+      host = structuredClone(host);
+      host.channels.get(op.channel).gainDb = op.value;
+      for (const f of listeners)
+        f({ before, after: host, reason: "change", hostEvent: { type: "channel" } });
+    },
+    bridge: { history: { undo: async () => {}, redo: async () => {} } },
+  };
+  const history = createActionHistory({
+    adapter,
+    store,
+    getProject: () => project,
+    commitProject: (p) => (project = p),
+  });
+  let ms = 0,
+    wake;
+  const executor = createExecutor({
+    adapter,
+    store,
+    getProject: () => project,
+    commitProject: (p) => (project = p),
+    actionHistory: history,
+    now: () => ms,
+    wakeAfter: (_d, cb) => {
+      wake = cb;
+      return () => {
+        wake = undefined;
+      };
+    },
+  });
+
+  const midiBtn = createButton("toggle");
+  midiBtn.on = [{ id: "m1", kind: "channel.gain", channel: c0, value: -10, delayMs: 0, durationMs: 200 }];
+  midiBtn.off = [{ id: "m2", kind: "channel.gain", channel: c0, value: 0, delayMs: 0, durationMs: 200 }];
+  const uiBtn = createButton("toggle");
+  uiBtn.on = [{ id: "u1", kind: "channel.gain", channel: c1, value: -12, delayMs: 0, durationMs: 200 }];
+  uiBtn.off = [{ id: "u2", kind: "channel.gain", channel: c1, value: 0, delayMs: 0, durationMs: 200 }];
+  project.buttons = [midiBtn, uiBtn];
+
+  // MIDI timed button starts first (untracked), then UI timed button starts while MIDI is active.
+  const pMidi = executor.press(midiBtn.id, { trackHistory: false });
+  ms = 50;
+  wake?.();
+  await new Promise((r) => setTimeout(r, 10));
+  const pUi = executor.press(uiBtn.id, { trackHistory: true });
+  ms = 100;
+  wake?.();
+  await new Promise((r) => setTimeout(r, 10));
+  ms = 260;
+  wake?.();
+  await Promise.all([pMidi, pUi]);
+  await history.idle();
+
+  assert.equal(host.channels.get(c0).gainDb, -10);
+  assert.equal(host.channels.get(c1).gainDb, -12);
+  assert.equal(project.buttons[1].state, true);
+  assert.equal(history.getStatus().canUndo, true);
+  assert.equal(history.getStatus().disabled, false);
+  history.dispose();
+  executor.dispose();
+});
+
+test("same-effect ramped wet + offline toggle executes offline after ramp on On and online before wet on Off", async () => {
+  let host = state();
+  let project = createProject(host);
+  const c0 = [...host.channels.keys()][0];
+  const fx = host.channels.get(c0).effects[0];
+  const listeners = new Set();
+  const store = {
+    getState: () => host,
+    subscribe: (f) => (listeners.add(f), () => listeners.delete(f)),
+  };
+  const opsLog = [];
+  const adapter = {
+    capabilities: { effectOffline: true },
+    beginEdit: async () => {},
+    endEdit: async () => {},
+    execute: async (op) => {
+      opsLog.push(`${op.kind}:${op.value}`);
+      const before = host;
+      host = structuredClone(host);
+      const eff = host.channels.get(c0).effects[0];
+      if (op.kind === "effect.wet") {
+        if (eff.offline) throw Error("effect unavailable");
+        eff.wet = op.value;
+      } else if (op.kind === "effect.offline") {
+        eff.offline = op.value;
+      } else if (op.kind === "effect.bypass") {
+        eff.bypass = op.value;
+      }
+      for (const f of listeners)
+        f({ before, after: host, reason: "change", hostEvent: { type: "channel" } });
+    },
+    bridge: { history: { undo: async () => {}, redo: async () => {} } },
+  };
+  let ms = 0,
+    wake;
+  const executor = createExecutor({
+    adapter,
+    store,
+    getProject: () => project,
+    commitProject: (p) => (project = p),
+    now: () => ms,
+    wakeAfter: (_d, cb) => {
+      wake = cb;
+      return () => {
+        wake = undefined;
+      };
+    },
+  });
+  const btn = createButton("toggle");
+  btn.on = [
+    { id: "w1", kind: "effect.wet", channel: c0, instance: fx.instance, value: 0.4, delayMs: 0, durationMs: 200 },
+    { id: "o1", kind: "effect.offline", channel: c0, instance: fx.instance, value: true, delayMs: 0, durationMs: 0 },
+  ];
+  btn.off = [
+    { id: "w2", kind: "effect.wet", channel: c0, instance: fx.instance, value: 1, delayMs: 0, durationMs: 200 },
+    { id: "o2", kind: "effect.offline", channel: c0, instance: fx.instance, value: false, delayMs: 0, durationMs: 0 },
+  ];
+  project.buttons = [btn];
+
+  const pOn = executor.press(btn.id);
+  ms = 100;
+  wake?.();
+  await new Promise((r) => setTimeout(r, 10));
+  ms = 200;
+  wake?.();
+  await pOn;
+  assert.equal(host.channels.get(c0).effects[0].offline, true);
+  assert.equal(host.channels.get(c0).effects[0].wet, 0.4);
+  assert.equal(opsLog.at(-1), "effect.offline:true");
+
+  opsLog.length = 0;
+  const pOff = executor.press(btn.id);
+  ms = 300;
+  wake?.();
+  await new Promise((r) => setTimeout(r, 10));
+  ms = 400;
+  wake?.();
+  await pOff;
+  assert.equal(host.channels.get(c0).effects[0].offline, false);
+  assert.equal(host.channels.get(c0).effects[0].wet, 1);
+  assert.equal(opsLog[0], "effect.offline:false");
+  executor.dispose();
+});

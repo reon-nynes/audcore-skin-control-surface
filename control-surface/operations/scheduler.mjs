@@ -16,7 +16,8 @@ export function createScheduler({ now, wakeAfter = timer, read, runBatch }) {
   let stopTimer,
     busy = false,
     sequence = 0,
-    session;
+    trackedSession,
+    untrackedSession;
   const rows = () => [...jobs].flatMap((job) => job.rows);
   function schedule() {
     stopTimer?.();
@@ -33,10 +34,9 @@ export function createScheduler({ now, wakeAfter = timer, read, runBatch }) {
           superseded: job.rows.length - job.applied,
         });
     }
-    if (!jobs.size) {
-      session = undefined;
-      return;
-    }
+    if (![...jobs].some((job) => !job.untracked)) trackedSession = undefined;
+    if (![...jobs].some((job) => job.untracked)) untrackedSession = undefined;
+    if (!jobs.size) return;
     const due = Math.min(
       ...rows()
         .filter((r) => !r.done)
@@ -69,10 +69,16 @@ export function createScheduler({ now, wakeAfter = timer, read, runBatch }) {
       .sort(
         (a, b) => a.due - b.due || a.job.seq - b.job.seq || a.index - b.index,
       );
+    const batches = [];
+    for (const row of current) {
+      let batch = batches.find((b) => b.session === row.job.session);
+      if (!batch) batches.push((batch = { session: row.job.session, rows: [] }));
+      batch.rows.push(row);
+    }
     try {
-      if (current.length)
-        await runBatch(session, async (write) => {
-          for (const row of current) {
+      for (const batch of batches) {
+        await runBatch(batch.session, async (write) => {
+          for (const row of batch.rows) {
             if (row.done) continue;
             try {
               if (!row.started) {
@@ -98,6 +104,17 @@ export function createScheduler({ now, wakeAfter = timer, read, runBatch }) {
                     curveProgress(row.op.curve, elapsed / row.duration);
               if (!final && row.op.kind === "channel.phase")
                 value = Math.round(value);
+              if (!final && row.lastSent !== undefined && typeof value === "number") {
+                const minDelta =
+                  row.op.kind === "channel.phase"
+                    ? 1
+                    : row.op.kind === "channel.gain" ||
+                        row.op.kind === "send.level"
+                      ? 0.01
+                      : 1e-3;
+                if (Math.abs(value - row.lastSent) < minDelta) continue;
+              }
+              row.lastSent = value;
               await write({ ...row.op, value }, () => !row.done);
               if (final && !row.done) {
                 row.done = true;
@@ -108,6 +125,7 @@ export function createScheduler({ now, wakeAfter = timer, read, runBatch }) {
             }
           }
         });
+      }
     } catch (error) {
       for (const job of new Set(current.map((row) => row.job)))
         fail(job, error);
@@ -120,12 +138,26 @@ export function createScheduler({ now, wakeAfter = timer, read, runBatch }) {
     get active() {
       return jobs.size > 0;
     },
-    get session() {
-      return (session ??= {});
+    get trackedActive() {
+      return [...jobs].some((job) => !job.untracked);
     },
-    start(ops, startMs) {
-      session ??= {};
-      const job = { seq: ++sequence, applied: 0 };
+    get session() {
+      return (trackedSession ??= {});
+    },
+    get untrackedSession() {
+      return (untrackedSession ??= {});
+    },
+    start(ops, startMs, { untracked = false, ownerId = null } = {}) {
+      const jobSession = untracked
+        ? (untrackedSession ??= {})
+        : (trackedSession ??= {});
+      const job = {
+        seq: ++sequence,
+        applied: 0,
+        untracked: Boolean(untracked),
+        ownerId,
+        session: jobSession,
+      };
       const result = new Promise((resolve, reject) =>
         Object.assign(job, { resolve, reject }),
       );
@@ -148,8 +180,22 @@ export function createScheduler({ now, wakeAfter = timer, read, runBatch }) {
       for (const row of rows()) if (row.key === key) row.done = true;
       schedule();
     },
+    cancelOwner(ownerId) {
+      if (ownerId === undefined || ownerId === null) return;
+      let changed = false;
+      for (const job of jobs) {
+        if (job.ownerId !== ownerId) continue;
+        for (const row of job.rows) {
+          if (!row.done) {
+            row.done = true;
+            changed = true;
+          }
+        }
+      }
+      if (changed) schedule();
+    },
     freeze() {
-      const frozen = session;
+      const frozen = trackedSession;
       for (const row of rows()) row.done = true;
       schedule();
       return frozen;

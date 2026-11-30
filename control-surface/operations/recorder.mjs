@@ -16,7 +16,8 @@ export function createRecorder({
   onStatus = () => {},
   onWarning = () => {},
 }) {
-  let session;
+  let session,
+    directDepth = 0;
   const stop = (reason) => {
     if (!session) return;
     session = undefined;
@@ -50,7 +51,25 @@ export function createRecorder({
       return;
     }
     if (session.capture) {
-      if (!getProject().linkGroups.some(group => group.id === session.buttonId)) stop("group removed");
+      const exists = session.hasTarget
+        ? session.hasTarget()
+        : getProject().linkGroups.some((group) => group.id === session.buttonId);
+      if (!exists) {
+        stop("group removed");
+        return;
+      }
+      // Capture plugin parameters adjusted directly inside native VST/CLAP windows.
+      if (directDepth === 0) {
+        for (const change of diffRecordable(before, after, definitions)) {
+          if (change.kind !== "effect.primary" && change.kind !== "effect.wet") continue;
+          if (!session.baselines.has(change.key))
+            session.baselines.set(change.key, change.before);
+          session.capture(
+            { kind: change.kind, ...change.target, value: change.after },
+            session.baselines.get(change.key),
+          );
+        }
+      }
       return;
     }
     if (structure(before) !== structure(after))
@@ -98,7 +117,10 @@ export function createRecorder({
         "Some input, display, primary-selection or send changes are not replayable and were not recorded",
       );
     let project = getProject();
-    if (!project.buttons.some((b) => b.id === session.buttonId)) {
+    const exists = session.hasTarget
+      ? session.hasTarget()
+      : project.buttons.some((b) => b.id === session.buttonId);
+    if (!exists) {
       stop("button removed");
       return;
     }
@@ -114,6 +136,17 @@ export function createRecorder({
       }
       return;
     }
+    if (session.onRecord) {
+      for (const change of changes) {
+        if (!session.baselines.has(change.key))
+          session.baselines.set(change.key, change.before);
+        session.onRecord(
+          { kind: change.kind, ...change.target, value: change.after },
+          session.baselines.get(change.key),
+        );
+      }
+      return;
+    }
     project = apply(project, changes, session);
     if (project !== getProject()) commitProject(project);
   });
@@ -123,7 +156,13 @@ export function createRecorder({
       if (!current?.capture || operation.kind === "channel.recording") return run();
       const op = {...operation,id:"capture"};
       const before = readOperationValue(op,store.getState());
-      const result = await run();
+      directDepth++;
+      let result;
+      try {
+        result = await run();
+      } finally {
+        directDepth--;
+      }
       if (current !== session) return result;
       const value = readOperationValue(op,store.getState());
       if (value !== before) {
@@ -149,26 +188,47 @@ export function createRecorder({
           const changes = [...group.updates.values()].filter(
             (c) => c.before !== c.after,
           );
-          if (changes.length)
+          if (!changes.length) return;
+          if (current.onRecord) {
+            for (const change of changes) {
+              if (!current.baselines.has(change.key))
+                current.baselines.set(change.key, change.before);
+              current.onRecord(
+                { kind: change.kind, ...change.target, value: change.after },
+                current.baselines.get(change.key),
+              );
+            }
+          } else {
             edit.project((project) => apply(project, changes, current));
+          }
         },
         discard,
       };
     },
-    start({ buttonId, list, collection = "buttons", capture }) {
+    start({
+      buttonId,
+      list,
+      collection = "buttons",
+      capture,
+      target,
+      hasTarget,
+      onRecord,
+    }) {
       stop("restart");
       const state = store.getState(),
         project = getProject(),
-        button = project[collection]?.find((b) => b.id === buttonId);
+        button = target ?? project[collection]?.find((b) => b.id === buttonId);
       if (
         !state.ready ||
         !button ||
-        !["actions", "on", "off"].includes(list) ||
+        !["actions", "on", "off", "targets"].includes(list) ||
         !Array.isArray(button[list])
       )
         throw Error("Cannot record into this list");
       session = {
         capture,
+        hasTarget,
+        onRecord,
         buttonId,
         list,
         epoch: state.epoch,

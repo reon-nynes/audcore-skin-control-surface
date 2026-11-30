@@ -1,9 +1,18 @@
 import { renderLinkSidebar, renderLinkDraft } from "./link-setup.mjs";
+import {
+  isRealValuedLinkKind,
+  stripTargetForOp,
+} from "../project/link-groups.mjs";
 import { buttonIcons } from "../ui/button-icons.mjs";
 import { supportsRamp, curves } from "../operations/timing.mjs";
 import { t, getLanguage } from "../ui/i18n.mjs";
 import { el, icon, iconButton, surfaceScale } from "../ui/dom.mjs";
 import { createDropdown, hasOpenDropdown } from "../ui/dropdown.mjs";
+import {
+  buildActionLabel,
+  effectDropdownOptions,
+  effectSlotNumber,
+} from "../ui/action-label.mjs";
 import {
   getOperationDefinitions,
   operationKey,
@@ -242,11 +251,33 @@ export function mountEditor(
     return input;
   }
 
-  function slotLabel(channel, effect) {
-    const slot =
-      model.effectSlot?.(channel.id, effect.instance) ??
-      (channel.nativeFxSlots?.indexOf(effect.instance) ?? -1) + 1;
-    return effect.name + (slot > 0 ? " · " + t("Slot {n}", { n: slot }) : "");
+  function multiplierInput(value, change, label = t("Multiplier")) {
+    const input = el("input", {
+      class: "op-value-input multiplier-input",
+      type: "number",
+      value: formatMaxTwoDecimals(Number(value)),
+      min: -1000,
+      max: 1000,
+      step: 0.01,
+      title: label,
+      "aria-label": label,
+    });
+    const commit = () => {
+      if (input.value === "" || !input.validity.valid) return;
+      const parsed = formatMaxTwoDecimals(Number(input.value));
+      if (Number.isFinite(parsed)) safe(() => change(parsed));
+    };
+    input.oninput = commit;
+    input.onchange = () => {
+      if (input.value === "" || !input.validity.valid) {
+        input.value = String(formatMaxTwoDecimals(Number(value)));
+        return;
+      }
+      const parsed = formatMaxTwoDecimals(Number(input.value));
+      input.value = String(parsed);
+      commit();
+    };
+    return input;
   }
 
   const TRANSPORT_TRACK = "__transport__";
@@ -255,9 +286,14 @@ export function mountEditor(
     function picker() {
       container.replaceChildren();
       const state = store.getState(),
-        { link, linkChannelId } = model.getState(),
+        { link, linkChannelId, button } = model.getState(),
+        isRelativeLink = link && button?.type === "relative",
         defs = link
-          ? catalog.filter((d) => d.kind !== "channel.recording")
+          ? catalog.filter((d) =>
+              isRelativeLink
+                ? isRealValuedLinkKind(d.kind)
+                : d.kind !== "channel.recording",
+            )
           : catalog;
       const channels = [...state.channels.values()];
       const hasTransport = defs.some((d) => d.scope === "transport");
@@ -327,10 +363,7 @@ export function mountEditor(
         container.append(
           select(
             t("Effect"),
-            (c?.effects || []).map((e) => [
-              e.instance,
-              link ? slotLabel(c, e) : e.name,
-            ]),
+            effectDropdownOptions(model.getProject?.(), state, c),
             draftEffectId,
             (v) => {
               draftEffectId = v;
@@ -346,6 +379,7 @@ export function mountEditor(
             [];
           op.parameter = parameters[0]?.id;
           container.append(
+            el("span", { class: "adder-line-break", "aria-hidden": "true" }),
             select(
               t("Parameter"),
               parameters.map((p) => [p.id, p.name]),
@@ -353,7 +387,7 @@ export function mountEditor(
               (v) => {
                 op.parameter = v;
               },
-              { class: "adder-select adder-sub" },
+              { class: "adder-select adder-sub adder-param" },
             ),
           );
         }
@@ -382,6 +416,43 @@ export function mountEditor(
         );
         op.sendDiscriminator = draftSendId;
         op.sendTarget = s?.targetChannelId;
+      }
+      if (isRelativeLink) {
+        let multiplier = 1;
+        const input = multiplierInput(
+          multiplier,
+          (v) => {
+            multiplier = v;
+          },
+          t("Multiplier"),
+        );
+        input.classList.add("adder-value");
+        container.append(input);
+        let valid = true;
+        try {
+          resolveOperation({ ...op, value: def.min }, state);
+        } catch {
+          valid = false;
+        }
+        container.append(
+          iconButton(
+            "plus",
+            t("Add operation"),
+            () =>
+              safe(() =>
+                model.addOperation({
+                  ...op,
+                  id: crypto.randomUUID(),
+                  multiplier,
+                }),
+              ),
+            {
+              class: "icon-button add-op-btn settings-primary",
+              disabled: !valid,
+            },
+          ),
+        );
+        return;
       }
       let value =
         def.type === "boolean" ? false : def.type === "number" ? def.min : "";
@@ -425,77 +496,61 @@ export function mountEditor(
     picker();
   }
 
-  function makeInlineTimingRow(entry, isToggle) {
+  function makeInlineTimingRow(entry) {
     const state = store.getState();
-    const makeLine = (op, side, sideLabel) => {
-      if (!op) return null;
-      const canRamp = supportsRamp(op, state);
-      const timeField = (key, label) => {
-        const input = el("input", {
-          class: "timing-num",
-          type: "number",
-          min: 0,
-          step: 0.01,
-          value: formatMaxTwoDecimals((op[key] ?? 0) / 1000),
-          title: t(label),
-          "aria-label": sideLabel ? `${t(sideLabel)} ${t(label)}` : t(label),
-        });
-        input.onchange = () => {
-          if (input.value !== "" && input.validity.valid) {
-            const sec = formatMaxTwoDecimals(Number(input.value));
-            input.value = String(sec);
-            safe(() =>
-              model.setOperationTiming(op.id, { [key]: sec * 1000 }, side),
-            );
-          } else {
-            input.value = String(formatMaxTwoDecimals((op[key] ?? 0) / 1000));
-          }
-        };
-        return input;
+    const op = entry.on || entry.off || entry.actions;
+    if (!op) return el("li", { class: "operation-timing-row" });
+    const canRamp = supportsRamp(op, state);
+    const timeField = (key, label) => {
+      const currentMs = Math.max(0, Math.round(op[key] ?? 0));
+      const input = el("input", {
+        class: "timing-num",
+        type: "number",
+        min: 0,
+        step: 1,
+        value: currentMs,
+        title: t(label),
+        "aria-label": t(label),
+      });
+      input.onchange = () => {
+        const raw = Number(input.value);
+        if (input.value !== "" && Number.isFinite(raw) && raw >= 0) {
+          const ms = Math.round(raw);
+          input.value = String(ms);
+          safe(() => model.setTargetTiming(entry.key, { [key]: ms }));
+        } else {
+          input.value = String(Math.max(0, Math.round(op[key] ?? 0)));
+        }
       };
-      const items = [];
-      if (sideLabel)
-        items.push(
-          el("span", {
-            class: `timing-side-badge ${side}`,
-            text: t(sideLabel),
-          }),
-        );
+      return input;
+    };
+    const items = [
+      el("label", { class: "timing-field", title: t("Delay (ms)") }, [
+        el("span", { text: t("Delay (ms)") }),
+        timeField("delayMs", "Delay (ms)"),
+      ]),
+    ];
+    if (canRamp) {
       items.push(
-        el("label", { class: "timing-field", title: t("Delay (s)") }, [
-          el("span", { text: t("Delay") }),
-          timeField("delayMs", "Delay (s)"),
+        el("label", { class: "timing-field", title: t("Change time (ms)") }, [
+          el("span", { text: t("Time (ms)") }),
+          timeField("durationMs", "Change time (ms)"),
+        ]),
+        el("label", { class: "timing-field timing-curve", title: t("Curve") }, [
+          el("span", { text: t("Curve") }),
+          select(
+            t("Curve"),
+            Object.keys(curves).map((id) => [id, t(id)]),
+            op.curve || "linear",
+            (curve) => model.setTargetTiming(entry.key, { curve }),
+            { class: "timing-select" },
+          ),
         ]),
       );
-      if (canRamp) {
-        items.push(
-          el("label", { class: "timing-field", title: t("Change time (s)") }, [
-            el("span", { text: t("Time") }),
-            timeField("durationMs", "Change time (s)"),
-          ]),
-          el("label", { class: "timing-field timing-curve", title: t("Curve") }, [
-            el("span", { text: t("Curve") }),
-            select(
-              t("Curve"),
-              Object.keys(curves).map((id) => [id, t(id)]),
-              op.curve || "linear",
-              (curve) => model.setOperationTiming(op.id, { curve }, side),
-              { class: "timing-select" },
-            ),
-          ]),
-        );
-      }
-      return el("div", { class: "timing-line" }, items);
-    };
-
-    const lines = [];
-    if (isToggle) {
-      if (entry.on) lines.push(makeLine(entry.on, "on", "On"));
-      if (entry.off) lines.push(makeLine(entry.off, "off", "Off"));
-    } else if (entry.actions) {
-      lines.push(makeLine(entry.actions, "actions", null));
     }
-    return el("li", { class: "operation-timing-row" }, lines);
+    return el("li", { class: "operation-timing-row" }, [
+      el("div", { class: "timing-line" }, items),
+    ]);
   }
 
   function dimsFor(link) {
@@ -544,9 +599,11 @@ export function mountEditor(
       return;
 
     const allOps = button
-      ? button.type === "toggle"
-        ? [...button.on, ...button.off]
-        : button.actions
+      ? button.type === "relative"
+        ? button.targets || []
+        : button.type === "toggle"
+          ? [...button.on, ...button.off]
+          : button.actions
       : [];
     const signature = JSON.stringify([
       button,
@@ -555,7 +612,7 @@ export function mountEditor(
       pages,
       getLanguage(),
       link,
-      linkGroups?.map((g) => [g.id, g.members]),
+      linkGroups?.map((g) => [g.id, g.type, g.members, g.enabled !== false]),
       draft,
       openDrawer,
       selectedKey,
@@ -564,12 +621,23 @@ export function mountEditor(
         c.name,
         c.icon,
         c.displayColor,
-        link ? c.effects.map((e) => [e.instance, slotLabel(c, e)]) : null,
+        c.effects.map((e) => [
+          e.instance,
+          e.name,
+          effectSlotNumber(model.getProject?.(), store.getState(), c.id, e.instance),
+        ]),
       ]),
       allOps.map((op) => {
         try {
-          resolveOperation(op, store.getState());
-          return describeOperation(op, store.getState());
+          const checkOp =
+            button?.type === "relative"
+              ? stripTargetForOp(
+                  op,
+                  catalog.find((d) => d.kind === op.kind)?.min ?? 0,
+                )
+              : op;
+          resolveOperation(checkOp, store.getState());
+          return describeOperation(checkOp, store.getState());
         } catch {
           return null;
         }
@@ -689,12 +757,19 @@ export function mountEditor(
       if (draft) {
         renderLinkDraft(content, model, safe);
         const draftFooter = el("footer", { class: "editor-footer" }, [
-          el("button", {
-            type: "button",
-            class: "settings-primary",
-            text: t("Done"),
-            onClick: () => model.close(),
-          }),
+          el("div", { class: "editor-footer-actions" }, [
+            el("button", {
+              type: "button",
+              text: t("Cancel"),
+              onClick: () => model.close(),
+            }),
+            el("button", {
+              type: "button",
+              class: "settings-primary",
+              text: t("OK"),
+              onClick: () => safe(() => model.commit()),
+            }),
+          ]),
         ]);
         root.append(
           header,
@@ -704,6 +779,51 @@ export function mountEditor(
         );
         return;
       }
+      const hasRows =
+        button.type === "relative"
+          ? (button.targets?.length || 0) > 0
+          : (button.on?.length || 0) > 0 || (button.off?.length || 0) > 0;
+      const groupEnabled = button.enabled !== false;
+      const enableSwitch = el("button", {
+        type: "button",
+        class: "enable-switch",
+        role: "switch",
+        "aria-checked": String(groupEnabled),
+        title: t(groupEnabled ? "Disable link group" : "Enable link group"),
+        "aria-label": t(
+          groupEnabled ? "Disable link group" : "Enable link group",
+        ),
+        onClick: () =>
+          safe(() => model.setGroupEnabled(button.id, !groupEnabled)),
+      });
+      const linkTypeGroup = el(
+        "div",
+        {
+          class: "btn-group link-type-group",
+          role: "group",
+          "aria-label": t("Link type"),
+        },
+        [
+          ["toggle", "State link"],
+          ["relative", "Value link"],
+        ].map(([v, labelText]) =>
+          el("button", {
+            type: "button",
+            class: button.type === v ? "selected" : "",
+            "aria-pressed": button.type === v,
+            disabled: hasRows && button.type !== v,
+            title:
+              hasRows && button.type !== v
+                ? t("Remove existing actions before changing link type")
+                : t(labelText),
+            text: t(labelText),
+            onClick: () => safe(() => model.setField("type", v)),
+          }),
+        ),
+      );
+      content.append(
+        el("div", { class: "link-type-row" }, [enableSwitch, linkTypeGroup]),
+      );
     } else {
       // Appearance row: [Emoji trigger] [Text input] [Color swatch trigger]
       const currentEmoji = button.emojiId ? buttonIcons[button.emojiId] : null;
@@ -884,26 +1004,10 @@ export function mountEditor(
       content.append(
         el("div", { class: "option-groups-row" }, [behaviorGroup, displayGroup]),
       );
-
-      if (pages.length > 1) {
-        content.append(
-          el("div", { class: "page-move-row" }, [
-            el("span", { class: "inline-label", text: t("Page") }),
-            select(
-              t("Move to page"),
-              pages.map((p) => [p.id, t("Page {name}", { name: p.name })]),
-              button.pageId,
-              (id) => {
-                model.setField("pageId", id);
-                onMoved(id);
-              },
-            ),
-          ]),
-        );
-      }
     }
 
     const isToggle = button.type === "toggle";
+    const isRelative = link && button.type === "relative";
 
     // Record bar: Record changes + Auto-pair (NO On/Off switch!)
     const recordBtn = el("button", {
@@ -936,7 +1040,11 @@ export function mountEditor(
 
     // Unified Action Table (scrollable list, right trash, drag spacer cue, click to expand timing row below!)
     const entries = [];
-    if (isToggle) {
+    if (isRelative) {
+      for (const op of button.targets || []) {
+        entries.push({ key: operationKey(op), target: op });
+      }
+    } else if (isToggle) {
       const byKey = new Map();
       for (const op of button.on) {
         const key = operationKey(op);
@@ -958,11 +1066,11 @@ export function mountEditor(
         entries.push({ key: operationKey(op), actions: op });
       }
     }
-    if (selectedKey && !entries.some((e) => e.key === selectedKey))
+    if (isRelative || (selectedKey && !entries.some((e) => e.key === selectedKey)))
       selectedKey = null;
 
     const listBox = el("div", {
-      class: `action-table${isToggle ? " is-toggle" : ""}`,
+      class: `action-table${isToggle ? " is-toggle" : ""}${isRelative ? " is-relative" : ""}`,
     });
     const headings = el(
       "div",
@@ -976,7 +1084,7 @@ export function mountEditor(
           ]
         : [
             el("span", { text: t("Action") }),
-            el("span", { text: t("Target") }),
+            el("span", { text: t(isRelative ? "Multiplier" : "Target") }),
             el("span", { text: "" }),
           ],
     );
@@ -995,23 +1103,26 @@ export function mountEditor(
         .forEach((n) => n.classList.remove("drop-before", "drop-after"));
     };
 
+    const proj = model.getProject?.();
     for (const [index, entry] of entries.entries()) {
-      const sampleOp = entry.on || entry.off || entry.actions;
+      const sampleOp = entry.target || entry.on || entry.off || entry.actions;
       const def = catalog.find((d) => d.kind === sampleOp.kind);
       let missing = false;
       try {
-        resolveOperation(sampleOp, state);
+        resolveOperation(
+          isRelative ? stripTargetForOp(sampleOp, def?.min ?? 0) : sampleOp,
+          state,
+        );
       } catch {
         missing = true;
       }
+      const slotNum =
+        sampleOp.channel && sampleOp.instance && !missing
+          ? effectSlotNumber(proj, state, sampleOp.channel, sampleOp.instance)
+          : 0;
       const desc =
         describeOperation(sampleOp, state) +
-        (link && sampleOp.instance && !missing
-          ? " · " +
-            t("Slot {n}", {
-              n: model.effectSlot(sampleOp.channel, sampleOp.instance),
-            })
-          : "");
+        (slotNum > 0 ? " · " + t("Slot {n}", { n: slotNum }) : "");
       const isSelected = selectedKey === entry.key;
       const row = el("li", {
         class: `operation-row${missing ? " missing" : ""}${isSelected ? " is-selected" : ""}`,
@@ -1019,64 +1130,15 @@ export function mountEditor(
         "data-entry-index": index,
       });
 
-      const buildLabelNode = () => {
-        const ch = sampleOp.channel ? state.channels.get(sampleOp.channel) : null;
-        const fx = ch?.effects.find((e) => e.instance === sampleOp.instance);
-        const send = ch?.sends.find(
-          (s) => s.discriminator === sampleOp.sendDiscriminator,
-        );
-        const dest = send && state.channels.get(send.targetChannelId);
-        const paramParts = [
-          fx?.name || (sampleOp.instance ? t("Missing effect") : null),
-          sampleOp.kind === "effect.primary"
-            ? fx?.primaries.find((p) => p.id === sampleOp.parameter)?.name ||
-              t("Parameter {id}", { id: sampleOp.parameter })
-            : null,
-          send ? dest?.name || send.targetChannelId : null,
-          def ? t(def.label) : sampleOp.kind,
-          link && sampleOp.instance && !missing
-            ? t("Slot {n}", {
-                n: model.effectSlot(sampleOp.channel, sampleOp.instance),
-              })
-            : null,
-        ].filter(Boolean);
-
-        if (sampleOp.channel) {
-          const trackName = ch?.name || t("Missing channel");
-          const pill = el("span", { class: "action-track-pill" }, [
-            ch?.icon
-              ? el("span", {
-                  class: "action-track-icon",
-                  text: ch.icon,
-                  "aria-hidden": "true",
-                })
-              : null,
-            el("span", { class: "action-track-name", text: trackName }),
-          ]);
-          if (ch?.displayColor) {
-            pill.style.setProperty("--track-color", ch.displayColor);
-          }
-          return el("span", { class: "operation-label", title: desc }, [
-            pill,
-            el("span", {
-              class: "action-param-text",
-              text: paramParts.join(" · "),
-            }),
-          ]);
-        }
-        return el("span", { class: "operation-label", title: desc }, [
-          el("span", { class: "action-track-pill is-transport" }, [
-            icon("play"),
-            el("span", {
-              class: "action-track-name",
-              text: paramParts.join(" · ") || desc,
-            }),
-          ]),
-        ]);
-      };
-
-      const labelNode = buildLabelNode();
+      const labelNode = buildActionLabel({
+        op: sampleOp,
+        def,
+        project: proj,
+        state,
+        title: desc,
+      });
       row.append(labelNode);
+      const ghostSourceNode = labelNode;
 
       const renderCell = (op, side, otherOp) => {
         if (op) {
@@ -1115,7 +1177,15 @@ export function mountEditor(
         );
       };
 
-      if (isToggle) {
+      if (isRelative) {
+        row.append(
+          multiplierInput(
+            entry.target.multiplier,
+            (v) => model.editOperation(entry.target.id, v, "targets"),
+            `${t("Multiplier")} · ${desc}`,
+          ),
+        );
+      } else if (isToggle) {
         row.append(
           renderCell(entry.on, "on", entry.off),
           renderCell(entry.off, "off", entry.on),
@@ -1164,7 +1234,7 @@ export function mountEditor(
             draggedKey = entry.key;
             row.classList.add("is-dragging");
             ghost = el("div", { class: "operation-drag-ghost" }, [
-              labelNode.cloneNode(true),
+              ghostSourceNode.cloneNode(true),
             ]);
             ghost.style.maxWidth = `${Math.max(120, row.offsetWidth - 20)}px`;
             root.append(ghost);
@@ -1224,8 +1294,10 @@ export function mountEditor(
           const wasDrag = activeDrag;
           draggedKey = undefined;
           if (!wasDrag && ev.type === "pointerup") {
-            selectedKey = selectedKey === entry.key ? null : entry.key;
-            render();
+            if (!isRelative) {
+              selectedKey = selectedKey === entry.key ? null : entry.key;
+              render();
+            }
             return;
           }
           if (wasDrag && ev.type === "pointerup" && dropTarget) {
@@ -1247,7 +1319,7 @@ export function mountEditor(
 
       operations.append(row);
       if (isSelected) {
-        operations.append(makeInlineTimingRow(entry, isToggle));
+        operations.append(makeInlineTimingRow(entry));
       }
     }
 
@@ -1283,12 +1355,23 @@ export function mountEditor(
         : null;
     const footer = el("footer", { class: "editor-footer" }, [
       deleteBtn,
-      el("button", {
-        type: "button",
-        class: "settings-primary",
-        text: t("Done"),
-        onClick: () => model.close(),
-      }),
+      el("div", { class: "editor-footer-actions" }, [
+        el("button", {
+          type: "button",
+          text: t("Cancel"),
+          onClick: () => model.close(),
+        }),
+        el("button", {
+          type: "button",
+          class: "settings-primary",
+          text: t("OK"),
+          onClick: () =>
+            safe(() => {
+              const result = model.commit();
+              if (result?.movedPageId) onMoved(result.movedPageId);
+            }),
+        }),
+      ]),
     ]);
 
     root.append(header, bodyContainer, footer, ...makeResizeHandles(link));

@@ -164,3 +164,74 @@ test("a late native write cannot reverse a manual move on its target", async () 
   assert.equal(host.channels.get(channel).gainDb,-3);
   executor.dispose();
 });
+
+test("cancelButton immediately cancels pending long-delay and long-animation ops", async () => {
+  const host = state(),
+    project = createProject(host);
+  const [music] = [...host.channels.keys()];
+  host.channels.get(music).gainDb = 0;
+  const btn = createButton();
+  btn.actions = [
+    {
+      id: "g1",
+      kind: "channel.gain",
+      channel: music,
+      value: -24,
+      delayMs: 5000,
+      durationMs: 10000,
+    },
+  ];
+  project.buttons = [btn];
+  let time = 0,
+    wake;
+  const writes = [];
+  const executor = scheduling.createExecutor({
+    getProject: () => project,
+    store: { getState: () => host, subscribe: () => () => {} },
+    adapter: {
+      capabilities: {},
+      execute: async (op) => {
+        writes.push([time, op.value]);
+        host.channels.get(op.channel).gainDb = op.value;
+      },
+    },
+    now: () => time,
+    wakeAfter: (_ms, cb) => {
+      wake = cb;
+      return () => {
+        wake = undefined;
+      };
+    },
+  });
+  const advance = async (ms) => {
+    time = ms;
+    wake?.();
+    await new Promise((r) => setImmediate(r));
+  };
+  const pending = executor.press(btn.id);
+  await advance(1000);
+  assert.equal(writes.length, 0);
+  // Editing the button cancels its pending delayed ramp immediately.
+  executor.cancelButton(btn.id);
+  const res = await pending;
+  assert.equal(res.applied, 0);
+  await advance(6000);
+  await advance(20000);
+  assert.equal(writes.length, 0);
+  assert.equal(host.channels.get(music).gainDb, 0);
+  executor.dispose();
+});
+
+test("long ramps deduplicate negligible intermediate writes while preserving exact endpoints", async () => {
+  const r = rig();
+  // 1 dB ramp over 10000 ms: 16 ms ticks change gain by 0.0016 dB (< 0.01 dB threshold).
+  const done = r.press([ramp("music", -1, 10000)]);
+  await r.at(0);
+  for (let t = 16; t <= 160; t += 16) await r.at(t);
+  // Fewer writes than ticks because tiny sub-0.01 dB steps are coalesced.
+  assert.ok(r.writes.length < 10, `expected deduplicated writes, got ${r.writes.length}`);
+  await r.at(10000);
+  assert.equal((await done).applied, 1);
+  assert.equal(r.values.get("music"), -1);
+  assert.equal(r.writes.at(-1)[2], -1);
+});

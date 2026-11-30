@@ -146,3 +146,19 @@ test("Link Setup captures only the intended direct target and ignores native REC
   await s.recorder.captureDirect(op,async()=>s.change(c=>{c.muted=true;c.solo=true;}));
   assert.deepEqual(captured,[["channel.mute",true,false]]);
 });
+test("Link Setup recording also captures plugin wet/primary changes from native plugin windows", () => {
+  const s = setup();
+  const group = { id: "rel-group", type: "relative", members: [], targets: [] };
+  s.project().linkGroups.push(group);
+  const captured = [];
+  s.recorder.start({
+    collection: "linkGroups",
+    buttonId: "rel-group",
+    list: "targets",
+    capture: (op, before) => captured.push([op.kind, op.value, before]),
+  });
+  s.change((c) => {
+    if (c.effects[0]) c.effects[0].wet = 0.42;
+  });
+  assert.deepEqual(captured, [["effect.wet", 0.42, 1]]);
+});

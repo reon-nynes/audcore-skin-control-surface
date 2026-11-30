@@ -1,6 +1,43 @@
 import { operationKey } from "../operations/identity.mjs";
+import { readOperationValue } from "../operations/catalog.mjs";
 
-export function createLinkGroup(channelId) {
+export const REAL_VALUED_LINK_KINDS = new Set([
+  "channel.gain",
+  "send.level",
+  "effect.wet",
+  "effect.primary",
+]);
+
+export const TOGGLE_LINK_KINDS = new Set([
+  "transport.playing",
+  "channel.mute",
+  "channel.hidden",
+  "channel.solo",
+  "channel.soloSafe",
+  "channel.phase",
+  "channel.fxBypass",
+  "effect.bypass",
+  "effect.offline",
+  "send.enabled",
+]);
+
+export function isRealValuedLinkKind(kind) {
+  return REAL_VALUED_LINK_KINDS.has(kind);
+}
+
+export function isToggleLinkKind(kind) {
+  return TOGGLE_LINK_KINDS.has(kind);
+}
+
+export function createLinkGroup(channelId, type = "toggle") {
+  if (type === "relative") {
+    return {
+      id: crypto.randomUUID(),
+      type: "relative",
+      members: [channelId],
+      targets: [],
+    };
+  }
   return {
     id: crypto.randomUUID(),
     type: "toggle",
@@ -53,7 +90,11 @@ export function addMemberToGroup(project, groupId, channelId) {
 
 export function syncGroupMembers(group, fallbackChannel) {
   const involved = [];
-  for (const row of [...(group.on || []), ...(group.off || [])]) {
+  const rows =
+    group.type === "relative"
+      ? group.targets || []
+      : [...(group.on || []), ...(group.off || [])];
+  for (const row of rows) {
     if (row.channel && !involved.includes(row.channel))
       involved.push(row.channel);
   }
@@ -67,6 +108,13 @@ export function removeMember(project, id, channel) {
   const members = group.members.filter((c) => c !== channel);
   if (!members.length) return deleteGroup(project, id);
   const keep = (row) => row.channel !== channel;
+  if (group.type === "relative") {
+    return replaceGroup(project, {
+      ...group,
+      members,
+      targets: (group.targets || []).filter(keep),
+    });
+  }
   return replaceGroup(project, {
     ...group,
     members,
@@ -188,7 +236,14 @@ export function applyMemberAdd(project, proposal, choices = {}) {
 }
 
 export function matchLinkSide(group, op, gestureKind) {
-  if (!group || !op.channel || op.kind === "channel.recording") return;
+  if (
+    !group ||
+    group.enabled === false ||
+    group.type !== "toggle" ||
+    !op.channel ||
+    op.kind === "channel.recording"
+  )
+    return;
   const phase = gestureKind === "phase" && op.kind === "channel.phase";
   if (!phase && (gestureKind !== "switch" || typeof op.value !== "boolean"))
     return;
@@ -200,4 +255,191 @@ export function matchLinkSide(group, op, gestureKind) {
     return;
   if (op.value === on.value) return "on";
   if (op.value === off.value) return "off";
+}
+
+export function realValuedRange(kind, state) {
+  const limited = state?.raw?.channelControls?.gainLimit === true;
+  if (kind === "channel.gain") return [-60, limited ? 0 : 12];
+  if (kind === "send.level") return [-60, limited ? 0 : 6];
+  if (kind === "effect.wet" || kind === "effect.primary") return [0, 1];
+  return null;
+}
+
+export function realValuedUnitScale(kind, state) {
+  const limited = state?.raw?.channelControls?.gainLimit === true;
+  if (kind === "channel.gain" || kind === "send.level") return limited ? 60 : 72;
+  if (kind === "effect.wet" || kind === "effect.primary") return 1;
+  return null;
+}
+
+export function stripTargetForOp(target, value) {
+  const { multiplier, id, ...rest } = target;
+  return { id: "link", ...rest, value };
+}
+
+export function roundMultiplier(value) {
+  if (!Number.isFinite(value)) return value;
+  const rounded = Math.round(value * 100) / 100;
+  return Object.is(rounded, -0) ? 0 : rounded;
+}
+
+export function computeRelativeLinkStep(
+  project,
+  sourceOp,
+  prevValue,
+  requestedValue,
+  state,
+  trackedValues = null,
+) {
+  const sourceRange = sourceOp ? realValuedRange(sourceOp.kind, state) : null;
+  const sourceScale = sourceOp ? realValuedUnitScale(sourceOp.kind, state) : null;
+  if (
+    !project ||
+    !sourceOp ||
+    !sourceRange ||
+    !sourceScale ||
+    !Number.isFinite(prevValue) ||
+    !Number.isFinite(requestedValue) ||
+    !isRealValuedLinkKind(sourceOp.kind)
+  ) {
+    return { sourceValue: requestedValue, blocked: false, updates: [] };
+  }
+  const [srcMin, srcMax] = sourceRange;
+  const clampedPrev = Math.max(srcMin, Math.min(srcMax, prevValue));
+  const clampedReq = Math.max(srcMin, Math.min(srcMax, requestedValue));
+  const rawDelta = clampedReq - clampedPrev;
+  if (!Number.isFinite(rawDelta) || Math.abs(rawDelta) < 1e-9) {
+    return { sourceValue: clampedPrev, blocked: false, updates: [] };
+  }
+  const sourceKey = operationKey(sourceOp);
+  const seen = new Set([sourceKey]);
+  const peers = [];
+  for (const group of project.linkGroups || []) {
+    if (
+      group.enabled === false ||
+      group.type !== "relative" ||
+      !Array.isArray(group.targets)
+    )
+      continue;
+    const sourceTarget = group.targets.find(
+      (row) => operationKey(row) === sourceKey,
+    );
+    if (!sourceTarget) continue;
+    const sourceMult = sourceTarget.multiplier;
+    if (!Number.isFinite(sourceMult) || sourceMult === 0) continue;
+    for (const target of group.targets) {
+      const key = operationKey(target);
+      if (seen.has(key)) continue;
+      if (!Number.isFinite(target.multiplier)) continue;
+      const range = realValuedRange(target.kind, state);
+      const peerScale = realValuedUnitScale(target.kind, state);
+      if (!range || !peerScale) continue;
+      if (target.kind === "effect.wet" || target.kind === "effect.primary") {
+        const fx = state?.channels
+          ?.get(target.channel)
+          ?.effects?.find((e) => e.instance === target.instance);
+        if (fx?.offline) continue;
+      }
+      const [min, max] = range;
+      let baseValue;
+      if (trackedValues?.has(key)) {
+        baseValue = trackedValues.get(key);
+      } else {
+        try {
+          baseValue = readOperationValue(stripTargetForOp(target, min), state);
+        } catch {
+          continue;
+        }
+      }
+      if (!Number.isFinite(baseValue)) continue;
+      baseValue = Math.max(min, Math.min(max, baseValue));
+      seen.add(key);
+      peers.push({
+        key,
+        target,
+        ratio: (target.multiplier / sourceMult) * (peerScale / sourceScale),
+        min,
+        max,
+        baseValue,
+      });
+    }
+  }
+  if (!peers.length) {
+    return { sourceValue: clampedReq, blocked: false, updates: [] };
+  }
+
+  const dir = rawDelta > 0 ? 1 : -1;
+  const srcHeadroom =
+    dir > 0 ? Math.max(0, srcMax - clampedPrev) : Math.max(0, clampedPrev - srcMin);
+  let maxAllowed = Math.min(Math.abs(rawDelta), srcHeadroom);
+  for (const peer of peers) {
+    if (!Number.isFinite(peer.ratio) || peer.ratio === 0) continue;
+    const peerDir = dir * Math.sign(peer.ratio);
+    const peerHeadroom =
+      peerDir > 0
+        ? Math.max(0, peer.max - peer.baseValue)
+        : Math.max(0, peer.baseValue - peer.min);
+    maxAllowed = Math.min(maxAllowed, peerHeadroom / Math.abs(peer.ratio));
+  }
+
+  const effDelta = dir * maxAllowed;
+  const round6 = (v) => {
+    const r = Math.round(v * 1e6) / 1e6;
+    return Object.is(r, -0) ? 0 : r;
+  };
+  const effSourceValue = round6(
+    Math.max(srcMin, Math.min(srcMax, clampedPrev + effDelta)),
+  );
+  const blocked = Math.abs(effSourceValue - clampedReq) > 1e-6;
+  trackedValues?.set(sourceKey, effSourceValue);
+  if (Math.abs(effDelta) < 1e-9) {
+    return { sourceValue: round6(clampedPrev), blocked: true, updates: [] };
+  }
+
+  const updates = [];
+  for (const peer of peers) {
+    if (!Number.isFinite(peer.ratio) || peer.ratio === 0) continue;
+    const nextValue = round6(
+      Math.max(peer.min, Math.min(peer.max, peer.baseValue + effDelta * peer.ratio)),
+    );
+    trackedValues?.set(peer.key, nextValue);
+    if (Math.abs(nextValue - peer.baseValue) < 1e-6) continue;
+    updates.push({
+      key: peer.key,
+      op: stripTargetForOp(peer.target, nextValue),
+      value: nextValue,
+      previous: peer.baseValue,
+    });
+  }
+  return { sourceValue: effSourceValue, blocked, updates };
+}
+
+export function computeRelativeLinkUpdates(
+  project,
+  sourceOp,
+  delta,
+  state,
+  trackedValues = null,
+) {
+  if (!sourceOp || !Number.isFinite(delta) || delta === 0) return [];
+  const range = realValuedRange(sourceOp.kind, state);
+  if (!range) return [];
+  const requested = Number.isFinite(sourceOp.value)
+    ? sourceOp.value
+    : (() => {
+        try {
+          return readOperationValue(stripTargetForOp(sourceOp, range[0]), state);
+        } catch {
+          return range[0];
+        }
+      })();
+  const prev = requested - delta;
+  return computeRelativeLinkStep(
+    project,
+    sourceOp,
+    prev,
+    requested,
+    state,
+    trackedValues,
+  ).updates;
 }

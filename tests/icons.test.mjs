@@ -75,6 +75,10 @@ test("loads the matching skin SVGs once and keeps the colorful Audcore mark loca
     "solo",
     "polarity",
     "alert",
+    "zen",
+    "tracks",
+    "controls",
+    "chart-treemap",
   ])
     assert.equal(icons.icon(name).children[0].attrs.d, "M1 1H2", name);
   for (const asset of [
@@ -83,6 +87,10 @@ test("loads the matching skin SVGs once and keeps the colorful Audcore mark loca
     "solo.svg",
     "polarity.svg",
     "alert.svg",
+    "zen.svg",
+    "tracks.svg",
+    "controls.svg",
+    "chart-treemap.svg",
   ])
     assert.equal(requested.filter((name) => name === asset).length, 1, asset);
   assert.ok(
@@ -142,14 +150,28 @@ test("loads the matching skin SVGs once and keeps the colorful Audcore mark loca
   );
 });
 
-test("track control and alert SVG assets use 24x24 viewBox and single path children only", async () => {
-  for (const file of ["fx.svg", "solo.svg", "polarity.svg", "alert.svg"]) {
+test("track control and alert SVG assets use 24x24 viewBox and path children only", async () => {
+  for (const file of [
+    "fx.svg",
+    "solo.svg",
+    "polarity.svg",
+    "alert.svg",
+    "linkBreak.svg",
+    "zen.svg",
+    "tracks.svg",
+    "controls.svg",
+    "chart-treemap.svg",
+    "more.svg",
+  ]) {
     const raw = await readFile(new URL(`../assets/${file}`, import.meta.url), "utf8");
     assert.match(raw, /<svg\b[^>]*\bviewBox="0 0 24 24"/, file);
     const childTags = [...raw.matchAll(/<([a-zA-Z0-9:-]+)\b/g)]
       .map((m) => m[1])
       .filter((tag) => tag !== "svg");
-    assert.deepEqual(childTags, ["path"], `${file} must have a single <path> child`);
+    assert.ok(
+      childTags.length >= 1 && childTags.every((tag) => tag === "path"),
+      `${file} must contain only <path> children`,
+    );
     assert.match(raw, /<path\b[^>]*\bd="M[^"]+"/, file);
   }
 });

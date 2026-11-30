@@ -60,26 +60,49 @@ export function createDropdown({
 } = {}) {
   const normalized = options.map((entry) =>
     Array.isArray(entry)
-      ? { value: String(entry[0]), label: String(entry[1]) }
-      : { value: String(entry.value), label: String(entry.label) },
+      ? { value: String(entry[0]), label: String(entry[1]), badge: "" }
+      : {
+          value: String(entry.value),
+          label: String(entry.label),
+          badge:
+            entry.badge !== undefined && entry.badge !== null
+              ? String(entry.badge)
+              : "",
+        },
   );
   let currentValue =
     value !== undefined && value !== null
       ? String(value)
       : (normalized[0]?.value ?? "");
 
-  const findLabel = (v) =>
-    normalized.find((o) => o.value === v)?.label ?? String(v ?? "");
+  const findOption = (v) => normalized.find((o) => o.value === v);
+  const findLabel = (v) => findOption(v)?.label ?? String(v ?? "");
+  const formatOptionTitle = (opt, fallback) =>
+    opt?.badge ? `#${opt.badge} ${opt.label}` : opt?.label ?? fallback;
 
   const labelSpan = el("span", {
     class: "ui-dropdown-label",
-    text: findLabel(currentValue),
   });
   const arrowSpan = el(
     "span",
     { class: "ui-dropdown-arrow", "aria-hidden": "true" },
     chevronDown(),
   );
+
+  const renderLabelContent = (target, opt, fallbackText) => {
+    if (opt?.badge) {
+      target.replaceChildren(
+        el("span", {
+          class: "fx-slot-badge",
+          text: opt.badge,
+          "aria-hidden": "true",
+        }),
+        el("span", { class: "ui-dropdown-text", text: opt.label }),
+      );
+    } else {
+      target.textContent = opt ? opt.label : fallbackText;
+    }
+  };
 
   const trigger = el(
     "button",
@@ -90,17 +113,19 @@ export function createDropdown({
       "aria-haspopup": "listbox",
       "aria-expanded": "false",
       "aria-label": label || undefined,
-      title: title || findLabel(currentValue) || label || undefined,
       disabled,
     },
     [labelSpan, arrowSpan],
   );
 
   const syncDisplay = () => {
-    const text = findLabel(currentValue);
-    labelSpan.textContent = text;
-    trigger.title = title ? `${title}: ${text}` : text || label;
+    const opt = findOption(currentValue);
+    const fallback = findLabel(currentValue);
+    renderLabelContent(labelSpan, opt, fallback);
+    const displayTitle = formatOptionTitle(opt, fallback);
+    trigger.title = title ? `${title}: ${displayTitle}` : displayTitle || label;
   };
+  syncDisplay();
 
   Object.defineProperty(trigger, "value", {
     get: () => currentValue,
@@ -163,8 +188,7 @@ export function createDropdown({
           role: "option",
           "aria-selected": isSelected,
           "data-value": opt.value,
-          title: opt.label,
-          text: opt.label,
+          title: formatOptionTitle(opt, opt.label),
           onPointerenter: () => setHighlight(index),
           onClick: (e) => {
             e.preventDefault();
@@ -172,6 +196,16 @@ export function createDropdown({
             pick(opt.value);
           },
         },
+        opt.badge
+          ? [
+              el("span", {
+                class: "fx-slot-badge",
+                text: opt.badge,
+                "aria-hidden": "true",
+              }),
+              el("span", { class: "ui-dropdown-text", text: opt.label }),
+            ]
+          : opt.label,
       );
       optionButtons.push(item);
       menu.append(item);

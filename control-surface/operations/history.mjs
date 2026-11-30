@@ -22,10 +22,16 @@ const IGNORED_PANEL_FIELDS = new Set([
   "dockWidth",
   "mode",
   "visible",
+  "showGrid",
   "activePageId",
   "windows",
 ]);
-const IGNORED_MIXER_FIELDS = new Set(["fxRatio", "lowerHeight"]);
+const IGNORED_MIXER_FIELDS = new Set([
+  "fxRatio",
+  "lowerHeight",
+  "controls",
+  "zenControls",
+]);
 const HISTORY_STORAGE_KEY = "control-surface.history.v1";
 
 function canonicalize(value) {
@@ -484,6 +490,47 @@ function reconcilePendingPeers(
         nextFx[peer.slotField] = priorFx[peer.slotField];
         if (peer.slotField === 4) nextFx[3] = priorFx[3];
       }
+    } else if (peer.kind === "effectPrimary") {
+      const priorFx = prior.effects.find(([id]) => id === peer.instance);
+      const nextFx = next.effects.find(([id]) => id === peer.instance);
+      if (!priorFx || !nextFx || !Array.isArray(priorFx[3]) || !Array.isArray(nextFx[3]))
+        continue;
+      const priorEntry = priorFx[3].find(([id]) => id === peer.parameter);
+      const nextEntry = nextFx[3].find(([id]) => id === peer.parameter);
+      const priorVal = priorEntry?.[1];
+      const nextVal = nextEntry?.[1];
+      if (priorVal === nextVal) continue;
+      if (!authoritative(event)) return false;
+      const tol = peer.tolerance ?? 1e-3;
+      const withinExpected =
+        nextVal === undefined || Math.abs(nextVal - peer.expected) <= tol;
+      const movedToward =
+        priorVal !== undefined &&
+        nextVal !== undefined &&
+        (nextVal - priorVal) * (peer.expected - priorVal) > 0 &&
+        Math.abs(nextVal - peer.expected) <= Math.abs(peer.expected - priorVal) + tol;
+      if (!withinExpected && !movedToward) return false;
+      const nextIdx = nextFx[3].findIndex(([id]) => id === peer.parameter);
+      if (priorEntry) {
+        if (nextIdx >= 0) nextFx[3][nextIdx] = priorEntry;
+        else nextFx[3].push(priorEntry);
+      } else if (nextIdx >= 0) {
+        nextFx[3].splice(nextIdx, 1);
+      }
+    } else if (peer.kind === "effectWet") {
+      const priorFx = prior.effects.find(([id]) => id === peer.instance);
+      const nextFx = next.effects.find(([id]) => id === peer.instance);
+      if (!priorFx || !nextFx || priorFx[2] === null || nextFx[2] === null)
+        continue;
+      if (sameValue(priorFx[2], nextFx[2])) continue;
+      if (!authoritative(event)) return false;
+      const tol = peer.tolerance ?? 0.015;
+      const withinExpected = Math.abs(nextFx[2] - peer.expected) <= tol;
+      const movedToward =
+        (nextFx[2] - priorFx[2]) * (peer.expected - priorFx[2]) > 0 &&
+        Math.abs(nextFx[2] - peer.expected) <= Math.abs(peer.expected - priorFx[2]) + tol;
+      if (!withinExpected && !movedToward) return false;
+      nextFx[2] = priorFx[2];
     }
   }
   return true;
@@ -664,6 +711,37 @@ function isLinkGroupMuteSplit(beforeFp, midFp, afterFp) {
   return muteDiff && linkDiff;
 }
 
+function primaryParamMeta(op, state) {
+  if (op?.kind !== "effect.primary" || !state?.channels) return null;
+  const effect = state.channels
+    .get(op.channel)
+    ?.effects.find((e) => e.instance === op.instance);
+  return (
+    effect?.primaries.find((p) => p.id === op.parameter)?.metadata ?? null
+  );
+}
+
+function primaryStepTolerance(op, state) {
+  const meta = primaryParamMeta(op, state);
+  if (!meta) return 0;
+  if (meta.step > 0 && meta.maximum > meta.minimum) {
+    return Math.min(1, meta.step / (meta.maximum - meta.minimum));
+  }
+  if (meta.step_count > 0) return Math.min(1, 1 / meta.step_count);
+  return 0;
+}
+
+function snapLinearPrimary(op, state) {
+  const meta = primaryParamMeta(op, state);
+  if (!meta || meta.skew !== 1 || !(meta.step > 0) || !(meta.maximum > meta.minimum))
+    return undefined;
+  const normStep = Math.min(1, meta.step / (meta.maximum - meta.minimum));
+  const clamped = Math.max(0, Math.min(1, op.value));
+  const u = meta.inverted ? 1 - clamped : clamped;
+  const snappedU = Math.max(0, Math.min(1, Math.round(u / normStep) * normStep));
+  return meta.inverted ? 1 - snappedU : snappedU;
+}
+
 function operationExpectation(
   op,
   read = (state) => readOperationValue(op, state),
@@ -746,6 +824,8 @@ function operationExpectation(
   return {
     native,
     channelField,
+    noOpOnTimeout: op.kind === "effect.primary",
+    timeoutMs: op.kind === "effect.primary" ? 250 : undefined,
     inspect(before, after, event) {
       const prior = read(before),
         current = read(after);
@@ -765,6 +845,37 @@ function operationExpectation(
         return "unexpected";
       if (sameValue(current, prior)) return "pending";
       if (sameValue(current, op.value)) return "applied";
+      if (
+        op.kind === "effect.primary" &&
+        typeof current === "number" &&
+        Number.isFinite(current) &&
+        current >= 0 &&
+        current <= 1
+      ) {
+        const stepTol = primaryStepTolerance(op, after);
+        const movedToward = (current - prior) * (op.value - prior) > 0;
+        const nearTarget =
+          Math.abs(current - op.value) <= Math.max(1e-3, stepTol * 2);
+        if (!allowTakeover && (movedToward || nearTarget)) return "applied";
+        if (
+          allowTakeover &&
+          (nearTarget ||
+            (movedToward &&
+              Math.abs(current - op.value) <= Math.max(0.02, stepTol * 2)))
+        )
+          return "applied";
+      }
+      if (
+        op.kind === "effect.wet" &&
+        !allowTakeover &&
+        typeof current === "number" &&
+        Number.isFinite(current) &&
+        current >= 0 &&
+        current <= 1 &&
+        (current - prior) * (op.value - prior) > 0 &&
+        Math.abs(current - op.value) <= 0.015
+      )
+        return "applied";
       return allowTakeover ? "intervened" : "unexpected";
     },
   };
@@ -938,7 +1049,9 @@ export function createActionHistory({
     const skins = entry.actions.filter((a) => a.kind === "skin");
     if (skins.length) {
       let next = getProject();
+      let changedId = false;
       for (const skin of undo ? [...skins].reverse() : skins) {
+        if (skin.fields?.some((change) => change.key === "id")) changedId = true;
         next = {
           ...applyFields(next, skin.fields, to),
           channels: applyFields(next.channels, skin.channels, to),
@@ -951,6 +1064,7 @@ export function createActionHistory({
         }
       }
       restoreProject(next);
+      if (changedId) check.syncProjectId?.();
     }
   };
 
@@ -1074,6 +1188,12 @@ export function createActionHistory({
         if (outcome === "applied") {
           owner.pending.accepted = true;
           settle(outcome);
+        } else if (owner?.untracked) {
+          // Untracked edits (MIDI / external links) prune native history in finally
+          // and must never permanently disable skin history on concurrent or quantized events.
+          outcome = "applied";
+          owner.pending.accepted = true;
+          settle(outcome);
         } else {
           suspend();
           fail(Error("History state was not confirmed"));
@@ -1088,19 +1208,34 @@ export function createActionHistory({
         expectation.noop?.(response, before, store.getState())
       )
         return { response, applied: false };
-      if (outcome === "pending")
+      if (outcome === "pending") {
+        const waitMs =
+          expectation.timeoutMs !== undefined
+            ? Math.min(timeoutMs, expectation.timeoutMs)
+            : timeoutMs;
         timer = setTimeout(() => {
           if (expectation.takenOver?.()) {
             outcome = "applied";
             settle(outcome);
             return;
           }
+          if (
+            (expectation.noOpOnTimeout || owner?.untracked) &&
+            store.getState().ready &&
+            fingerprint(store.getState()) === beforeFp
+          ) {
+            outcome = "noop";
+            settle(outcome);
+            return;
+          }
           const error = Error("History state was not confirmed");
           error.timedOut = true;
           fail(error);
-        }, timeoutMs);
+        }, waitMs);
+      }
       await confirmation;
       check();
+      if (outcome === "noop") return { response, applied: false };
       if (outcome !== "applied") throw Error("History state was not confirmed");
       return { response, applied: true };
     } catch (error) {
@@ -1110,6 +1245,7 @@ export function createActionHistory({
         store.getState().ready &&
         fingerprint(store.getState()) !== beforeFp;
       const shouldSuspend =
+        !owner?.untracked &&
         check.current?.() !== false &&
         !expectation.rejected?.(error, outcome) &&
         (outcome === "unexpected" || owner.pending?.accepted || stateChanged);
@@ -1122,8 +1258,8 @@ export function createActionHistory({
   }
 
   const enqueue = (action) => {
-    const projectId = getProject().id,
-      ticket = generation,
+    let projectId = getProject().id;
+    const ticket = generation,
       ready = store.getState().ready;
     const check = () => {
       if (
@@ -1136,6 +1272,9 @@ export function createActionHistory({
         throw Error("Native project changed");
     };
     check.current = () => !disposed && generation === ticket;
+    check.syncProjectId = () => {
+      if (generation === ticket) projectId = getProject().id;
+    };
     const run = async () => {
       check();
       await idle();
@@ -1163,6 +1302,7 @@ export function createActionHistory({
         if (disabled) throw Error("History state was not confirmed");
       };
       verify.current = check.current;
+      verify.syncProjectId = check.syncProjectId;
       replaying = {};
       try {
         let linkedStart = -1;
@@ -1373,6 +1513,15 @@ export function createActionHistory({
             const fx = row.effects.find(([id]) => id === peer.instance);
             if (!fx || fx[peer.slotField] === peer.expected)
               transaction.pendingPeers.delete(key);
+          } else if (peer.kind === "effectPrimary") {
+            const fx = row.effects.find(([id]) => id === peer.instance);
+            const param = fx?.[3]?.find(([id]) => id === peer.parameter);
+            if (!fx || (param && sameValue(param[1], peer.expected)))
+              transaction.pendingPeers.delete(key);
+          } else if (peer.kind === "effectWet") {
+            const fx = row.effects.find(([id]) => id === peer.instance);
+            if (!fx || sameValue(fx[2], peer.expected))
+              transaction.pendingPeers.delete(key);
           }
         }
       }
@@ -1395,6 +1544,16 @@ export function createActionHistory({
             )
               transaction.pendingPeers.delete(`ch:${row.id}:${channelField}`);
           }
+        }
+        if (op.kind === "effect.primary") {
+          transaction.pendingPeers.delete(
+            `fxp:${op.channel}:${op.instance}:${op.parameter}`,
+          );
+        }
+        if (op.kind === "effect.wet") {
+          transaction.pendingPeers.delete(
+            `fxw:${op.channel}:${op.instance}`,
+          );
         }
         if (op.kind === "effect.bypass" || op.kind === "effect.offline") {
           const slotField = op.kind === "effect.bypass" ? 1 : 4;
@@ -1501,6 +1660,45 @@ export function createActionHistory({
               },
             );
           }
+        } else if (op.kind === "effect.primary") {
+          let current;
+          try {
+            current = readOperationValue(op, afterState);
+          } catch {
+            return;
+          }
+          if (!sameValue(current, op.value)) {
+            transaction.pendingPeers.set(
+              `fxp:${op.channel}:${op.instance}:${op.parameter}`,
+              {
+                kind: "effectPrimary",
+                channel: op.channel,
+                instance: op.instance,
+                parameter: op.parameter,
+                expected: round(op.value),
+                tolerance: Math.max(1e-3, primaryStepTolerance(op, afterState) * 2),
+              },
+            );
+          }
+        } else if (op.kind === "effect.wet") {
+          let current;
+          try {
+            current = readOperationValue(op, afterState);
+          } catch {
+            return;
+          }
+          if (!sameValue(current, op.value)) {
+            transaction.pendingPeers.set(
+              `fxw:${op.channel}:${op.instance}`,
+              {
+                kind: "effectWet",
+                channel: op.channel,
+                instance: op.instance,
+                expected: round(op.value),
+                tolerance: 0.015,
+              },
+            );
+          }
         }
       }
 
@@ -1528,9 +1726,10 @@ export function createActionHistory({
                 JSON.parse(after).channels,
               )
             : undefined;
-          const remainingPeers = transaction.pendingPeers.size
-            ? [...transaction.pendingPeers.values()]
-            : undefined;
+          const nativePeers = [...transaction.pendingPeers.values()].filter(
+            (peer) => peer.kind === "channel" || peer.kind === "effect",
+          );
+          const remainingPeers = nativePeers.length ? nativePeers : undefined;
           actions.push({
             kind: "native",
             before,
@@ -1574,6 +1773,8 @@ export function createActionHistory({
           const effectiveOp = clampOperationValue(op, before);
           const prior = readOperationValue(effectiveOp, before);
           if (sameValue(prior, effectiveOp.value)) return;
+          const snapped = snapLinearPrimary(effectiveOp, before);
+          if (snapped !== undefined && sameValue(prior, snapped)) return;
           prunePendingPeers(before);
           clearSupersededPeers(effectiveOp, before);
           const expectation = operationExpectation(
@@ -1788,11 +1989,12 @@ export function createActionHistory({
     return true;
   }
 
-  const runUntracked = (work) =>
+  const runUntracked = (work, options = {}) =>
     enqueue(async (check) => {
       const beforeFp = fingerprint(store.getState());
       const transaction = (active = {
         untracked: true,
+        owner: options?.owner,
         intervening: [],
         project: { fields: [], channels: [], panel: [], mixer: [] },
         pendingPeers: new Map(),
@@ -1804,6 +2006,8 @@ export function createActionHistory({
           const effectiveOp = clampOperationValue(op, before);
           const prior = readOperationValue(effectiveOp, before);
           if (sameValue(prior, effectiveOp.value)) return;
+          const snapped = snapLinearPrimary(effectiveOp, before);
+          if (snapped !== undefined && sameValue(prior, snapped)) return;
           const expectation = operationExpectation(
             effectiveOp,
             undefined,
@@ -1868,6 +2072,8 @@ export function createActionHistory({
 
   return {
     getStatus,
+    isOwnedChange: (excludeOwner) =>
+      Boolean(replaying || (active && (!excludeOwner || active.owner !== excludeOwner))),
     invalidatePending,
     bindDocument,
     restorePersisted,
@@ -1916,9 +2122,9 @@ export function createActionHistory({
       gesture?.finish();
       return transact(work, playback);
     },
-    runUntracked(work) {
+    runUntracked(work, options) {
       gesture?.finish();
-      return runUntracked(work);
+      return runUntracked(work, options);
     },
     runEdit(work) {
       gesture?.finish();

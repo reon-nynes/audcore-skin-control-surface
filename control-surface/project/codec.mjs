@@ -4,6 +4,7 @@ import {packButtons} from "../panel/layout.mjs";
 import { migratePages, buttonsOnPage, pageDimensions } from "./pages.mjs";
 import { buttonIcons } from "../ui/button-icons.mjs";
 import {
+  CONTROL_VISIBILITY_KEYS,
   MIN_LOWER_HEIGHT,
   MAX_LOWER_HEIGHT,
 } from "../mixer/strip-layout.mjs";
@@ -118,6 +119,13 @@ export function validateProject(p) {
           c.sendSlots.filter((v) => v !== null)
             .length, "Invalid send display slots");
   }
+  const validControlVisibility = (map) =>
+    map &&
+    typeof map === "object" &&
+    !Array.isArray(map) &&
+    Object.entries(map).every(
+      ([k, v]) => CONTROL_VISIBILITY_KEYS.includes(k) && typeof v === "boolean",
+    );
   if (p.mixer !== undefined)
     require(
       p.mixer &&
@@ -125,7 +133,11 @@ export function validateProject(p) {
         !Array.isArray(p.mixer) &&
         (p.mixer.fxRatio === undefined || number(p.mixer.fxRatio, 0.1, 0.9)) &&
         (p.mixer.lowerHeight === undefined ||
-          number(p.mixer.lowerHeight, MIN_LOWER_HEIGHT, MAX_LOWER_HEIGHT)),
+          number(p.mixer.lowerHeight, MIN_LOWER_HEIGHT, MAX_LOWER_HEIGHT)) &&
+        (p.mixer.controls === undefined ||
+          validControlVisibility(p.mixer.controls)) &&
+        (p.mixer.zenControls === undefined ||
+          validControlVisibility(p.mixer.zenControls)),
       "Invalid mixer divider",
     );
   if (p.mixer?.spacers !== undefined) {
@@ -143,6 +155,7 @@ export function validateProject(p) {
   }
   require(panel &&
     (panel.visible === undefined || typeof panel.visible === "boolean") &&
+    (panel.showGrid === undefined || typeof panel.showGrid === "boolean") &&
     (panel.activePageId === undefined || key(panel.activePageId)) &&
     number(panel.scale ?? 1, 0.5, 2) &&
     ["docked", "docked-left", "floating", "fullscreen"].includes(panel.mode) &&
@@ -277,19 +290,64 @@ export function validateProject(p) {
     }
   }
   const groupIds = new Set();
+  const realValuedLinkKinds = new Set([
+    "channel.gain",
+    "send.level",
+    "effect.wet",
+    "effect.primary",
+  ]);
   if (p.linkGroups !== undefined) {
     require(Array.isArray(p.linkGroups), "Invalid link groups");
     for (const group of p.linkGroups) {
       require(key(group?.id) && !groupIds.has(group.id), "Invalid link group identity");
       groupIds.add(group.id);
-      require(group.type === "toggle" && typeof group.state === "boolean" &&
-        typeof group.autoGenerateOpposite === "boolean", "Invalid link group state");
+      require(
+        group.type === "toggle" || group.type === "relative",
+        "Invalid link group state",
+      );
+      require(
+        group.enabled === undefined || typeof group.enabled === "boolean",
+        "Invalid link group state",
+      );
       require(Array.isArray(group.members) && group.members.length, "Missing group members");
       const groupMembers = new Set();
       for (const member of group.members) {
         require(key(member) && !groupMembers.has(member), "Invalid or overlapping group member");
         groupMembers.add(member);
       }
+      if (group.type === "relative") {
+        require(Array.isArray(group.targets), "Missing link action list");
+        const rowIds = new Set();
+        const targets = new Set();
+        for (const row of group.targets) {
+          require(row && key(row.id), "Invalid operation ID");
+          require(realValuedLinkKinds.has(row.kind), "Invalid link target");
+          require(key(row.channel) && group.members.includes(row.channel), "Invalid link target");
+          if (row.kind.startsWith("effect."))
+            require(key(row.instance), "Operation effect is missing");
+          if (row.kind === "effect.primary")
+            require(key(row.parameter), "Parameter ID is missing");
+          if (row.kind.startsWith("send."))
+            require(
+              key(row.sendDiscriminator) && key(row.sendTarget),
+              "Operation send identity is missing",
+            );
+          require(
+            number(row.multiplier, -1000, 1000) &&
+              Math.abs(row.multiplier * 100 - Math.round(row.multiplier * 100)) <
+                1e-6,
+            "Invalid link multiplier",
+          );
+          const target = operationKey(row);
+          require(!rowIds.has(row.id) && !targets.has(target), "Duplicate link action");
+          rowIds.add(row.id);
+          targets.add(target);
+          count++;
+        }
+        continue;
+      }
+      require(typeof group.state === "boolean" &&
+        typeof group.autoGenerateOpposite === "boolean", "Invalid link group state");
       const rowIds = new Set();
       for (const rows of [group.on,group.off]) {
         require(Array.isArray(rows), "Missing link action list");

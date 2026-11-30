@@ -32,6 +32,56 @@ export function createExecutor({
   const untrackedSessions = new WeakSet();
   const sameValue = (a, b) => Object.is(a, b) ||
     (typeof a === "number" && typeof b === "number" && Math.abs(a - b) < 1e-4);
+  // Audcore rejects wet/primary/bypass changes while an effect is offline.
+  // Order bringing an effect online before sibling edits, and taking it offline after.
+  function orderEffectOfflineOps(ops, { timed = false } = {}) {
+    if (!Array.isArray(ops) || ops.length < 2) return ops;
+    const effectKey = (op) =>
+      op?.kind?.startsWith("effect.") && op.channel && op.instance
+        ? `${op.channel}:${op.instance}`
+        : null;
+    const offlineState = new Map();
+    const maxEnd = new Map();
+    for (const op of ops) {
+      const key = effectKey(op);
+      if (!key) continue;
+      if (op.kind === "effect.offline") offlineState.set(key, op.value);
+      else {
+        const end = (op.delayMs ?? 0) + (op.durationMs ?? 0);
+        maxEnd.set(key, Math.max(maxEnd.get(key) ?? 0, end));
+      }
+    }
+    if (!offlineState.size) return ops;
+    const copy = ops.map((op) => ({ ...op }));
+    const onlineFirst = [];
+    const middle = [];
+    const offlineLast = [];
+    for (const op of copy) {
+      const key = effectKey(op);
+      if (op.kind === "effect.offline" && op.value === false) {
+        onlineFirst.push(op);
+      } else if (op.kind === "effect.offline" && op.value === true) {
+        if (timed && maxEnd.has(key)) {
+          op.delayMs = Math.max(op.delayMs ?? 0, maxEnd.get(key));
+        }
+        offlineLast.push(op);
+      } else {
+        if (timed && key && offlineState.get(key) === false) {
+          const onlineOp = copy.find(
+            (other) =>
+              other.kind === "effect.offline" &&
+              other.value === false &&
+              effectKey(other) === key,
+          );
+          if (onlineOp) {
+            op.delayMs = Math.max(op.delayMs ?? 0, onlineOp.delayMs ?? 0);
+          }
+        }
+        middle.push(op);
+      }
+    }
+    return [...onlineFirst, ...middle, ...offlineLast];
+  }
   async function write(op, edit, owned = () => true) {
     if (!owned()) return;
     const ticket = generation;
@@ -82,6 +132,20 @@ export function createExecutor({
     cancelReason = reason || "Canceled";
     scheduler.cancelAll(cancelReason);
   };
+  const primaryStepTol = (change, state) => {
+    if (change.kind !== "effect.primary") return 0;
+    const fx = state.channels
+      .get(change.target?.channel)
+      ?.effects.find((e) => e.instance === change.target?.instance);
+    const meta = fx?.primaries.find(
+      (p) => p.id === change.target?.parameter,
+    )?.metadata;
+    if (!meta) return 0;
+    if (meta.step > 0 && meta.maximum > meta.minimum)
+      return Math.min(1, meta.step / (meta.maximum - meta.minimum));
+    if (meta.step_count > 0) return Math.min(1, 1 / meta.step_count);
+    return 0;
+  };
   const unsubscribe = store.subscribe(({ before, after }) => {
     if (!after.ready || before.epoch !== after.epoch)
       cancel("Audcore project or state changed");
@@ -89,6 +153,15 @@ export function createExecutor({
       for (const change of diffRecordable(before, after)) {
         const flight = expected.get(change.key);
         if (flight && sameValue(flight.value, change.after)) continue;
+        if (
+          flight &&
+          change.kind === "effect.primary" &&
+          typeof change.after === "number" &&
+          typeof flight.value === "number"
+        ) {
+          const tol = Math.max(1e-3, primaryStepTol(change, after) * 2);
+          if (Math.abs(flight.value - change.after) <= tol) continue;
+        }
         if (flight) flight.manual = change.after;
         if (!scheduler.watching(change.key)) continue;
         scheduler.takeManual(change.key);
@@ -148,9 +221,10 @@ export function createExecutor({
             if (!supportsRamp(op, state)) op.durationMs = 0;
           }
           accept();
+          const orderedOps = orderEffectOfflineOps(ops, { timed: true });
           if (!trackHistory) {
-            untrackedSessions.add(scheduler.session);
-          } else if (!scheduler.active) {
+            untrackedSessions.add(scheduler.untrackedSession);
+          } else if (!scheduler.trackedActive) {
             actionHistory?.startPlayback?.(scheduler.session);
           }
           if (button.type === "toggle" && shouldLatch()) {
@@ -164,10 +238,15 @@ export function createExecutor({
               );
             }
           }
-          const result = scheduler.start(ops, now()).catch((error) => {
-            onError(error);
-            throw error;
-          });
+          const result = scheduler
+            .start(orderedOps, now(), {
+              untracked: !trackHistory,
+              ownerId: buttonId,
+            })
+            .catch((error) => {
+              onError(error);
+              throw error;
+            });
           timed.add(result);
           onPlaybackChange();
           const finish = () => {
@@ -212,11 +291,12 @@ export function createExecutor({
             resolveOperation(op, store.getState());
           }
           accept();
+          const orderedOps = orderEffectOfflineOps(ops);
           if (!edit && trackHistory) {
             await adapter.beginEdit?.();
             opened = true;
           }
-          for (const op of ops) {
+          for (const op of orderedOps) {
             check();
             unknown = 1;
             await write(op, edit);
@@ -268,6 +348,11 @@ export function createExecutor({
       return play("linkGroups",id,side);
     },
     cancel,
+    cancelButton(id) {
+      if (!id) return;
+      lastAccepted.delete(id);
+      scheduler.cancelOwner(id);
+    },
     takeManual: (op) => scheduler.takeManual(operationKey(op)),
     get playing() {
       return scheduler.active;

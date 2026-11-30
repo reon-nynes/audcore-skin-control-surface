@@ -32,11 +32,12 @@ export function renderLinkSidebar(sidebar, model, state, safe) {
   } else {
     for (const [index, group] of linkGroups.entries()) {
       const selected = !draft && group.id === button?.id;
+      const enabled = group.enabled !== false;
       const memberNames = group.members.map(title).join(", ");
       const item = el(
         "div",
         {
-          class: `split-item${selected ? " selected" : ""}`,
+          class: `split-item${selected ? " selected" : ""}${enabled ? "" : " is-disabled"}`,
           role: "option",
           tabIndex: 0,
           "aria-selected": selected,
@@ -57,11 +58,17 @@ export function renderLinkSidebar(sidebar, model, state, safe) {
               class: "split-item-title",
               text: t("Link group {n}", { n: index + 1 }),
             }),
-            el("span", {
-              class: "split-item-sub",
-              text: memberNames,
-              title: memberNames,
-            }),
+            el("div", { class: "split-item-meta" }, [
+              el("span", {
+                class: `link-type-badge${group.type === "relative" ? " is-relative" : ""}`,
+                text: t(group.type === "relative" ? "Value link" : "State link"),
+              }),
+              el("span", {
+                class: "split-item-sub",
+                text: memberNames,
+                title: memberNames,
+              }),
+            ]),
           ]),
           iconButton(
             "trash",
