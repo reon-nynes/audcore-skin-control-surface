@@ -1,19 +1,41 @@
 name: Release skin
+run-name: Release ${{ inputs.tag || github.ref_name }}
 
 on:
   push:
     tags:
       - 'v[0-9]+.[0-9]+.[0-9]+'
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: Existing version tag (for example, v1.12.0)
+        required: true
+        type: string
+
+concurrency:
+  group: release-${{ inputs.tag || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  RELEASE_TAG: ${{ inputs.tag || github.ref_name }}
 
 jobs:
   release:
-    if: github.event.created && !github.event.deleted
+    if: github.event_name == 'workflow_dispatch' || (github.event.created && !github.event.deleted)
     runs-on: ubuntu-latest
     permissions:
       contents: write
     steps:
+      - name: Validate version tag
+        run: |
+          if [[ ! "$RELEASE_TAG" =~ ^v[0-9]+\.[0-9]+\.[0-9]+$ ]]; then
+            echo 'Expected a version tag such as v1.12.0' >&2
+            exit 1
+          fi
+
       - uses: actions/checkout@v6
         with:
+          ref: ${{ inputs.tag && format('refs/tags/{0}', inputs.tag) || github.sha }}
           persist-credentials: false
       - uses: actions/setup-node@v6
         with:
@@ -28,5 +50,22 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          gh release create "$GITHUB_REF_NAME" artifacts/control-surface.skin.audcore \
-            --verify-tag --generate-notes --title "$GITHUB_REF_NAME"
+          asset=artifacts/control-surface.skin.audcore
+          release_assets() {
+            gh release view "$RELEASE_TAG" --json assets --jq '.assets[].name'
+          }
+
+          if ! assets=$(release_assets 2>/dev/null); then
+            if gh release create "$RELEASE_TAG" "$asset" \
+              --verify-tag --generate-notes --title "$RELEASE_TAG"; then
+              exit 0
+            fi
+            # A release may have been created after the first lookup.
+            assets=$(release_assets)
+          fi
+
+          if grep -Fxq "${asset##*/}" <<< "$assets"; then
+            echo "Installer is already attached to $RELEASE_TAG"
+          else
+            gh release upload "$RELEASE_TAG" "$asset"
+          fi
