@@ -1,7 +1,7 @@
 ---
-version: alpha
+version: "1.12.0"
 name: Audcore Control Surface
-description: Native audcore mixer with an internal scenario button grid.
+description: Audcore mixer with a paged, programmable scene panel.
 colors:
   primary: "#38b9ec"
   background: "#191919"
@@ -12,6 +12,7 @@ colors:
   muted: "#93999e"
   warning: "#f3ad50"
   danger: "#ef8585"
+  zen: "#4cc38a"
 typography:
   sans:
     fontFamily: "Segoe UI, Microsoft YaHei, sans-serif"
@@ -29,98 +30,52 @@ components:
   editor: { width: "360px" }
 ---
 
-# Audcore Control Surface Design System
+# 声核控制界面设计
 
-## Overview
+控制界面把声核的通道条与用户编排的场景按键放在同一个窗口里。操作时可以同时看到电平、通道状态和当前场景，编辑时可以在调音过程中安排下一次要调用的操作。网页皮肤负责界面、编排和输入映射，声核负责音频引擎、设备、工程文件及原生编辑器。
 
-The approved [design](docs/superpowers/specs/2026-11-14-audcore-control-surface-design.md) and its native screenshot are the authority. This is a frequently used Windows audio tool. The signature is audcore's equal-width narrow colored channel strips and circular mute control alongside user-defined scenario keys. Preserve this familiar product language. No marketing treatments or decorative headings.
+## 视觉与布局
 
-Interface copy follows audcore's global language (Chinese, English or Japanese), including live changes. User-authored button text and names remain verbatim. Native labels and names come from audcore's active locale. No market is inferred from those labels. Windows Segoe UI and Microsoft YaHei render mixed-script controls; Consolas/tabular figures support numeric readouts.
+- **调音台**使用等宽、紧凑的通道条和实际推子。通道色来自宿主 `displayColor`，圆形静音控件保留实心与空心状态，电平轨并列显示 RMS 与峰值。焦点、警告和错误使用可辨认的轮廓、图标或文字。
+- **顶部工具栏**左侧是工程、历史、传输和视图操作，右侧是音频读数、专注模式、主题、设置和关闭。窄窗口优先横向滚动左侧操作，保留右侧入口。
+- **混音区与面板**共享工作区。场景面板可左右停靠、内部浮动或铺满工作区。面板大小随视口临时裁切，并保留用户设置的尺寸。宿主缩放以 `0.75 × Audcore scale` 渲染窗口内容，面板自己的 50%–200% 缩放用于按键画布。
+- **滚动与摆放**由局部容器负责。普通滚轮横向移动调音台，真正溢出的 FX 和发送列表保留纵向滚动，场景网格与编辑器各自处理自己的溢出。拖动空白区时，浮动面板在工作区内移动，停靠和全屏区域可移动宿主窗口。
+- **主题与语言**使用 [运行时样式](control-surface/style.css) 的深色、浅色和强制颜色规则。字号、数字对齐和控件密度服务于调音操作。界面随宿主语言切换中文、英文、日文，用户自定义的名称与按键文案按原样渲染。
 
-Canonical runtime tokens live in `control-surface/style.css :root`; this file mirrors their accepted values (ownership model B). Component styles reference those variables. Track colors come only from host `displayColor`. No generated theme or external font dependency.
+## 调音台交互
 
-## Colors
+- 效果器与发送保留各自的显示槽位。拖入接缝时，只推移相邻的连续槽位，直到遇到空位。实际链路顺序变化同步到宿主。Alt+单击可删除对应实例或路由，跨通道拖动效果器执行受约束的复制。
+- 双击 FX 打开宿主效果器编辑器。发送支持原生目标选择、行内电平编辑和从添加入口拖拽连线。悬停显示普通发送与侧链路由，配色和线型表达路由状态。
+- 通道脚注支持宿主设置与重排，通道可见性与宿主同步。混音间隔按通道 UUID 锚定到左右对齐组，可通过底部拖柄调整顺序。
+- 专注模式可使用单独的通道控件可见性设置，收起编辑相关入口时尽量保持推子区的屏幕位置与高度。退出时恢复进入前的窗口布局。
 
-Use background for the canvas and native sidebar, surface for strips and panel, raised for FX and keys, border for structure. Text is primary; muted is secondary. Primary denotes active scenario state and focus. Warning and danger carry written status/error context. The manifest supports dark and light; native appearance selects the live token set. Light uses background #e7e9ec, surface #f4f5f6, raised #e0e4e8, border #b4bdc5, text #20262c, muted #5d6872, accent #007ea8, warning #8a5900 and danger #b62f35. User-authored colors remain unchanged. Forced colors use system rendering.
+实现位于 [mixer/](control-surface/mixer/)、[工具栏](control-surface/ui/shell.mjs) 和 [专注模式窗口布局](control-surface/ui/zen-window.mjs)。
 
-## Typography
+## 场景面板、链接与 MIDI
 
-Controls 13px/1.4; mixer labels 15px; gain 23px tabular numbers. Button text wraps and stays readable; title attributes expose clipped mixer labels. No display typeface: the native reference determines type.
+- 每页定义行列数，按键保留自己的位置与跨度，允许留白。编辑时可拖动或用键盘调整，碰撞优先保留正在操作的按键。支持跨页移动按键。翻页保留已启动的定时操作，切换工程会结束旧工程的待执行操作。
+- 单次按键按顺序回放操作。开关按键分别保存开启、关闭动作与记忆状态。编辑器可以手工填写操作，也可以录制宿主公开的主要参数，并设置延时与渐变。编辑器是非模态的，支持 Escape 关闭并还原焦点。
+- 链接组支持相对连续量和开关联动。成员使用稳定的宿主身份。组关系在工程中保存，既有声核原生混音链接由界面引导用户在宿主中处理，宿主录音组继续可用。
+- MIDI Learn 捕获设备、通道与控件，绑定到混音目标或任意页的场景按键。学习时只采集映射信息。端口恢复后，从下一条收到的消息继续应用映射。
 
-## Layout
+实现位于 [panel/](control-surface/panel/)、[editor/](control-surface/editor/)、[operations/](control-surface/operations/)、[链接组模型](control-surface/project/link-groups.mjs) 和 [midi/](control-surface/midi/)。
 
-One internal client area with a 52px logical top toolbar (39 CSS px at calibrated 100%). Native New/Open/Save/Undo/Redo follow the audcore icon on the left, then Add/transport and surface/track visibility. Audio readouts, settings and close remain fixed at the right; only left actions scroll horizontally at narrow widths. The calibrated stage scale is 0.75 × audcore scale, so 100% matches the former 75% density. Mixer owns horizontal overflow; FX and sends own their bounded vertical scroll regions. Every channel strip has a fixed 110px logical width (82.5 CSS px at calibrated 100%). Muted strips are darkened; offline FX use a red tint and stop mark. A shared draggable divider separates FX and sends. Send levels appear in the right half on hover/focus/drag, with enable dots matching FX bypass dots. RMS fill and peak markers share the rail. Scenario grid occupies a resizable right dock, internal floating rectangle, or full workspace below the toolbar. Saved desired dimensions survive viewport clamping. Audcore appearance scale applies to the internal #app stage independently of DPI; pointer deltas are converted back to local CSS coordinates. Global scale/language are not saved in .audctl. The control panel has its own independent50–200% scale saved as panel.scale; panel geometry uses local units and the physical panel scale is0.75 × panel.scale, regardless of host scale. Button cells default to 88px high, 6px gutters, user spans. At low heights hide icons first, then scroll only overflowing button text. Editor is a non-modal internal pane, so mixer/native controls remain available during recording. Native selects are accepted for option pickers.
+## 宿主、工程与历史
 
-## Elevation & Depth
+- 宿主适配层接收快照、增量和实时电平，并将操作发回声核。通道、FX、发送和参数的 UUID 或稳定 ID 用于执行前校验、工程切换和撤销重做。
+- 布局、场景按键、记忆状态、MIDI 映射和引用的 PNG 图标写入 `audcore.document.storage`。数据编码为一个完整的值，在 1 MiB 限额内预留 4096 字节。宿主保存前先刷新皮肤数据，打开或新建工程时重新读取工程命名空间。旧版 `.audctl` 通过导入入口迁移。
+- 单次场景触发聚合为一组宿主历史操作。撤销重做协调器在当前会话同步切换状态，按原工程上下文丢弃过期请求。导入失败保留已有场景，异常反馈提供可读提示。
 
-Flat mixer surfaces with thin dividers. Floating panel and editor use a quiet border and shadow to distinguish overlap. No blur, gradients, or ornamental cards.
+实现位于 [host/](control-surface/host/)、[project/](control-surface/project/) 和 [操作历史](control-surface/operations/history.mjs)。各版本的宿主验证与能力记录见 [验证文档](docs/verification/control-surface.md)。
 
-## Shapes
+## 发布预览
 
-Controls use the default 4px radius; FX/send rows and strip footers are square. Mute circles retain native geometry. Focus uses an explicit primary outline.
+预览以深色通道条和右侧场景面板概括布局。左侧的通道色、电平与推子，右侧的分页与不同尺寸的按键，在缩略尺寸下也能辨认。
 
-## Components
+[preview.svg](assets/preview.svg) 是可编辑源文件，导出的 640 × 480 PNG 供 README 和皮肤清单共用。修改 SVG 后可用 ImageMagick 重新导出。
 
-Canonical controls/fields/icons live in `ui/dom.mjs`; native select popups retain platform keyboard and popup behavior. `ui/shell.mjs` owns the horizontal native project toolbar, minimal panel Layout popover, mixer spacer menu and track-visibility list. Invalid legacy imports leave the surface intact; interrupted data remains explicitly recoverable. Normal keys queue every press, toggles expose `aria-pressed`; execution errors distinguish accepted prefix and unknown outcomes.
+```sh
+magick assets/preview.svg -strip PNG24:assets/preview.png
+```
 
-| Capability     | Canonical owner                        | Source of truth         | Allowed variants                          | Verification                                  |
-| -------------- | -------------------------------------- | ----------------------- | ----------------------------------------- | --------------------------------------------- |
-| Select/Listbox | Native select via ui/dom.mjs           | This contract           | native                                    | browser popup, option selection, keyboard     |
-| Form           | editor/model.mjs and project/codec.mjs | Approved design         | labeled controls with inline validation   | editor-model and project tests, browser edits |
-| Scrollbar      | style.css                              | Runtime CSS tokens      | bounded panel, FX, send, editor scrollers | browser computed styles and narrow viewport   |
-| Toast          | main.mjs showError / #status           | Approved error behavior | persistent dismissible status             | invalid import and recovery tests             |
-
-The button editor is explicitly non-modal, labeled, Escape-closeable, and restores focus; it never traps focus while recording. All input fields have labels. Drag sizing has numeric and keyboard alternatives. FX editors open on double-click; single clicks keep drag gestures available. Native link selection uses openLinkSettings; its context menu uses openLink. Send names open the native destination selector and replace the existing route while preserving level/enabled/tap; route IDs change when the host implements replacement through add/remove. Send value clicks open an inline number field, committed on Enter/blur, canceled on Escape; drags and new operation rows use measured native -60…+6 dB limits. Native menus use measured anchors and current identity. Channel/gap context clicks route to native channel/add-channel menus; Chromium context menus are suppressed. Pointer drags on FX names and send names move display slots; crossing a neighbor reorders the native list. One fixed overlay supplies a tinted box for empty cells or a line for occupied FX/send insertion and track edges, without cloning content or moving rows. No-op boundaries show no cue. Send + stays directly above the first send. Both + rows are valid drop targets. Relative FX/send order follows the current native list while saved empty gaps stay intact. Cross-track FX drag copies the instance. Track footers open native channel settings on click and reorder tracks on drag, preserving hidden identities. Track visibility follows audcore; the quick Tracks list writes native hidden state. Mixer spacers are saved with UUID anchors, alignment and six exact width fractions:1/6,1/5,1/4,1/3,1/2,1. These direct mixer structural operations are excluded from scenario bundles. UI icons are local stroked SVG controls; user icons are inert embedded PNGs. Button text is always a fallback for hidden icons.
-
-Avoid animations during live audio operation. Respect reduced motion. Use no explanatory banners, mode captions, per-key type labels, or mismatch counters. Empty grid has an add action; errors retain written corrective context. Exposed primary parameters are replayable by effect UUID and parameter ID. Hardware input/output routing and opaque plugin controls without durable metadata remain native-only, documented in the editor capability note.
-
-## Do's and Don'ts
-
-- Do preserve native mixer proportions and track colors.
-- Do show operational state without adding instructional clutter.
-- Restore the native link control and use actual faders.
-- Don't infer host identity from names or list positions.
-
-The panel header owns tile-only Edit, Add button and Layout; scale and columns live only in Layout. Toggles show their remembered lamp and On/Off. Link controls show native mute/record group codes. REC uses a compact stroked glyph and shows stopping. ui/notices.mjs owns a dismissible six-second recording-saved notice with the host reveal action; native errors remain persistent.
-
-The native sidebar uses colored mixer, Add channel, filled transport, sample-rate/buffer/latency lines, icon-only layout/import/export, settings and visibility. Shared logical icon/control sizes are28/40px for sidebar, channel link and panel header. Positive active FX latency appears after Add effect, red at10ms and above. Blank mixer slots, gaps and panel backgrounds move the host window, excluding controls and scrollbar gutters. Spacers reorder from a quiet always-visible bottom grip; main areas move the host, and a compact checked context menu owns delete/alignment/width. The menu opens below or above to remain inside the viewport and dismisses like a native menu. Horizontal mixer cues resolve one canonical boundary among tracks/spacers; changing alignment at a shared boundary can preserve the same visible item sequence.
-
-Enabled channel mute controls have a filled center; muted controls retain only the outer ring. Add FX/send controls have compact centered hit areas inside full-width drop slots; blank area on either side still moves the window. Required saved slots can scroll when they exceed available height; unsaved filler slots are clipped and never force scrollbars. Send names use the full available row until right-half hover, keyboard level focus or value editing reserves space. Name hover includes the row background behind the enable dot. Recording completion notices handle the actual host notification shape, stay horizontally centered in the client viewport and expire their reveal action when the host invalidates it.
-
-The top toolbar uses a folder for native Open, a disk for native Save, a symmetric centered settings cog and a bottom cross to hide the console. Ctrl+N/O/S, Ctrl+Z/Y/Shift+Z, Ctrl+P/W and body Space use native document/history/performance/window/transport actions; text fields keep their editing shortcuts and repeated keydown events do not repeat native commands. Surface data and referenced icons use one complete atomic value in audcore.document.storage; enforce UTF8 byte size below the documented1MiB cap, reserve4096 bytes for transport overhead, and retain an explicit legacy .audctl importer. Native Save flushes this value first; native Open/New then load the active namespace without replaying audio changes.
-
-
-## Direct surface and slot editing (1.9)
-
-Panel Layout belongs at the top right of the panel header. Mode controls are followed by a separated edit button and Add button; Layout is the only surface for columns and independent scale. Remember panel.visible and panel.scale; absent visibility means shown. Below260 logical pixels scroll only the mode/edit/add controls horizontally and keep Layout fixed so the smallest floating panel retains usable body space.
-
-Blank floating panel/header/grid drags move the panel internally. Docked/fullscreen blank drags move audcore. Controls and scrollbar gutters do neither. Corner resize uses draft spans to repack all keys before release; cancel restores the original spans and committed geometry.
-
-Independent panel scale transforms only the authored button canvas, including its tiles, contents, spacing and resize handles; the panel rectangle and header controls inherit Audcore scaling. The button canvas owns its scaled scroll extent. The open Layout popover repositions with a floating panel during movement and resizing, while remaining within the app viewport. Ordinary wheel input over mixer tracks scrolls horizontally; vertically overflowing FX/send lists retain vertical wheel ownership, including at their scroll limits.
-
-Alt+click anywhere in an FX/send row deletes the exact native instance/route, suppressing bypass, editor, send selector and level interactions. Native deletion/redo also removes dead display references; keep macro targets intact. Compact only the touching run into the hole, stopping at the first null: FX pulls following slots upward, sends pull preceding slots downward. Send replacement restores its original display cell and gaps after native cleanup.
-
-Insertion is directional rather than a whole-array splice. FX insertion pushes touching slots downward to the first gap, sends upward. Own-row edges are no-op; the adjacent target edge pushes into that target slot while leaving the old source cell empty. Never add ghost rows while hovering. Actual relative chain-order changes still invoke native move, and cross-track FX drag remains a guarded copy.
-
-
-## Sparse surface and bundled history (1.11)
-
-The surface header has no authored name. Layout exposes independent button-canvas scale and columns; interrupted-draft recovery actions appear only when needed. Modes, Edit, Add button and Layout stay in the header, with no duplicate scale or columns controls. Dock/floating size and position use their existing drag handles rather than numeric geometry fields. Internal scaling does not resize the panel shell or its header; Audcore scale still controls both. Layout follows a floating panel while it moves or resizes.
-
-Buttons may have saved zero-based row/column coordinates. Blank cells remain blank. Editing a tile by drag or Alt+arrows moves it; a stationary click opens the editor. Live resize and movement prioritize the manipulated tile and push colliding neighbors downward. Unrelated desired spans/positions survive temporary column narrowing. Old packed projects migrate positions only when edited. Edit mode shows a quiet grid; dragging blank floating space still moves the panel and docked/fullscreen blank space moves the host.
-
-Every normal/toggle press uses one native beginEdit/endEdit group, closed on error as well as success. The page-local history coordinator associates the latch with that native transaction; it does not derive latch state from manual parameter values. The top Undo/Redo and Ctrl+Z/Y/Shift+Z route through this coordinator. Push buttons have no latch. Transport/recording state outside native graph history is restored by explicit absolute setters. Native graph-restoration patches also reconcile remembered latch transitions. Queued history requests capture the originating document context before waiting and expire on rebind/disposal. Project storage itself is not undoable in4110; latch associations last for the current live skin session.
-
-Add spacer sits beside Add channel in the native toolbar. Widths are1/6,1/5,1/4,1/3,1/2,1 of the channel width. New spacers append to the left group; a compact native-style context menu deletes, changes alignment or width and auto-positions above or below. Main-area hover uses a minimal tint and drag moves the host; the always-visible bottom grip reorders. Visible grouping uses native alignment even when native ID order interleaves both groups. Track drag keeps its alignment; use native track settings to change alignment. Spacer drops may move between groups in either direction using distinct left/right seam edges, including an alignment-only change at their shared boundary; pointer loss/cancellation clears drag state immediately.
-
-Ordinary wheel input over mixer tracks or non-overflowing list content translates to horizontal mixer movement. FX/send lists retain vertical wheel input only while their own content genuinely overflows, even when already scrolled to an end.
-
-A hover/focus add control occupies no layout height at occupied FX-row seams and send-row seams. It opens the existing native selector, then inserts the selected identity into the seam with directional push to the first gap. Cancellation/duplicate routes do nothing. FX/send order and saved slots are checked before selection and again after the native move; a concurrent edit rejects stale placement. Native selectors remain native; no Chromium menu is exposed.
-
-## Mixer routing visualization and drag-to-send
-
-Hovering any occupied send row, channel input, or FX row renders a fixed SVG overlay clipped to the mixer viewport with thick semi-transparent cubic Bézier arrows (strictly horizontal tangents at both ends) starting at the originating send row and pointing into the destination input or sidechain FX. Endpoints adapt to left/right edges based on relative horizontal position; multiple incoming stems on the same target side merge into a single shared arrowhead cap (`var(--accent)` when source colors differ). Disabled routes draw more faintly with dashed stems; hardware output sends draw no arrow.
-
-Regular sends use light-blue (`var(--accent)`) solid enable dots vs. gray outline rings (`var(--muted)`), independent of `--track-color`. Sidechain sends replace the left dot with a blue/gray inline sidechain icon. FX rows retain `--track-color` bypass dots and show a right-side sidechain icon on sidechain-capable effects (`var(--accent)` when receiving an enabled sidechain send, muted otherwise). Every send row persistently displays a right-half left-to-right fill bar mapped linearly from `-60 dB` (0%) to `0 dB`+ (100%) that updates live during drag/inline edits behind the hovered level readout.
-
-Dragging ≥4px from any empty send `+` or send seam `+` enters send-patch drag mode (stationary clicks still open native `AddSend`). Hovering an accepting track outside `.fx-list` overlays a cyan highlight box on the strip; hovering `.fx-list` strictly highlights all accepting sidechain FX rows (without falling back to a track send) and drops onto the hovered FX via `channel.addSend` with cycle/duplicate rejection and single-step skin Undo/Redo.
+根目录 [manifest.json](manifest.json) 维护皮肤身份、入口、预览、许可证和静态发布清单。安装与本地构建步骤见 [README.md](README.md)。

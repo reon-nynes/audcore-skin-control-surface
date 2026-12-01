@@ -1,10 +1,10 @@
 import { randomUUID } from "node:crypto";
 import {
   closeSync,
+  lstatSync,
   mkdirSync,
   openSync,
   readFileSync,
-  readdirSync,
   realpathSync,
   renameSync,
   unlinkSync,
@@ -22,20 +22,6 @@ const usage = "Usage: node tools/package-skin.mjs [output.skin.audcore]";
 function inside(directory, path) {
   const child = relative(directory, path);
   return !isAbsolute(child) && child !== ".." && !child.startsWith(`..${sep}`);
-}
-
-function collect(directory, prefix, files) {
-  for (const entry of readdirSync(directory, { withFileTypes: true })) {
-    const path = join(directory, entry.name);
-    const name = `${prefix}${entry.name}`;
-    if (entry.isDirectory()) collect(path, `${name}/`, files);
-    else {
-      if (!entry.isFile()) throw Error(`Not a regular skin file: ${path}`);
-      if (entry.name.includes("\\") || Object.hasOwn(files, name))
-        throw Error(`Invalid or duplicate ZIP path: ${name}`);
-      files[name] = readFileSync(path);
-    }
-  }
 }
 
 function packageSkin(output) {
@@ -57,23 +43,30 @@ function packageSkin(output) {
   };
   checkDestination(target);
 
-  const files = Object.create(null);
-  collect(skin, "", files);
-  const manifest = JSON.parse(
-    files["manifest.json"]?.toString("utf8") ?? "null",
+  const { build, ...manifest } = JSON.parse(
+    readFileSync(join(project, "manifest.json"), "utf8"),
   );
-  if (
-    typeof manifest?.entry !== "string" ||
-    !Object.hasOwn(files, manifest.entry)
-  )
-    throw Error("manifest.json must name an entry file inside the skin source");
-  if (
-    manifest.preview !== undefined &&
-    (typeof manifest.preview !== "string" ||
-      !Object.hasOwn(files, manifest.preview))
-  )
-    throw Error("Manifest preview must name a file inside the skin source");
-  collect(icons, "assets/", files);
+  const files = Object.assign(Object.create(null), {
+    "manifest.json": Buffer.from(JSON.stringify(manifest, null, 2) + "\n"),
+  });
+  const sourceRoot = realpathSync(project);
+  for (const name of build.files) {
+    if (
+      typeof name !== "string" ||
+      /[\\:]/.test(name) ||
+      name.split("/").some((part) => !part || part === "." || part === "..") ||
+      Object.hasOwn(files, name)
+    )
+      throw Error(`Invalid or duplicate ZIP path: ${name}`);
+    const path = join(sourceRoot, name);
+    if (!lstatSync(path).isFile() || realpathSync(path) !== path)
+      throw Error(`Not a regular skin file: ${name}`);
+    files[name] = readFileSync(path);
+  }
+  if (!Object.hasOwn(files, manifest.entry))
+    throw Error("Manifest entry must name a file in the build list");
+  if (!Object.hasOwn(files, manifest.preview))
+    throw Error("Manifest preview must name a file in the build list");
   const ordered = Object.fromEntries(
     Object.keys(files)
       .sort()

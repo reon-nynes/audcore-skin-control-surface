@@ -168,7 +168,7 @@ export function loadIcons() {
   return (iconLoad ??= Promise.all(
     assetNames.map(async (name) => {
       try {
-        const url = new URL(`../assets/${name}.svg`, import.meta.url);
+        const url = new URL(`../../assets/${name}.svg`, import.meta.url);
         const response = await fetch(url);
         if (!response.ok) return;
         const { documentElement: svg } = new DOMParser().parseFromString(

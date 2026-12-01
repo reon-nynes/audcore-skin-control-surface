@@ -1,6 +1,7 @@
 {
   "name": "audcore-control-surface-tools",
   "private": true,
+  "license": "GPL-3.0-only",
   "scripts": {
     "package:skin": "node tools/package-skin.mjs",
     "test": "node --test"

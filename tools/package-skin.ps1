@@ -1,7 +1,8 @@
 param([Parameter(Mandatory)][string]$SourceDirectory, [Parameter(Mandatory)][string]$Destination)
 $ErrorActionPreference = 'Stop'
 $source = (Resolve-Path -LiteralPath $SourceDirectory).Path
-if ($source -eq (Join-Path (Split-Path -Parent $PSScriptRoot) 'control-surface')) {
+$project = Split-Path -Parent $PSScriptRoot
+if ($source -eq $project -or $source -eq (Join-Path $project 'control-surface')) {
   node (Join-Path $PSScriptRoot 'package-skin.mjs') $Destination
   if ($LASTEXITCODE -ne 0) { throw 'Node skin packaging failed.' }
   return

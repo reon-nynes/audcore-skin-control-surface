@@ -1,0 +1,149 @@
+<svg xmlns="http://www.w3.org/2000/svg" xmlns:xlink="http://www.w3.org/1999/xlink"
+     width="640" height="480" viewBox="0 0 640 480" role="img" aria-labelledby="title desc">
+  <title id="title">Audcore Control Surface</title>
+  <desc id="desc">A dark mixer with five color-coded channel strips and a paged scene-button panel.</desc>
+  <defs>
+    <g id="strip">
+      <rect width="61" height="368" rx="5" fill="#25292c" stroke="#373d40"/>
+      <path d="M1 41h59M1 269h59M1 336h59" stroke="#373d40"/>
+      <g fill="#333a3e">
+        <rect x="8" y="52" width="45" height="14" rx="2"/>
+        <rect x="8" y="72" width="45" height="14" rx="2"/>
+      </g>
+      <rect x="8" y="95" width="45" height="14" rx="2" fill="#2c3336"/>
+      <path d="M20 116h21" stroke="#464f55" stroke-linecap="round"/>
+      <rect x="8" y="127" width="45" height="13" rx="2" fill="#323b40"/>
+      <rect x="10" y="151" width="7" height="110" rx="2" fill="#141b1e"/>
+      <rect x="32" y="151" width="4" height="110" rx="2" fill="#13181b"/>
+      <path d="M44 159h7m-7 17h4m-4 17h7m-7 17h4m-4 17h7m-7 17h4"
+            stroke="#555e64" stroke-linecap="round"/>
+      <circle cx="30.5" cy="304" r="9" fill="#202528" stroke="#929da3" stroke-width="1.5"/>
+      <circle cx="30.5" cy="304" r="3.5" fill="#929da3"/>
+      <path d="M11 326h8m8 0h7m8 0h8" stroke="#4a5359" stroke-width="2" stroke-linecap="round"/>
+    </g>
+    <g id="fader">
+      <rect x="23" width="22" height="12" rx="3" fill="#d9e1e5"/>
+      <path d="M27 6h14" stroke="#8e9ba3" stroke-linecap="round"/>
+    </g>
+    <rect id="tile" width="87" height="76" rx="6"/>
+  </defs>
+
+  <rect width="640" height="480" fill="#151819"/>
+  <rect x="14.5" y="14.5" width="611" height="451" rx="12" fill="#191919" stroke="#454d51"/>
+  <path d="M27 15h586a12 12 0 0 1 12 12v37H15V27a12 12 0 0 1 12-12Z" fill="#272b2e"/>
+  <path d="M15 64.5h610" stroke="#3d4549"/>
+
+  <g stroke-width="2.4" stroke-linecap="round">
+    <path d="M32 35v9" stroke="#e38376"/>
+    <path d="M38 31v17" stroke="#e6bd70"/>
+    <path d="M44 34v11" stroke="#70c4a2"/>
+    <path d="M50 37v5" stroke="#68b7e4"/>
+  </g>
+  <g fill="none" stroke="#a4afb5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M71 34h7l3 3h9l-3 10H71z"/>
+    <path d="M107 32h12l4 4v12h-16zm4 0v5h7v-5m-7 16v-6h8v6"/>
+    <path d="m146 33-5 5 5 5m-5-5h9a5 5 0 0 1 0 10"/>
+    <path d="m196 33 11 7-11 7z" fill="#94d1b1" stroke="none"/>
+    <circle cx="226" cy="40" r="5" fill="#d88077" stroke="none"/>
+    <path d="M244 34h14v12h-14zm9 0v12"/>
+    <path d="M568 36h10m-5-5v10m-6 5h12m17-10 8 8m0-8-8 8"/>
+  </g>
+  <path d="M175 30v20m100-20v20m275-20v20" stroke="#40484d"/>
+  <g font-family="Consolas, monospace" fill="#aab9c1" font-size="12" text-anchor="end">
+    <text x="532" y="44">48 kHz</text>
+  </g>
+
+  <g font-family="Segoe UI, sans-serif" font-size="11" font-weight="600" text-anchor="middle">
+    <g transform="translate(28 80)">
+      <use xlink:href="#strip"/>
+      <path d="M9 31h43m-43 325h43" stroke="#e38376" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="13" cy="59" r="2" fill="#e38376"/>
+      <circle cx="13" cy="79" r="2" fill="#e38376"/>
+      <path d="M16 59h26m-26 20h20" stroke="#69757c" stroke-linecap="round"/>
+      <rect x="10" y="203" width="7" height="58" rx="2" fill="#74b999"/>
+      <path d="M10 190h7" stroke="#bccf9f" stroke-width="2"/>
+      <use xlink:href="#fader" y="190"/>
+      <text x="30.5" y="23" fill="#e8a097">MIC 1</text>
+    </g>
+    <g transform="translate(98 80)">
+      <use xlink:href="#strip"/>
+      <path d="M9 31h43m-43 325h43" stroke="#e6bd70" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="13" cy="59" r="2" fill="#e6bd70"/>
+      <path d="M16 59h25m-22 20h18" stroke="#69757c" stroke-linecap="round"/>
+      <rect x="10" y="215" width="7" height="46" rx="2" fill="#74b999"/>
+      <path d="M10 205h7" stroke="#bccf9f" stroke-width="2"/>
+      <use xlink:href="#fader" y="206"/>
+      <text x="30.5" y="23" fill="#e6c78d">MIC 2</text>
+    </g>
+    <g transform="translate(168 80)">
+      <use xlink:href="#strip"/>
+      <path d="M9 31h43m-43 325h43" stroke="#70c4a2" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="13" cy="59" r="2" fill="#70c4a2"/>
+      <circle cx="13" cy="79" r="2" fill="#70c4a2"/>
+      <path d="M16 59h25m-25 20h22" stroke="#69757c" stroke-linecap="round"/>
+      <rect x="10" y="189" width="7" height="72" rx="2" fill="#74b999"/>
+      <path d="M10 174h7" stroke="#bccf9f" stroke-width="2"/>
+      <use xlink:href="#fader" y="220"/>
+      <text x="30.5" y="23" fill="#89d2b4">MUSIC</text>
+    </g>
+    <g transform="translate(238 80)">
+      <use xlink:href="#strip"/>
+      <path d="M9 31h43m-43 325h43" stroke="#68b7e4" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="13" cy="59" r="2" fill="#68b7e4"/>
+      <path d="M16 59h26m-23 20h18" stroke="#69757c" stroke-linecap="round"/>
+      <rect x="10" y="230" width="7" height="31" rx="2" fill="#74b999"/>
+      <path d="M10 219h7" stroke="#bccf9f" stroke-width="2"/>
+      <use xlink:href="#fader" y="217"/>
+      <text x="30.5" y="23" fill="#8bcaf0">FX</text>
+    </g>
+    <g transform="translate(308 80)">
+      <use xlink:href="#strip"/>
+      <path d="M9 31h43m-43 325h43" stroke="#bd95d9" stroke-width="3" stroke-linecap="round"/>
+      <circle cx="13" cy="59" r="2" fill="#bd95d9"/>
+      <circle cx="13" cy="79" r="2" fill="#bd95d9"/>
+      <path d="M16 59h27m-27 20h22" stroke="#69757c" stroke-linecap="round"/>
+      <rect x="10" y="177" width="7" height="84" rx="2" fill="#74b999"/>
+      <path d="M10 163h7" stroke="#e0c997" stroke-width="2"/>
+      <use xlink:href="#fader" y="185"/>
+      <text x="30.5" y="23" fill="#c9a7e0">MAIN</text>
+    </g>
+  </g>
+
+  <g transform="translate(384 80)" font-family="Segoe UI, sans-serif">
+    <rect width="228" height="368" rx="6" fill="#222527" stroke="#434c51"/>
+    <path d="M0 41.5h228" stroke="#3f484d"/>
+    <g fill="none" stroke="#a4afb5" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+      <path d="m21 17-4 4 4 4m56-8 4 4-4 4"/>
+      <path d="m150 25 1-5 7-7 4 4-7 7zm29-8v9m-4-4h8m14-6h13m-13 6h13m-13 6h13"/>
+    </g>
+    <text x="49" y="26" fill="#e0e5e8" font-size="13" font-weight="600" text-anchor="middle">Live</text>
+    <g stroke-width="1.5">
+      <rect x="16" y="57" width="196" height="75" rx="6" fill="#233942" stroke="#538da5"/>
+      <use xlink:href="#tile" x="16" y="143" fill="#34312a" stroke="#655a45"/>
+      <use xlink:href="#tile" x="125" y="143" fill="#2b3730" stroke="#4a6254"/>
+      <use xlink:href="#tile" x="16" y="230" fill="#343035" stroke="#5d4d5d"/>
+      <use xlink:href="#tile" x="125" y="230" fill="#292e31" stroke="#414a50"/>
+    </g>
+    <g fill="none" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+      <path d="M103 82a14 14 0 0 1 22 0m-18 4a9 9 0 0 1 14 0" stroke="#8bd0ed"/>
+      <circle cx="114" cy="89" r="2.5" fill="#8bd0ed"/>
+      <rect x="56" y="158" width="7" height="13" rx="3.5" stroke="#e6bd70"/>
+      <path d="M53 165v2a6.5 6.5 0 0 0 13 0v-2m-6.5 9v4" stroke="#e6bd70"/>
+      <path d="M165 175v-15l12-3v15m-12 3a3 2 0 1 1-6 0 3 2 0 0 1 6 0zm12-3a3 2 0 1 1-6 0 3 2 0 0 1 6 0z" stroke="#90c7aa"/>
+      <path d="M56 250v14m7-14v14" stroke="#cba9dc" stroke-width="3"/>
+      <circle cx="168.5" cy="257" r="6.5" stroke="#e28b82"/>
+    </g>
+    <g fill="#dee6e9" font-size="13" font-weight="600" text-anchor="middle">
+      <text x="114" y="111">On air</text>
+      <text x="59.5" y="201">Talk</text>
+      <text x="168.5" y="201">Music</text>
+      <text x="59.5" y="288">Break</text>
+      <text x="168.5" y="288">Record</text>
+    </g>
+    <circle cx="197" cy="71" r="3.5" fill="#8bd0ed"/>
+    <path d="M16 327h196" stroke="#383f43"/>
+    <circle cx="105" cy="347" r="2.5" fill="#8bd0ed"/>
+    <circle cx="114" cy="347" r="2.5" fill="#68747a"/>
+    <circle cx="123" cy="347" r="2.5" fill="#68747a"/>
+  </g>
+</svg>

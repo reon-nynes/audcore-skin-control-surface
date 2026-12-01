@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { spawnSync } from "node:child_process";
-import { mkdtempSync, readFileSync, readdirSync, rmSync } from "node:fs";
+import { mkdtempSync, readFileSync, rmSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import test from "node:test";
@@ -13,7 +13,7 @@ const script = fileURLToPath(
 const projectFile = (file) =>
   readFileSync(new URL(`../${file}`, import.meta.url));
 
-test("packages the skin at the ZIP root and includes the licensed icon set", (t) => {
+test("packages the declared entry, preview and licenses with a runtime manifest", (t) => {
   const cwd = mkdtempSync(join(tmpdir(), "audcore-skin-"));
   t.after(() => rmSync(cwd, { recursive: true }));
   const name = "out/Example Skin.skin.audcore";
@@ -23,19 +23,22 @@ test("packages the skin at the ZIP root and includes the licensed icon set", (t)
   assert.equal(first.status, 0, first.stderr);
   const archive = readFileSync(join(cwd, name));
   const files = unzipSync(archive);
-  const matchesFile = (archived, source) =>
-    assert.deepEqual(Buffer.from(files[archived]), projectFile(source));
-  matchesFile("manifest.json", "control-surface/manifest.json");
-  matchesFile("index.html", "control-surface/index.html");
-  matchesFile("ui/dom.mjs", "control-surface/ui/dom.mjs");
-  for (const file of readdirSync(new URL("../assets/", import.meta.url)))
-    matchesFile(`assets/${file}`, `assets/${file}`);
-  assert.ok(
-    !Object.keys(files).some((name) =>
-      /^(control-surface\/|tools\/|tests\/|node_modules\/)|\\/.test(name),
-    ),
+  const { build, ...manifest } = JSON.parse(projectFile("manifest.json"));
+  assert.deepEqual(JSON.parse(Buffer.from(files["manifest.json"])), manifest);
+  assert.deepEqual(
+    Object.keys(files).sort(),
+    ["manifest.json", ...build.files].sort(),
   );
-  assert.ok(!Object.hasOwn(files, "assets/close.svg"));
+  for (const name of build.files)
+    assert.deepEqual(Buffer.from(files[name]), projectFile(name));
+  assert.ok(Object.hasOwn(files, manifest.entry));
+  assert.ok(Object.hasOwn(files, "LICENSE"));
+  assert.ok(Object.hasOwn(files, "assets/LICENSE"));
+  assert.ok(Object.hasOwn(files, "assets/README.md"));
+  assert.ok(!Object.hasOwn(files, "assets/preview.svg"));
+  const png = Buffer.from(files[manifest.preview]);
+  assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+  assert.equal(png.readUInt32BE(16) * 3, png.readUInt32BE(20) * 4);
   const second = run();
   assert.equal(second.status, 0, second.stderr);
   assert.deepEqual(readFileSync(join(cwd, name)), archive);
