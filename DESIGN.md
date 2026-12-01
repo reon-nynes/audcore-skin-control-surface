@@ -72,10 +72,10 @@ components:
 
 预览以深色通道条和右侧场景面板概括布局。左侧的通道色、电平与推子，右侧的分页与不同尺寸的按键，在缩略尺寸下也能辨认。
 
-[preview.svg](assets/preview.svg) 是可编辑源文件，导出的 640 × 480 PNG 供 README 和皮肤清单共用。修改 SVG 后可用 ImageMagick 重新导出。
+[preview.svg](assets/preview.svg) 是可编辑源文件，导出的 160 × 120 PNG 供 README 和皮肤清单共用。修改 SVG 后可用 ImageMagick 重新导出。
 
 ```sh
-magick assets/preview.svg -strip PNG24:assets/preview.png
+magick assets/preview.svg -resize 160x120 -strip PNG24:assets/preview.png
 ```
 
 根目录 [manifest.json](manifest.json) 维护皮肤身份、入口、预览、许可证和静态发布清单。安装与本地构建步骤见 [README.md](README.md)。

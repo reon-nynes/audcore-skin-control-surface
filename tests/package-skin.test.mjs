@@ -38,7 +38,8 @@ test("packages the declared entry, preview and licenses with a runtime manifest"
   assert.ok(!Object.hasOwn(files, "assets/preview.svg"));
   const png = Buffer.from(files[manifest.preview]);
   assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
-  assert.equal(png.readUInt32BE(16) * 3, png.readUInt32BE(20) * 4);
+  assert.equal(png.readUInt32BE(16), 160);
+  assert.equal(png.readUInt32BE(20), 120);
   const second = run();
   assert.equal(second.status, 0, second.stderr);
   assert.deepEqual(readFileSync(join(cwd, name)), archive);
